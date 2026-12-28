@@ -1,0 +1,13 @@
+version: 1
+# Optional pre-world second factor. Configure on every backend a protected account can reach.
+# Map each canonical UUID to a unique environment variable holding a 32-character Base32 secret.
+# Example shape (use a real UUID and an environment variable name, never the actual secret)
+# accounts:
+#   '00000000-0000-0000-0000-000000000000': RIVE_TOTP_OPERATOR
+# Optional RIVE_TOTP_OPERATOR_RECOVERY is a comma-separated list of SHA-256 hex digests.
+enabled: false
+accounts: {}
+attempts: 5
+lockout-seconds: 300
+prompt-seconds: 45
+session-minutes: 240

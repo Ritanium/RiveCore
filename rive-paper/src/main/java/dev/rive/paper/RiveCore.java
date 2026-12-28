@@ -24,6 +24,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Identity identity;
     Integrations integrations;
     MigrationCommands transfers;
+    private StaffLogin staffLogin;
     Displays displays;
     private Runnable unregisterHooks;
     final Map<UUID,Set<UUID>> nearby=new ConcurrentHashMap<>();
@@ -40,6 +41,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             cfg = new Config(this);
             db = new Database(cfg.settings, getLogger());
             profiles = new Profiles(db);
+            staffLogin = new StaffLogin(this);
             routes = new Routes(this);
             menus = new Menus(this);
             integrations=new Integrations(this);
@@ -91,7 +93,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     }
     @EventHandler public void join(PlayerJoinEvent event) {
         var p = event.getPlayer();
-        if (!ready || transfers.busy()) { p.kick(cfg.text("unavailable","")); return; }
+        if (!ready || transfers.busy() || !staffLogin.admit(p.getUniqueId())) { p.kick(cfg.text("unavailable","")); return; }
         var id = p.getUniqueId();
         var session = UUID.randomUUID();
         var load = profiles.join(id, p.getName(), session, System.currentTimeMillis()).thenApply(profile -> session);
@@ -115,6 +117,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
         ready = false;
         if (displays!=null) displays.close();
         if (unregisterHooks!=null) unregisterHooks.run();
+        if (staffLogin!=null) staffLogin.close();
         if (transfers!=null) transfers.close();
         if (integrations!=null) integrations.close();
         if (network!=null) network.close();

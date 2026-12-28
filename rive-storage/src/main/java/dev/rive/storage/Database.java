@@ -53,8 +53,8 @@ public final class Database implements AutoCloseable {
         var tx = new Sql(connection);
         tx.update("CREATE TABLE IF NOT EXISTS schema_versions (version_no INTEGER PRIMARY KEY)");
         int version = tx.first("SELECT COALESCE(MAX(version_no),0) FROM schema_versions", r -> r.getInt(1)).orElseThrow();
-        if (version > 8) throw new SQLException("Newer database version");
-        for (int n = version + 1; n <= 8; n++) {
+        if (version > 9) throw new SQLException("Newer database version");
+        for (int n = version + 1; n <= 9; n++) {
             connection.setAutoCommit(false);
             try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/sql/v" + n + ".sql"))) {
                 for (String stmt : new String(stream.readAllBytes(), StandardCharsets.UTF_8).split(";"))

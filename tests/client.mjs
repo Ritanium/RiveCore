@@ -42,6 +42,19 @@ socket.on('data', chunk => {
       if (id === 2) { send(3); stage='config' }
     } else if (stage === 'config') {
       if (id === 2) throw Error(body.toString())
+      if (id === 19 && process.env.RIVE_TEST_FACTOR) {
+        // Protocol 779 custom click. Only use disposable credentials on the loopback fixture.
+        const key = 'paper:dialog_click_callback'
+        const callback = body.indexOf(Buffer.from(key))
+        const marker = Buffer.from([11,0,2,105,100,0,0,0,4])
+        const pos = body.indexOf(marker,callback)
+        const code = process.env.RIVE_TEST_FACTOR
+        delete process.env.RIVE_TEST_FACTOR
+        if (callback < 0 || pos < 0 || !/^(?:[0-9]{6}|[a-f0-9]{32})$/.test(code)) throw Error('Invalid test dialog')
+        const payload = Buffer.concat([Buffer.from([10]),body.subarray(pos,pos+marker.length+16),
+          Buffer.from([8,0,6]),Buffer.from('factor'),Buffer.from([0,code.length]),Buffer.from(code),Buffer.from([0])])
+        send(8,string(key),num(payload.length),payload)
+      }
       if (id === 15) send(7,num(0))
       if (id === 4) send(4,body)
       if (id === 3) { send(3); stage='play' }

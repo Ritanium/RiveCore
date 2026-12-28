@@ -34,6 +34,15 @@ final class Config {
             var config = new YamlConfiguration();
             config.load(file);
             if (config.getInt("version") != 1) throw new IllegalStateException("Unsupported version " + name);
+            if (name.equals("lang/en_US")) {
+                // Fill keys added since the last installation without replacing custom translations.
+                try (var reader = new InputStreamReader(Objects.requireNonNull(plugin.getResource(name + ".yml")),
+                        java.nio.charset.StandardCharsets.UTF_8)) {
+                    var bundled = new YamlConfiguration();
+                    bundled.load(reader);
+                    config.setDefaults(bundled);
+                }
+            }
             return config;
         } catch (Exception e) { throw new IllegalStateException("Invalid file " + name, e); }
     }

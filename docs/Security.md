@@ -1,0 +1,28 @@
+# Access and second factors
+
+Use authenticated player identities. Require online mode or a private, firewalled backend with authenticated proxy forwarding. Never use an offline test configuration on a public network. Limit console, filesystem, logs, heap dumps, backups, SQL access and environment secrets to trusted operators. Keep hosts synchronized to a reliable time source. Protect the editor with HTTPS and a private network. See [access](Permissions.md) and [web](Web.md).
+
+## Staff sign-in
+
+An explicit UUID list controls the optional second factor independently of rank changes. Add every privileged and protected account on **every** backend it can reach. A missing file generates the disabled default. Deploy and verify this configuration before allowing joins. For an existing file, replace its accounts map. Do not duplicate YAML keys.
+
+```yaml
+version: 1
+enabled: true
+accounts:
+  '00000000-0000-0000-0000-000000000000': RIVE_TOTP_OPERATOR
+attempts: 5
+lockout-seconds: 300
+prompt-seconds: 45
+session-minutes: 240
+```
+
+1. Replace the placeholder with the canonical lowercase account UUID. Generate 20 independent random bytes per person using a secure generator. Provision the corresponding 32 uppercase Base32 characters in an authenticator and in the named environment secret. Use SHA-1, six digits and a 30-second period. Keep secrets out of commands, chat, config and Git.
+2. Optionally generate separate 16-byte random recovery values, each represented as 32 lowercase hexadecimal characters. Give the codes to their owner offline. Set RIVE_TOTP_OPERATOR_RECOVERY to comma-separated lowercase SHA-256 hex digests of the ASCII code strings, without whitespace or line endings. Never use passwords or short PINs for these values.
+3. Restart privately. An invalid enabled configuration locks logins. The Paper configuration dialog accepts either factor before joining. The input is visible on screen. Avoid screen sharing. Only submit credentials to the intended server. A session expires on disconnect or at its maximum age. A backend switch also requires a fresh code.
+4. Use the next interval after a successful login. SQL stores the highest accepted counter, spent recovery hashes and failed attempts. The time window includes one adjacent step on either side. The default fifth failure locks the UUID for five minutes. Database errors, cancellation and timeout deny entry. Limit connection attempts at the edge too. The login audit records outcomes without submitted values.
+5. To recover a lost authenticator, verify identity out of band, remove access, rotate both sets of secrets, restart all backends privately and verify a successful sign-in. Restoring an old database may also restore spent codes and sessions. Rotate credentials and invalidate web sessions before reopening.
+
+The disposable offline client in tests/client.mjs accepts RIVE_TEST_FACTOR for loopback dialog tests only. Use a fresh synthetic credential. Verify admission, then reconnect with the spent value and confirm the server rejects it before join.
+
+References include [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.html), [Paper dialogs](https://docs.papermc.io/paper/dev/dialogs/) and [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).

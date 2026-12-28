@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Next task** — Implement optional pre-world staff TOTP with per-account secrets, hashed single-use recovery codes, transactional replay and attempt limits, fail-closed configuration and sessions. Then continue the remaining Phase 8 and 9 items.
+**Next task** — Add web management actions for ranks, grants, reports and sanctions with server-scoped authorization rechecked inside the SQL transaction. Verify visibility on Paper, then continue integrations and Phase 9.
 
 ## Build and verification
 
@@ -34,7 +34,7 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 | 5 | Staff tools, visibility, duty, notes, tickets and claims | Crash/transfer recovery, staff presence and inventory safety tests |
 | 6 | Signed proxy transfer channel, SQL presence, optional Redis | Live transfers, Redis outage tests, durable synchronization, server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skin integration, complete cosmetics, privacy and visual verification |
-| 8 | HTTPS panel, scoped policy editor, read-only admin tables, Discord webhook, transaction preview | Import/export, TOTP, Discord bot, advanced controls and management pages |
+| 8 | HTTPS panel, scoped policy editor, read-only admin tables, Discord webhook, reviewed import/export, staff TOTP | Discord bot, advanced controls and management pages, further source formats |
 | 9 | Local builds and smoke tests | Remote SQL tests, benchmarking, security review, CI, Compose, generated references, license, notices, changelog and release gates |
 
 ## Architectural decisions and known risks
@@ -43,9 +43,11 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort and stale permissions or sanctions are possible after lost events.
 - Duty tools use an isolated menu, leaving gear untouched. Abnormal exit can lose the return location. Kit cooldowns can be consumed before delivery. Vanish is connection-local and network presence can lag. Nicknames are visual only.
 - The web editor rechecks privileges and uses a revision guard. Web and Velocity are optional. Use a private staging environment until the missing authorization, privacy, recovery, integration and performance checks are complete.
+
 ## Resumed development
 
 - Phase 8b, LuckPerms preview. Resumed from 76af958 using SPEC.md. No project AGENTS.md or SPECIFICATION.md is present. Four focused JUnit tests passed. Strict JSON and gzip fixtures exercise expiry conversion, scoped rules, grants, affixes, duplicates, cyclic inheritance and malformed files. Compared ten SQL tables including audit, lock and policy revision plus source bytes before and after. No live writes or command entry point in this checkpoint.
 - Phase 8c. Added digest-confirmed console import and audit with an expiring one-use review, pre-commit revalidation and policy invalidation. Gradle test and Paper packaging succeeded, 23 tests in current reports. A disposable Paper 26.4.1-93 server previewed and committed the fixture, showed the import audit, rejected the duplicate and returned DENY at spawn and ALLOW elsewhere on hub. No user database was modified.
 - Phase 8d. Added individual EssentialsX user and warp YAML imports with exact balances, matching ledger entries, UUID world locations, input limits and collision checks. Eight migration tests passed and Paper classes compiled. Synthetic YAML fixture coverage only.
 - Phase 8e. Added audited, bounded native RiveCore JSON export and transactional import from reviewed projections. Ten migration tests passed and Paper compiled. Tests include round-trip scope, balance, mute, evidence, location, kit framing, excluded private fields, duplicate files and unknown tables. SQL or third-party punishment sources must first be normalized to this documented format. Native kits require trusted input and same-version Paper validation.
+- Phase 8f. Added [pre-world staff verification](docs/Security.md) for configured UUIDs, schema 9, expiry, lockout, replay protection, hashed recovery codes, bundled language fallback and loopback test client support. Gradle test and Paper packaging succeeded, 29 tests with no failures or skips. Paper 26.4.1-93 admitted a disposable recovery code and rejected replay before join. A native kit created on Paper was exported, previewed and imported into a fresh SQLite database. A second player claimed the kit and hit its cooldown on retry. Both servers stopped cleanly. Visual inventory content, live authenticator app and proxy transfers remain untested.

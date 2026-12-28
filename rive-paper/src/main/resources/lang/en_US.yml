@@ -1,4 +1,9 @@
 version: 1
+auth-title: '<aqua>Verify your account'
+auth-label: '<gray>Authenticator or recovery code'
+auth-submit: '<green>Verify'
+auth-denied: '<red>Verification failed or expired. Reconnect to try again.'
+auth-expired: '<yellow>Session expired. Reconnect to verify again.'
 migration-usage: '<yellow>/rivecore migrate format filename then /rivecore import format filename digest or /rivecore export filename.json'
 migration-warning: '<yellow><value>'
 migration-error: '<red><value>'
