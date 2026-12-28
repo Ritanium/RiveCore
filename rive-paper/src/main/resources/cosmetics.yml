@@ -1,0 +1,6 @@
+version: 1
+enabled: false
+cooldown-ticks: 20
+effects: [END_ROD, HAPPY_VILLAGER, HEART, FLAME]
+projectiles: false
+kills: false

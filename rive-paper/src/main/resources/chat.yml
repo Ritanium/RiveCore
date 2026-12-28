@@ -1,0 +1,14 @@
+version: 1
+# Tags in trusted templates are parsed. Player text is inserted as a component.
+format: '<prefix><name><suffix> <tag><dark_gray>›</dark_gray> <message>'
+join: '<green>+ <name>'
+quit: '<red>- <name>'
+cooldown-ms: 1000
+duplicates-ms: 15000
+max-length: 240
+max-uppercase-percent: 80
+local-radius: 100
+# Retain public chat only when explicitly configured.
+snapshot-days: 0
+blocked-words: []
+filters: ['(?i)https?://', '(?i)discord\.gg/']

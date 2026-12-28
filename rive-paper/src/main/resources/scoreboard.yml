@@ -1,0 +1,13 @@
+version: 1
+# Display is disabled in modules.yml until explicitly enabled.
+refresh-ticks: 40
+title: '<gradient:#2dd4bf:#60a5fa>RiveCore</gradient>'
+lines:
+  - '<gray>Rank <white><rank>'
+  - '<gray>Players <white><online>'
+  - '<gray>Server <white><server>'
+worlds: {}
+header: '<aqua><server>'
+footer: '<gray><online> online'
+tablist: true
+nametags: true

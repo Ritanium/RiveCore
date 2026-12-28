@@ -1,0 +1,3 @@
+version: 1
+reserved: [admin, console, server, staff, owner, moderator, system]
+random-prefix: Guest

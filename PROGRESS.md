@@ -10,8 +10,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 | 4 | Utilities, teleport, economy | Core implemented, partial |
 | 5 | Staff, reports, safety | Partial |
 | 6 | Network, proxy, Redis | Partial |
-| 7 | Chat, displays, cosmetics, disguise | In progress |
-| 8 | Web, integrations, security, import | Planned |
+| 7 | Chat, displays, cosmetics, disguise | Partial |
+| 8 | Web, integrations, security, import | In progress |
 | 9 | Release gates, benchmarks, packaging | Planned |
 
 ## Milestones
@@ -50,3 +50,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 
 - Gradle check including 13 JUnit tests passed or remained up to date. Verified Velocity 4.4.1 compile, generated descriptor and companion packaging. Authenticated envelope tests reject modified, replayed, malformed and stale messages. Network startup flags, SQL presence, allow list and optional Redis invalidations implemented.
 - No live proxy transfer, Redis outage or multi-server SQL test yet. Remaining includes durable invalidation after pub/sub loss, global direct messages, server groups, more efficient presence deltas and authorized remote operations. No remote console execution surface.
+
+### Phase 7
+
+- build succeeded, 13 tests passed or were up to date. Velocity 4.4.1 build 1, verified against the official SHA-256, loaded the plugin and signed transfer channel on loopback and shut down normally. This is startup coverage only.
+- Added opt-in displays, tags, cosmetic particles, nickname history, chat filters, local audience snapshots, global relay, public-message retention and PlaceholderAPI hook. Remaining includes live UI checks, reserved-name race handling across servers, full visual disguises, animations beyond scoreboard lines, skin integration and privacy review. See docs/Operations.md.

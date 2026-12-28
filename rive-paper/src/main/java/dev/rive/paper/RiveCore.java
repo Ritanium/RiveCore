@@ -21,6 +21,10 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Travel travel;
     Staff staff;
     Network network;
+    Identity identity;
+    Displays displays;
+    private Runnable unregisterHooks;
+    final Map<UUID,Set<UUID>> nearby=new ConcurrentHashMap<>();
     AccessModule permissions;
     Routes routes;
     Menus menus;
@@ -46,6 +50,17 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (cfg.enabled("staff")) staff=new Staff(this);
             if (cfg.enabled("reports")) new Reports(this);
             if (cfg.enabled("network")) network=new Network(this);
+            identity=new Identity(this);
+            if (cfg.enabled("chat")) {
+                var chat=new Chat(this);
+                Bukkit.getScheduler().runTaskTimer(this,()->Bukkit.getOnlinePlayers().forEach(chat::updateLocal),20,20);
+            }
+            displays=new Displays(this);
+            if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+                var hook=new Placeholders(this);
+                if (!hook.register()) throw new IllegalStateException("PlaceholderAPI");
+                unregisterHooks=hook::unregister;
+            }
             routes.register();
             db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
@@ -94,6 +109,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
     @Override public void onDisable() {
         stopping = true;
         ready = false;
+        if (displays!=null) displays.close();
+        if (unregisterHooks!=null) unregisterHooks.run();
         if (network!=null) network.close();
         if (staff!=null) staff.close();
         if (permissions!=null) permissions.close();
