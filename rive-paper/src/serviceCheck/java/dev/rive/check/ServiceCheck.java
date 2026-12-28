@@ -37,6 +37,11 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
     @EventHandler public void joined(PlayerJoinEvent event) {
         if (!event.getPlayer().getName().equals("RiveTest")) return;
         var id=event.getPlayer().getUniqueId();
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI"))
+            Bukkit.getScheduler().runTaskLater(this,()->{
+                PlaceholderCheck.run();
+                getLogger().info("Placeholder visibility passed");
+            },260);
         Bukkit.getScheduler().runTaskLater(this,()->{
             check(grantObserved);
             check(require(ChatService.class).appearance(id).orElseThrow().displayName().equals("RiveTest"));

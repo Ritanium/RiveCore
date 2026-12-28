@@ -1,0 +1,19 @@
+package dev.rive.check;
+
+import me.clip.placeholderapi.PlaceholderAPI;
+import org.bukkit.Bukkit;
+import java.util.Objects;
+
+final class PlaceholderCheck {
+    static void run() {
+        var subject=Objects.requireNonNull(Bukkit.getPlayerExact("RiveTest"));
+        var viewer=Objects.requireNonNull(Bukkit.getPlayerExact("SecondTest"));
+        String publicValue=PlaceholderAPI.setPlaceholders(subject,"%rivecore_rank%|%rivecore_balance%|%rivecore_vanished%");
+        String own=PlaceholderAPI.setRelationalPlaceholders(subject,subject,
+                "%rel_rivecore_balance_formatted%|%rel_rivecore_vanished%|%rel_rivecore_punishment_count%");
+        String other=PlaceholderAPI.setRelationalPlaceholders(viewer,subject,
+                "%rel_rivecore_balance_formatted%|%rel_rivecore_vanished%|%rel_rivecore_first_join%");
+        if (!publicValue.equals("vip||") || !own.equals("0.00 coins|false|") || !other.equals("||"))
+            throw new IllegalStateException("Unexpected placeholder authorization or format");
+    }
+}

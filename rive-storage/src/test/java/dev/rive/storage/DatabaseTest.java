@@ -108,6 +108,27 @@ class DatabaseTest {
         assertEquals(all,reader.search(new Query(Field.SERVER,"test",0,Long.MAX_VALUE,10)).join());
         assertThrows(IllegalArgumentException.class,()->new Query(Field.ALL,"",0,1,101));
     }
+    @Test void placeholderBatchesUseOnlyRequestedProfilesAndHandleMissingBalances() {
+        var ids=new ArrayList<UUID>();
+        for (int i=0;i<130;i++) ids.add(UUID.randomUUID());
+        db.write(tx->{
+            for (UUID id:ids) tx.update("INSERT INTO players VALUES (?,?,?,?,?,?)",id,"Test","test",10,20,30);
+            tx.update("INSERT INTO balances VALUES (?,?,?)",ids.getLast(),"coins",42);
+            return ids.size();
+        }).join();
+        var actor=new Actor(ids.getFirst().toString(),"Test");
+        new Tickets(db,0).submit(actor,"","help","message",0,"").join();
+        new Moderation(db,new Access(db,List.of())).issue(Actor.CONSOLE,ids.getFirst(),"warn",0,"*",false,"warning").join();
+        var metrics=new PlaceholderMetrics(db);
+        var snapshot=metrics.read(ids,"coins",150,true,true).join();
+        assertEquals(130,snapshot.players().size());
+        assertEquals(1,snapshot.openReports());
+        assertEquals(new PlaceholderMetrics.Stats(10,20,30,150,1),snapshot.players().get(ids.getFirst()));
+        assertEquals(new PlaceholderMetrics.Stats(10,20,30,42,0),snapshot.players().get(ids.getLast()));
+        var restricted=metrics.read(List.of(ids.getFirst(),UUID.randomUUID()),"",0,false,false).join();
+        assertEquals(Map.of(ids.getFirst(),new PlaceholderMetrics.Stats(10,20,30,0,0)),restricted.players());
+        assertEquals(0,restricted.openReports());
+    }
     @Test void permissionsAndGrants() {
         var a = new Access(db,List.of());
         var id = UUID.randomUUID();

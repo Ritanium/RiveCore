@@ -9,7 +9,8 @@ import java.util.*;
 
 final class EconomyCommands {
     final Ledger ledger;
-    private final String base;
+    final String base;
+    final long initial;
     private final RiveCore app;
     EconomyCommands(RiveCore app) {
         this.app=app;
@@ -21,6 +22,7 @@ final class EconomyCommands {
             units.put(dev.rive.common.Inputs.name(key),new Ledger.Currency(
                     Ledger.parse(section.getString(key+".initial","")),Ledger.parse(section.getString(key+".payment-limit",""))));
         if (!units.containsKey(base)) throw new IllegalArgumentException("currency");
+        initial=units.get(base).initial();
         ledger=new Ledger(app.db,units,app.access);
         Bukkit.getServicesManager().register(EconomyService.class,ledger,app,ServicePriority.Normal);
         var r=app.routes;

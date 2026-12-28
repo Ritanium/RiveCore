@@ -1,0 +1,4 @@
+version: 1
+# Enable only when callers always pass the actual viewer first and the subject second.
+# Keep generic player-controlled relational parsing unavailable.
+private-relational: false

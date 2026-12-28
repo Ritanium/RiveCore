@@ -23,10 +23,11 @@ tasks.shadowJar {
 }
 tasks.assemble { dependsOn(tasks.shadowJar) }
 
-// A separate consumer with only the public API and Paper on its compilation classpath.
+// A separate consumer with only public APIs and Paper on its compilation classpath.
 val serviceCheck by sourceSets.creating
 dependencies {
     add(serviceCheck.compileOnlyConfigurationName,project(":rive-api"))
+    add(serviceCheck.compileOnlyConfigurationName,"me.clip:placeholderapi:2.12.3") {isTransitive=false}
     add(serviceCheck.compileOnlyConfigurationName,"io.papermc.paper:paper-api:26.4.1.build.93-beta")
 }
 tasks.register<Jar>("serviceCheckJar") {

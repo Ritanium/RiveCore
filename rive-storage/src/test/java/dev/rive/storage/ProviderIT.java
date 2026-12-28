@@ -35,6 +35,12 @@ class ProviderIT {
             assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());
             assertEquals(1,new Access(other,List.of()).grants(alice,false).join().size());
 
+            var metrics=new PlaceholderMetrics(other).read(List.of(alice,bob),"coins",1000,true,true).join();
+            assertEquals(Set.of(alice),metrics.players().keySet());
+            assertEquals(1000,metrics.players().get(alice).balance());
+            assertEquals("grant.create",new AuditTrail(other).search(new dev.rive.api.AuditService.Query(
+                    dev.rive.api.AuditService.Field.SUBJECT,alice.toString(),0,Long.MAX_VALUE,1)).join().getFirst().action());
+
             var duty=new DutySessions(primary);
             var helper=new Actor(alice.toString(),"Player");
             var dutySession=duty.enter(helper,new DutySessions.Origin(UUID.randomUUID(),1,64,1,0,0)).join();
