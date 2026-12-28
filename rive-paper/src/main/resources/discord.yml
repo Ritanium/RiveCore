@@ -2,6 +2,10 @@ version: 1
 # Disabled by default. Supply secret values through the process environment only.
 # Use one or more named routes below. Events use exact names.
 enabled: false
+# Signed slash commands require the separate HTTPS endpoint and RIVE_DISCORD_GUILD.
+interactions: false
+# This shares the speaker and full staff chat text. Also subscribe a private route to staffchat.
+bridge-staff-chat: false
 routes:
   operations:
     type: webhook

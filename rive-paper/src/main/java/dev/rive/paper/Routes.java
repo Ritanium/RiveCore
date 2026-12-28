@@ -43,6 +43,18 @@ final class Routes {
         for (var cmd : entries.values()) if (!cmd.node().isBlank()) result.add(cmd.node());
         return result;
     }
+    void confirmedDiscord(Player player,String command,String arguments) {
+        if (!Set.of("staffchat","tempban","tempmute","warn").contains(command)) throw new IllegalArgumentException("denied");
+        var entry=entries.get(command);
+        if (entry==null || !app.ready || !player.isOnline()) throw new IllegalArgumentException("unavailable");
+        var call=new Call(player,entry,arguments.split(" "));
+        call.safe(()->{
+            call.require("rivecore.command.discord");
+            call.require(command.equals("staffchat")?"rivecore.staff.chat":"rivecore.discord.moderate");
+            call.require(entry.node());
+            entry.action().run(call);
+        });
+    }
     void register() {
         app.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             for (var e : entries.values()) {

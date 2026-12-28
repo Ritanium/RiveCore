@@ -49,6 +49,7 @@ final class DiscordRoute {
         root.add("allowed_mentions",mentions);
         var embed=new JsonObject();
         String heading=render(title,event),body=render(description,event);
+        if (event.action().equals("staffchat")) body=event.subject();
         if (heading.length()>256 || body.length()>4096) throw invalid();
         embed.addProperty("title",heading);
         if (!body.isBlank()) embed.addProperty("description",body);

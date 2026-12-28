@@ -10,6 +10,7 @@ final class Integrations implements AutoCloseable {
     private final RiveCore app;
     private final URI origin;
     private final DiscordRelay discord;
+    private final boolean bridge;
     private final Set<UUID> staff=new HashSet<>();
     Integrations(RiveCore app) {
         this.app=app;
@@ -20,11 +21,16 @@ final class Integrations implements AutoCloseable {
             throw new IllegalArgumentException("origin");
         var config=app.cfg.load("discord");
         discord=config.getBoolean("enabled")?new DiscordRelay(app.getLogger(),config):null;
+        bridge=config.getBoolean("bridge-staff-chat");
         if (discord!=null) app.db.subscribe(discord::publish);
+        if (config.getBoolean("interactions")) new DiscordCommands(app);
     }
     void notify(String action,String subject) {
         if (discord!=null && discord.accepts(action))
             discord.publish(new Change(UUID.randomUUID(),action,subject,System.currentTimeMillis(),app.db.server()));
+    }
+    void staffChat(String name,String message) {
+        if (bridge) notify("staffchat",name+" • "+message);
     }
     void staffJoin(UUID id) {
         if (discord==null || !staff.add(id)) return;
