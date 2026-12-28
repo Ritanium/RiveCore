@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Next task** — Add validated versioned import/export for RiveCore data including kits and punishment records. Continue Phase 8 security and optional integrations, then Phase 9. See [migration scope](docs/Migration.md).
+**Next task** — Implement optional pre-world staff TOTP with per-account secrets, hashed single-use recovery codes, transactional replay and attempt limits, fail-closed configuration and sessions. Then continue the remaining Phase 8 and 9 items.
 
 ## Build and verification
 
@@ -48,3 +48,4 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - Phase 8b, LuckPerms preview. Resumed from 76af958 using SPEC.md. No project AGENTS.md or SPECIFICATION.md is present. Four focused JUnit tests passed. Strict JSON and gzip fixtures exercise expiry conversion, scoped rules, grants, affixes, duplicates, cyclic inheritance and malformed files. Compared ten SQL tables including audit, lock and policy revision plus source bytes before and after. No live writes or command entry point in this checkpoint.
 - Phase 8c. Added digest-confirmed console import and audit with an expiring one-use review, pre-commit revalidation and policy invalidation. Gradle test and Paper packaging succeeded, 23 tests in current reports. A disposable Paper 26.4.1-93 server previewed and committed the fixture, showed the import audit, rejected the duplicate and returned DENY at spawn and ALLOW elsewhere on hub. No user database was modified.
 - Phase 8d. Added individual EssentialsX user and warp YAML imports with exact balances, matching ledger entries, UUID world locations, input limits and collision checks. Eight migration tests passed and Paper classes compiled. Synthetic YAML fixture coverage only.
+- Phase 8e. Added audited, bounded native RiveCore JSON export and transactional import from reviewed projections. Ten migration tests passed and Paper compiled. Tests include round-trip scope, balance, mute, evidence, location, kit framing, excluded private fields, duplicate files and unknown tables. SQL or third-party punishment sources must first be normalized to this documented format. Native kits require trusted input and same-version Paper validation.

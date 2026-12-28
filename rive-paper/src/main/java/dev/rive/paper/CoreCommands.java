@@ -35,7 +35,7 @@ final class CoreCommands {
         }, c -> {
             var options = new ArrayList<>(List.of("help","version","modules"));
             if (c.can("rivecore.admin.status")) options.addAll(List.of("status","debug","diagnostics"));
-            if (c.sender==Bukkit.getConsoleSender()) options.addAll(List.of("migrate","import"));
+            if (c.sender==Bukkit.getConsoleSender()) options.addAll(List.of("migrate","import","export"));
             if (app.integrations.enabled() && c.can("rivecore.admin.editor")) options.add("editor");
             if (c.can("rivecore.admin.reload")) options.add("reload");
             return options;

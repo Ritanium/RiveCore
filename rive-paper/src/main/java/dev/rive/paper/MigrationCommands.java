@@ -16,6 +16,14 @@ final class MigrationCommands implements AutoCloseable {
 
     void run(Routes.Call c) {
         if (c.sender!=Bukkit.getConsoleSender()) throw new IllegalArgumentException("denied");
+        if (c.arg(0).equals("export")) {
+            if (c.args.length!=2) throw new IllegalArgumentException("migration-usage");
+            if (!busy.compareAndSet(false,true)) throw new IllegalArgumentException("limit");
+            try {
+                c.await(store.export(c.arg(1)).whenComplete((v,e)->busy.set(false)),result->c.say("done",result));
+            } catch (RuntimeException ex) { busy.set(false);throw ex; }
+            return;
+        }
         boolean preview = c.arg(0).equals("migrate");
         if ((!preview && !c.arg(0).equals("import")) || c.args.length!=(preview?3:4))
             throw new IllegalArgumentException("migration-usage");

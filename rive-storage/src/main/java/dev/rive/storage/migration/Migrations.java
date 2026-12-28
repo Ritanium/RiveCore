@@ -22,7 +22,7 @@ public final class Migrations implements AutoCloseable {
     private record Source(String digest,Plan plan) {
         Report report() { return new Report(digest,plan.counts(),plan.warnings,plan.errors); }
     }
-    public enum Format { LUCKPERMS, ESSENTIALS, WARP }
+    public enum Format { LUCKPERMS, ESSENTIALS, WARP, RIVECORE }
     private record Approval(Format format,String file, String digest, long revision, long deadline, Map<String,Integer> counts) {}
     private final AtomicReference<Approval> reviewed = new AtomicReference<>();
     private final Database db;
@@ -49,7 +49,7 @@ public final class Migrations implements AutoCloseable {
         String hash = "";
         try {
             String pattern = switch (format) {
-                case LUCKPERMS -> "[a-zA-Z0-9_-]{1,80}\\.json(\\.gz)?";
+                case RIVECORE, LUCKPERMS -> "[a-zA-Z0-9_-]{1,80}\\.json(\\.gz)?";
                 case ESSENTIALS, WARP -> "[a-zA-Z0-9_-]{1,48}\\.yml";
             };
             if (!file.matches(pattern))
@@ -61,6 +61,7 @@ public final class Migrations implements AutoCloseable {
             try (var input = Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)) { bytes = SourceJson.bytes(input); }
             hash = digest(bytes);
             switch (format) {
+                case RIVECORE -> Interchange.read(plan,SourceJson.parse(bytes));
                 case LUCKPERMS -> new LuckPermsReader(plan,System.currentTimeMillis()).read(SourceJson.parse(bytes));
                 case ESSENTIALS, WARP -> {
                     // The filename carries the source identity in an EssentialsX export.
@@ -72,6 +73,29 @@ public final class Migrations implements AutoCloseable {
             plan.problem("input","unreadable file, corrupt gzip or invalid JSON");
         } catch (IllegalArgumentException ex) { plan.problem("input",ex.getMessage()); }
         return new Source(hash,plan);
+    }
+
+    public CompletableFuture<String> export(String file) {
+        if (!file.matches("[a-zA-Z0-9_-]{1,80}\\.json")) throw new IllegalArgumentException("invalid");
+        var output = directory.resolveSibling("exports");
+        return db.change(Actor.CONSOLE,file,"migration.snapshot","",tx -> {
+            var bytes = Interchange.snapshot(tx);
+            return new Database.Delta<>(bytes,"",digest(bytes));
+        }).thenApplyAsync(bytes -> {
+            try {
+                var check = new Plan();
+                Interchange.read(check,SourceJson.parse(bytes));
+                if (!check.errors.isEmpty()) throw new IllegalArgumentException("invalid");
+                Files.createDirectories(output);
+                if (Files.isSymbolicLink(output)) throw new IllegalArgumentException("invalid");
+                var destination = output.resolve(file);
+                try (var stream = Files.newOutputStream(destination,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)) {
+                    stream.write(bytes);
+                }
+                return file+" "+digest(bytes);
+            } catch (FileAlreadyExistsException ex) { throw new IllegalArgumentException("conflict"); }
+            catch (IOException ex) { throw new CompletionException(ex); }
+        },worker);
     }
 
     private static long revision(Sql tx) throws SQLException {
@@ -124,6 +148,7 @@ public final class Migrations implements AutoCloseable {
         long now = System.currentTimeMillis();
         Plan plan = source.plan;
         reject(exists(tx,"SELECT 1 FROM imports WHERE id=?",source.digest),"source already imported");
+        Interchange.stage(tx,plan,now);
         for (var rank : plan.ranks.values()) {
             if (exists(tx,"SELECT 1 FROM ranks WHERE id=?",rank.id())) {
                 reject(!rank.id().equals("default") || rank.weight()!=0 || !rank.prefix().isEmpty() || !rank.suffix().isEmpty(),

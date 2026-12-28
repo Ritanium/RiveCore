@@ -38,6 +38,7 @@ final class Plan {
         if (locations.putIfAbsent(new Destination(Inputs.name(server),owner,Inputs.name(label)),spot)!=null)
             throw new IllegalArgumentException("duplicate location");
     }
+    final List<Interchange.Row> rows = new ArrayList<>();
     int expired;
 
     void problem(String path, String message) {
@@ -74,6 +75,10 @@ final class Plan {
     }
     Map<String,Integer> counts() {
         var map = new LinkedHashMap<String,Integer>();
+        if (!rows.isEmpty()) {
+            for (var row:rows) map.merge(row.table().table,1,Integer::sum);
+            return Collections.unmodifiableMap(map);
+        }
         map.put("groups",ranks.size());
         map.put("profiles",players.size());
         map.put("permissions",rules.size());
