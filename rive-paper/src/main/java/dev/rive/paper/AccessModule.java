@@ -117,10 +117,7 @@ final class AccessModule implements Listener {
         var policy = account.at(context(p),System.currentTimeMillis());
         boolean joined=active.put(id,policy)==null;
         if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(id);
-        var old = attachments.remove(id);
-        if (old!=null) old.remove();
-        var attachment = p.addAttachment(app);
-        attachments.put(id,attachment);
+        var desired = new LinkedHashMap<String,Boolean>();
         var keys = policy.exactNodes();
         if (policy.hasWildcards()) {
             keys.addAll(app.routes.nodes());
@@ -131,11 +128,27 @@ final class AccessModule implements Listener {
         }
         for (var key : keys) {
             var result = policy.check(key);
-            if (result.value()!=PermissionService.Decision.UNSET) attachment.setPermission(key,result.allowed());
+            if (result.value()!=PermissionService.Decision.UNSET) desired.put(key,result.allowed());
+        }
+        var attachment=attachments.get(id);
+        var prior=attachment==null?Map.<String,Boolean>of():attachment.getPermissions();
+        boolean changed=attachment==null || !prior.equals(desired);
+        if (changed) {
+            // Paper recalculates permissions after every mutation. Preserve insertion order when keys change.
+            if (attachment==null || !prior.keySet().equals(desired.keySet())) {
+                if (attachment!=null) attachment.remove();
+                attachment=p.addAttachment(app);
+                attachments.put(id,attachment);
+                prior=Map.of();
+            }
+            for (var entry:desired.entrySet()) {
+                if (!entry.getValue().equals(prior.get(entry.getKey())))
+                    attachment.setPermission(entry.getKey(),entry.getValue());
+            }
+            p.updateCommands();
         }
         if (app.staff!=null) app.staff.refresh(p);
         if (app.identity!=null) app.identity.refresh(p);
-        p.updateCommands();
     }
     @EventHandler(priority=EventPriority.LOWEST)
     public void onJoin(PlayerJoinEvent e) { refresh(e.getPlayer().getUniqueId()); }

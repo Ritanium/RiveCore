@@ -8,11 +8,6 @@ public final class Policy {
     public record Rank(String id, int weight, String prefix, String suffix, String color) {}
     public record Rule(String owner, String pattern, boolean allow, Map<String,String> context, long expiry) {
         public Rule { context = Map.copyOf(context); }
-        boolean matches(String key, Map<String,String> current, long now) {
-            return now < expiry && current.entrySet().containsAll(context.entrySet())
-                    && (pattern.equals(key) || pattern.equals("*")
-                    || pattern.endsWith(".*") && key.startsWith(pattern.substring(0,pattern.length()-1)));
-        }
     }
     public record Grant(UUID id, UUID player, String rank, String issuer, String reason, long created,
                         long starts, long ends, String scope, String revokedBy, long revokedAt) {
@@ -79,7 +74,9 @@ public final class Policy {
             .thenComparingInt(Candidate::weight)
             .thenComparing(c -> !c.rule.allow)
             .thenComparing(c -> c.rule.owner);
-    private final List<Candidate> entries = new ArrayList<>();
+    private final Map<String,Candidate> winners = new HashMap<>();
+    private final Set<String> exact = new HashSet<>();
+    private boolean wildcard;
     private final Map<String,String> context;
     private final long now;
     private long next = Long.MAX_VALUE;
@@ -111,22 +108,30 @@ public final class Policy {
     }
     private void add(Rule r, int depth, int weight) {
         if (r.expiry<=now) return;
-        entries.add(new Candidate(r,depth,weight));
         next = Math.min(next,r.expiry);
+        if (!r.pattern.endsWith("*")) exact.add(r.pattern);
+        else wildcard=true;
+        if (!context.entrySet().containsAll(r.context.entrySet())) return;
+        var candidate=new Candidate(r,depth,weight);
+        var prior=winners.get(r.pattern);
+        if (prior==null || ORDER.compare(candidate,prior)>0) winners.put(r.pattern,candidate);
     }
     public Rank primary() { return primary; }
     public int authority() { return authority; }
     public long expires() { return next; }
     public Result check(String key) {
         String k = node(key);
-        return entries.stream().filter(c -> c.rule.matches(k,context,now)).max(ORDER)
-                .map(c -> new Result(c.rule.allow ? Decision.ALLOW : Decision.DENY,c.rule.owner,c.rule.pattern,next))
-                .orElse(new Result(Decision.UNSET,"","",next));
+        var match=winners.get(k);
+        if (match==null && wildcard) {
+            // Exact first, then complete namespace boundaries from most to least specific.
+            for (int i=k.lastIndexOf('.');i>0 && match==null;i=k.lastIndexOf('.',i-1))
+                match=winners.get(k.substring(0,i)+".*");
+            if (match==null) match=winners.get("*");
+        }
+        if (match==null) return new Result(Decision.UNSET,"","",next);
+        var rule=match.rule;
+        return new Result(rule.allow?Decision.ALLOW:Decision.DENY,rule.owner,rule.pattern,next);
     }
-    public Set<String> exactNodes() {
-        var nodes = new TreeSet<String>();
-        for (var c : entries) if (!c.rule.pattern.contains("*")) nodes.add(c.rule.pattern);
-        return nodes;
-    }
-    public boolean hasWildcards() { return entries.stream().anyMatch(c -> c.rule.pattern.endsWith("*")); }
+    public Set<String> exactNodes() {return new TreeSet<>(exact);}
+    public boolean hasWildcards() {return wildcard;}
 }

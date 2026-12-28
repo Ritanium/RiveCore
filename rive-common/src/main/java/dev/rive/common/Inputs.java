@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 
 public final class Inputs {
     private Inputs() { throw new AssertionError(); }
+    private static final Pattern NODE = Pattern.compile("(?:[a-zA-Z0-9_:-]+\\.)*(?:[a-zA-Z0-9_:-]+|\\*)");
     private static final Pattern DURATION = Pattern.compile("([1-9][0-9]{0,8})([smhdwy])");
     public static long until(String value, long from) {
         if (value.equals("permanent")) return Long.MAX_VALUE;
@@ -26,7 +27,7 @@ public final class Inputs {
         return s.toLowerCase(Locale.ROOT);
     }
     public static String node(String s) {
-        if (s.length()>160 || !s.matches("(?:[a-zA-Z0-9_:-]+\\.)*(?:[a-zA-Z0-9_:-]+|\\*)"))
+        if (s.length()>160 || !NODE.matcher(s).matches())
             throw new IllegalArgumentException("invalid");
         return s.toLowerCase(Locale.ROOT);
     }
