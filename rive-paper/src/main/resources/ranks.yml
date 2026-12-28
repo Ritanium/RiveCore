@@ -1,0 +1,19 @@
+version: 1
+# Seed once into an empty SQL database. No rank has implicit administrative access.
+weights:
+  owner: 1000
+  developer: 950
+  manager: 900
+  administrator: 800
+  senior_moderator: 700
+  moderator: 600
+  helper: 500
+  builder: 400
+  media: 300
+  mvp: 200
+  vip: 100
+  default: 0
+default-nodes: [rivecore.command.profile, rivecore.command.playtime, rivecore.command.list, rivecore.command.ping]
+tracks:
+  staff: [helper, moderator, senior_moderator, administrator, manager]
+  supporter: [vip, mvp]

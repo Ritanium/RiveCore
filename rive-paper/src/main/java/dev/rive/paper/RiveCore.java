@@ -15,7 +15,10 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Config cfg;
     Database db;
     Profiles profiles;
+    Access access;
+    AccessModule permissions;
     Routes routes;
+    Menus menus;
     volatile boolean ready;
     private volatile boolean stopping;
     private final Map<UUID,CompletableFuture<UUID>> sessions = new HashMap<>();
@@ -27,9 +30,12 @@ public final class RiveCore extends JavaPlugin implements Listener {
             db = new Database(cfg.settings, getLogger());
             profiles = new Profiles(db);
             routes = new Routes(this);
+            menus = new Menus(this);
             new CoreCommands(this).register();
+            access = new Access(db,cfg.root.getStringList("protected"));
+            if (cfg.enabled("permissions")) permissions = new AccessModule(this);
             routes.register();
-            db.open().whenComplete((v, err) -> main(() -> {
+            db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
                 Bukkit.getServicesManager().register(RiveAPI.class, profiles, this, ServicePriority.Normal);
                 Bukkit.getServicesManager().register(ProfileService.class, profiles, this, ServicePriority.Normal);
@@ -76,6 +82,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     @Override public void onDisable() {
         stopping = true;
         ready = false;
+        if (permissions!=null) permissions.close();
         Bukkit.getScheduler().cancelTasks(this);
         Bukkit.getServicesManager().unregisterAll(this);
         List.copyOf(sessions.keySet()).forEach(this::leave);

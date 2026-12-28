@@ -1,0 +1,26 @@
+version: 1
+title: '<dark_aqua><value>'
+previous: Previous
+next: Next
+confirm: Confirm
+cancel: Cancel
+select: BOOK
+rank: NAME_TAG
+create: Create rank
+reason: Enter a reason in chat, or type cancel
+input: Enter a value in chat, or type cancel
+grant: Grant rank
+time: Choose duration
+scope: Choose server
+global: Global
+punish: Apply punishment
+reports: Reports
+history: History
+ranks: Ranks
+warps: Warps
+homes: Homes
+kits: Kits
+perms: Permissions
+tags: Tags
+scopes: [local]
+durations: [30m, 1d, 7d, 30d, permanent]

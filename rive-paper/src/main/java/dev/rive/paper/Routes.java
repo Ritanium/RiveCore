@@ -32,10 +32,16 @@ final class Routes {
     }
     boolean allowed(CommandSender sender, String node) {
         return node.isEmpty() || sender instanceof ConsoleCommandSender
-                || (sender instanceof Player p && p.isPermissionSet(node) && p.hasPermission(node));
+                || (sender instanceof Player p && (app.permissions!=null ? app.permissions.allowed(p,node)
+                    : p.isPermissionSet(node) && p.hasPermission(node)));
     }
     List<String> help(CommandSender sender) {
         return entries.values().stream().filter(e -> allowed(sender,e.node())).map(Entry::label).sorted().toList();
+    }
+    Set<String> nodes() {
+        var result = new TreeSet<String>();
+        for (var cmd : entries.values()) if (!cmd.node().isBlank()) result.add(cmd.node());
+        return result;
     }
     void register() {
         app.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {

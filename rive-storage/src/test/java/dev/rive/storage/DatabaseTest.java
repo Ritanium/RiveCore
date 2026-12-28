@@ -42,6 +42,21 @@ class DatabaseTest {
         assertEquals(0,db.read(tx -> tx.first("SELECT revision FROM rive_lock",r -> r.getInt(1))).join().orElseThrow());
         assertTrue(events.isEmpty());
     }
+    @Test void permissionsAndGrants() {
+        var a = new Access(db,List.of());
+        var id = UUID.randomUUID();
+        var actor = new Actor(id.toString(),"Sam");
+        a.seed(Map.of("default",0,"mod",5,"owner",10),List.of()).join();
+        a.edit(Actor.CONSOLE,"inherit","mod","default").join();
+        assertThrows(CompletionException.class, () -> a.edit(Actor.CONSOLE,"inherit","default","mod").join());
+        a.set(Actor.CONSOLE,"rank","mod","test.*",true,Map.of(),Long.MAX_VALUE).join();
+        var grant = a.issue(Actor.CONSOLE,id,"mod",1,Long.MAX_VALUE,"*","test").join();
+        assertTrue(a.check(id,"test.node",Map.of()).toCompletableFuture().join().allowed());
+        assertThrows(CompletionException.class,() -> a.issue(actor,UUID.randomUUID(),"owner",1,Long.MAX_VALUE,"*","test").join());
+        assertThrows(CompletionException.class,() -> a.set(actor,"user",id.toString(),"*",true,Map.of(),Long.MAX_VALUE).join());
+        a.revoke(Actor.CONSOLE,id,grant,"test").join();
+        assertFalse(a.check(id,"test.node",Map.of()).toCompletableFuture().join().allowed());
+    }
     @Test void rejectBadConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> new Settings("X","jdbc:sqlite:x","","",2));
         assertThrows(IllegalArgumentException.class, () -> new Settings("x","jdbc:wrong:x","","",2));

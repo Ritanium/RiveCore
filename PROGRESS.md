@@ -5,8 +5,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Architecture, SQL, identity, commands, config, logging, services | Baseline validated, gaps below |
-| 2 | Permissions, ranks, grants | In progress |
-| 3 | Moderation | Planned |
+| 2 | Permissions, ranks, grants | Core implemented, partial |
+| 3 | Moderation | In progress |
 | 4 | Utilities, teleport, economy | Planned |
 | 5 | Staff, reports, safety | Planned |
 | 6 | Network, proxy, Redis | Planned |
@@ -23,3 +23,9 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 - Java 25 and Gradle wrapper 9.9.4 verified by checksum. clean build succeeded. 3 JUnit tests executed successfully, then reused by the wrapper. Checked the shaded JDBC provider list for all four drivers.
 - Started Paper 26.4.1-93 on loopback. Hikari opened SQLite, schema 1 loaded, a protocol 779 test player joined, /rivecore version and help ran, console status, profile lookup, language reload and audit worked. The first test client needed whitelisting and a corrected teleport acknowledgement. A later connection stayed online. The test world and binaries are excluded from Git.
 - Open work includes remote database validation, configuration migration, full lifecycle and API coverage, and session recovery. See docs/Operations.md. Continue with permission resolution and SQL grants.
+
+### Phase 2
+
+- Compiled Paper and ran Gradle tests, 7 successful including policy ordering, context, wildcard denial, cycle rollback, temporal boundaries, invalid input, grant application, revocation and delegation denial. Phase 1 client received an explicit denial and shutdown completed normally.
+- Added SQL v2, rank and permission commands, grant scheduling, attachment refresh, rank editor and grant menus. See docs/Permissions.md. Inventory and attachment gameplay checks outstanding.
+- Remaining includes promotion tracks, custom rank metadata, rich editor, tree pagination, migrations, distributed refresh, full escalation testing and benchmark coverage. Proceed to moderation.
