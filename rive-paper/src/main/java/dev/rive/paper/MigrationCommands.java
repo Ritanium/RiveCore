@@ -1,6 +1,7 @@
 package dev.rive.paper;
 
 import dev.rive.storage.migration.Migrations;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Bukkit;
 
@@ -9,20 +10,21 @@ final class MigrationCommands implements AutoCloseable {
     private final AtomicBoolean busy = new AtomicBoolean();
 
     MigrationCommands(RiveCore app) {
-        store = new Migrations(app.db, app.getDataFolder().toPath().resolve("imports"));
+        store = new Migrations(app.db, app.getDataFolder().toPath().resolve("imports"),app.cfg.load("economy").getString("default","coins"));
     }
     boolean busy() { return busy.get(); }
 
     void run(Routes.Call c) {
         if (c.sender!=Bukkit.getConsoleSender()) throw new IllegalArgumentException("denied");
         boolean preview = c.arg(0).equals("migrate");
-        if ((!preview && !c.arg(0).equals("import")) || c.args.length!=(preview?3:4) || !c.arg(1).equals("luckperms"))
+        if ((!preview && !c.arg(0).equals("import")) || c.args.length!=(preview?3:4))
             throw new IllegalArgumentException("migration-usage");
         if (!preview && !Bukkit.getOnlinePlayers().isEmpty()) throw new IllegalArgumentException("migration-offline");
+        var format = Migrations.Format.valueOf(c.arg(1).toUpperCase(Locale.ROOT));
         String file = c.arg(2);
         if (!busy.compareAndSet(false,true)) throw new IllegalArgumentException("limit");
         try {
-            var operation = preview ? store.preview(file) : store.apply(file,c.arg(3));
+            var operation = preview ? store.preview(format,file) : store.apply(format,file,c.arg(3));
             c.await(operation.whenComplete((v,e) -> busy.set(false)),report -> {
                 c.say(preview?"migration-summary":"migration-committed",report.counts());
                 report.warnings().forEach(w -> c.say("migration-warning",w));

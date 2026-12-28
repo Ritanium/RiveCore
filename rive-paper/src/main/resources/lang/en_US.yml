@@ -1,5 +1,5 @@
 version: 1
-migration-usage: '<yellow>/rivecore migrate luckperms filename then /rivecore import luckperms filename digest'
+migration-usage: '<yellow>/rivecore migrate format filename then /rivecore import format filename digest'
 migration-warning: '<yellow><value>'
 migration-error: '<red><value>'
 migration-summary: '<aqua>Migration preview <value>'

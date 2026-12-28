@@ -19,6 +19,25 @@ final class Plan {
     final List<String> errors = new ArrayList<>();
     final List<String> warnings = new ArrayList<>();
     private final Set<String> names = new HashSet<>();
+    record Balance(UUID player,String currency) {}
+    record Destination(String server,String owner,String name) {}
+    record Spot(UUID world,double x,double y,double z,float yaw,float pitch) {
+        Spot {
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !Float.isFinite(yaw)
+                    || !Float.isFinite(pitch) || Math.abs(x)>29999980 || Math.abs(z)>29999980
+                    || Math.abs(y)>30000000 || Math.abs(pitch)>90) throw new IllegalArgumentException("invalid coordinates");
+        }
+    }
+    final Map<Balance,Long> balances = new LinkedHashMap<>();
+    final Map<Destination,Spot> locations = new LinkedHashMap<>();
+    void balance(UUID id,String currency,long amount) {
+        if (amount<0 || balances.putIfAbsent(new Balance(id,Inputs.name(currency)),amount)!=null)
+            throw new IllegalArgumentException("negative or duplicate balance");
+    }
+    void location(String server,String owner,String label,Spot spot) {
+        if (locations.putIfAbsent(new Destination(Inputs.name(server),owner,Inputs.name(label)),spot)!=null)
+            throw new IllegalArgumentException("duplicate location");
+    }
     int expired;
 
     void problem(String path, String message) {
@@ -61,6 +80,8 @@ final class Plan {
         map.put("inheritance",parents.size());
         map.put("grants",grants.size());
         map.put("expired",expired);
+        if (!balances.isEmpty()) map.put("balances",balances.size());
+        if (!locations.isEmpty()) map.put("locations",locations.size());
         return Collections.unmodifiableMap(map);
     }
 }

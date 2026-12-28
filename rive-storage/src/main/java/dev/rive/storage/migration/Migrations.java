@@ -22,15 +22,21 @@ public final class Migrations implements AutoCloseable {
     private record Source(String digest,Plan plan) {
         Report report() { return new Report(digest,plan.counts(),plan.warnings,plan.errors); }
     }
-    private record Approval(String file, String digest, long revision, long deadline, Map<String,Integer> counts) {}
+    public enum Format { LUCKPERMS, ESSENTIALS, WARP }
+    private record Approval(Format format,String file, String digest, long revision, long deadline, Map<String,Integer> counts) {}
     private final AtomicReference<Approval> reviewed = new AtomicReference<>();
     private final Database db;
     private final Path directory;
+    private final String currency;
     private final ExecutorService worker = new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(2),Thread.ofPlatform().daemon(true).name("rive-import").factory());
 
     public Migrations(Database db,Path directory) {
+        this(db,directory,"coins");
+    }
+    public Migrations(Database db,Path directory,String currency) {
         this.db = db;
+        this.currency = dev.rive.common.Inputs.name(currency);
         this.directory = directory.toAbsolutePath().normalize();
     }
 
@@ -38,11 +44,15 @@ public final class Migrations implements AutoCloseable {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
         catch (NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
     }
-    private Source read(String file) {
+    private Source read(Format format,String file) {
         var plan = new Plan();
         String hash = "";
         try {
-            if (!file.matches("[a-zA-Z0-9_-]{1,80}\\.json(\\.gz)?"))
+            String pattern = switch (format) {
+                case LUCKPERMS -> "[a-zA-Z0-9_-]{1,80}\\.json(\\.gz)?";
+                case ESSENTIALS, WARP -> "[a-zA-Z0-9_-]{1,48}\\.yml";
+            };
+            if (!file.matches(pattern))
                 throw new IllegalArgumentException("invalid import filename");
             Path path = directory.resolve(file);
             if (Files.isSymbolicLink(directory) || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)
@@ -50,7 +60,14 @@ public final class Migrations implements AutoCloseable {
             byte[] bytes;
             try (var input = Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)) { bytes = SourceJson.bytes(input); }
             hash = digest(bytes);
-            new LuckPermsReader(plan,System.currentTimeMillis()).read(SourceJson.parse(bytes));
+            switch (format) {
+                case LUCKPERMS -> new LuckPermsReader(plan,System.currentTimeMillis()).read(SourceJson.parse(bytes));
+                case ESSENTIALS, WARP -> {
+                    // The filename carries the source identity in an EssentialsX export.
+                    hash = digest((format+"|"+file+"|"+hash).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    EssentialsReader.read(plan,bytes,file,format,db.server(),currency);
+                }
+            }
         } catch (IOException | NumberFormatException ex) {
             plan.problem("input","unreadable file, corrupt gzip or invalid JSON");
         } catch (IllegalArgumentException ex) { plan.problem("input",ex.getMessage()); }
@@ -60,14 +77,15 @@ public final class Migrations implements AutoCloseable {
     private static long revision(Sql tx) throws SQLException {
         return tx.first("SELECT revision FROM policy_revision WHERE id=1",r -> r.getLong(1)).orElseThrow();
     }
-    public CompletableFuture<Report> preview(String file) {
+    public CompletableFuture<Report> preview(String file) { return preview(Format.LUCKPERMS,file); }
+    public CompletableFuture<Report> preview(Format format,String file) {
         reviewed.set(null);
-        return CompletableFuture.supplyAsync(() -> read(file),worker).thenCompose(source -> {
+        return CompletableFuture.supplyAsync(() -> read(format,file),worker).thenCompose(source -> {
             if (!source.plan.errors.isEmpty()) return CompletableFuture.completedFuture(source.report());
             return db.preview(tx -> {
                 try { stage(tx,source); }
                 catch (IllegalArgumentException ex) { source.plan.problem("database",ex.getMessage()); }
-                return new Approval(file,source.digest,revision(tx),System.nanoTime()+TimeUnit.MINUTES.toNanos(10),source.plan.counts());
+                return new Approval(format,file,source.digest,revision(tx),System.nanoTime()+TimeUnit.MINUTES.toNanos(10),source.plan.counts());
             }).thenApply(ticket -> {
                 var report = source.report();
                 if (report.valid()) reviewed.set(ticket);
@@ -77,12 +95,13 @@ public final class Migrations implements AutoCloseable {
     }
 
     /** Reparse the source and recheck the reviewed state inside the audited transaction. */
-    public CompletableFuture<Report> apply(String file,String digest) {
+    public CompletableFuture<Report> apply(String file,String digest) { return apply(Format.LUCKPERMS,file,digest); }
+    public CompletableFuture<Report> apply(Format format,String file,String digest) {
         var approval = reviewed.getAndSet(null);
-        if (approval == null || !approval.file.equals(file) || !approval.digest.equals(digest)
+        if (approval == null || approval.format!=format || !approval.file.equals(file) || !approval.digest.equals(digest)
                 || System.nanoTime()-approval.deadline >= 0)
             return CompletableFuture.failedFuture(new IllegalArgumentException("conflict"));
-        return CompletableFuture.supplyAsync(() -> read(file),worker).thenCompose(source -> {
+        return CompletableFuture.supplyAsync(() -> read(format,file),worker).thenCompose(source -> {
             if (!source.digest.equals(digest) || !source.plan.errors.isEmpty() || !approval.counts.equals(source.plan.counts()))
                 throw new IllegalArgumentException("conflict");
             return db.change(Actor.CONSOLE,digest,"permission.import",file,tx -> {
@@ -140,7 +159,7 @@ public final class Migrations implements AutoCloseable {
             tx.update("INSERT INTO permission_rules VALUES (?,?,?,?,?,?)",rule.owner(),rule.kind(),rule.node(),
                     entry.allowed()?1:0,rule.context(),entry.expiry());
         }
-        var graph = Access.graph(tx);
+        var graph = plan.ranks.isEmpty() && plan.grants.isEmpty() && plan.parents.isEmpty() ? null : Access.graph(tx);
         for (var pair : plan.grants.entrySet()) {
             var grant = pair.getKey();
             reject(!graph.ranks().containsKey(grant.rank()),"missing grant rank " + grant.rank());
@@ -148,6 +167,21 @@ public final class Migrations implements AutoCloseable {
                     grant.player(),grant.rank(),grant.scope(),now),"existing active or scheduled grant");
             tx.update("INSERT INTO rank_grants VALUES (?,?,?,?,?,?,?,?,?,?,?)",UUID.randomUUID(),grant.player(),grant.rank(),
                     "console","Migration "+source.digest,now,now,pair.getValue(),grant.scope(),"",0);
+        }
+        for (var pair : plan.balances.entrySet()) {
+            var key = pair.getKey();
+            reject(exists(tx,"SELECT 1 FROM balances WHERE player=? AND currency=?",key.player(),key.currency()),"existing balance");
+            tx.update("INSERT INTO balances VALUES (?,?,?)",key.player(),key.currency(),pair.getValue());
+            tx.update("INSERT INTO transactions VALUES (?,?,?,?,?,?,?)",UUID.randomUUID(),new UUID(0,0),key.player(),
+                    pair.getValue(),key.currency(),"import",now);
+        }
+        for (var pair : plan.locations.entrySet()) {
+            var key = pair.getKey();
+            var value = pair.getValue();
+            reject(exists(tx,"SELECT 1 FROM locations WHERE server_name=? AND owner_id=? AND label=?",
+                    key.server(),key.owner(),key.name()),"existing location "+key.name());
+            tx.update("INSERT INTO locations VALUES (?,?,?,?,?,?,?,?,?)",key.server(),key.owner(),key.name(),value.world(),
+                    value.x(),value.y(),value.z(),value.yaw(),value.pitch());
         }
         tx.update("INSERT INTO imports VALUES (?,?,?)",source.digest,now,"console");
     }
