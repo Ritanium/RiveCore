@@ -1,0 +1,54 @@
+name: Verify RiveCore
+'on':
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Build, run unit tests and package the HTTPS application
+        run: ./gradlew clean build :rive-web:installDist
+      - name: Check TLS and authorization on the packaged application
+        run: node tests/web-test.mjs
+      - name: Check migration, concurrency and Redis
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RIVE_TEST_USER=rive
+          export RIVE_TEST_PASSWORD="$(openssl rand -hex 24)"
+          export RIVE_TEST_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          export RIVE_TEST_REDIS_PASSWORD="$(openssl rand -hex 24)"
+          export RIVE_REDIS_KEY="$(openssl rand -hex 32)"
+          export RIVE_REDIS_URL="redis://:$RIVE_TEST_REDIS_PASSWORD@127.0.0.1:26379"
+          trap 'docker compose down -v' EXIT
+          docker compose up --wait --wait-timeout 150
+          for address in postgresql:25479 mysql:23306 mariadb:23307; do
+            export RIVE_TEST_JDBC_URL="jdbc:${address%:*}://127.0.0.1:${address#*:}/rive_test"
+            ./gradlew :rive-storage:providerTest
+          done
+          ./gradlew :rive-paper:redisTest
+      - name: Save development artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: RiveCore-development
+          if-no-files-found: error
+          path: |
+            rive-paper/build/libs/RiveCore.jar
+            rive-velocity/build/libs/RiveCore-Velocity.jar
+            rive-web/build/distributions/*.zip

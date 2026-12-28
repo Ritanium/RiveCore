@@ -63,10 +63,13 @@ final class RedisBus implements AutoCloseable {
             });
         } catch (RejectedExecutionException e) {log.warning("Redis queue saturated");}
     }
+    void disconnectListener() {
+        var client=subscription;
+        if (client!=null) client.close();
+    }
     @Override public void close() {
         stopped=true;
         io.shutdownNow();
-        var client=subscription;
-        if (client!=null) Thread.ofPlatform().daemon(true).start(client::close);
+        Thread.ofPlatform().daemon(true).start(this::disconnectListener);
     }
 }

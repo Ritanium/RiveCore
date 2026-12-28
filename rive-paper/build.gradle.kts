@@ -22,3 +22,14 @@ tasks.shadowJar {
     relocate("com.zaxxer.hikari", "dev.rive.internal.hikari")
 }
 tasks.assemble { dependsOn(tasks.shadowJar) }
+
+tasks.test { exclude("**/RedisIT.class") }
+tasks.register<Test>("redisTest") {
+    group = "verification"
+    description = "Checks authenticated Redis pub/sub on the isolated Compose port."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    include("**/RedisIT.class")
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("Depends on external Redis state") { true }
+}

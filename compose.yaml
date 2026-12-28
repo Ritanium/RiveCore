@@ -1,0 +1,59 @@
+name: rivecore-dev
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: rive_test
+      POSTGRES_USER: rive
+      POSTGRES_PASSWORD: ${RIVE_TEST_PASSWORD:?Supply a disposable test password}
+    ports: ['127.0.0.1:25479:5432']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U rive -d rive_test']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  mysql:
+    image: mysql:8.4.13.1
+    environment:
+      MYSQL_DATABASE: rive_test
+      MYSQL_USER: rive
+      MYSQL_PASSWORD: ${RIVE_TEST_PASSWORD:?Supply a disposable test password}
+      MYSQL_ROOT_PASSWORD: ${RIVE_TEST_ROOT_PASSWORD:?Supply a separate local root password}
+    ports: ['127.0.0.1:23306:3306']
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u rive rive_test -e "SELECT 1"']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  mariadb:
+    image: mariadb:11.4.14
+    environment:
+      MARIADB_DATABASE: rive_test
+      MARIADB_USER: rive
+      MARIADB_PASSWORD: ${RIVE_TEST_PASSWORD:?Supply a disposable test password}
+      MARIADB_ROOT_PASSWORD: ${RIVE_TEST_ROOT_PASSWORD:?Supply a separate local root password}
+    ports: ['127.0.0.1:23307:3306']
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:7.4.12-alpine
+    user: redis
+    environment:
+      REDISCLI_AUTH: ${RIVE_TEST_REDIS_PASSWORD:?Supply a disposable hex password}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDISCLI_AUTH" in *[!a-fA-F0-9]*) exit 1 ;; esac
+        umask 077
+        printf 'requirepass %s\n' "$$REDISCLI_AUTH" >/tmp/rive.conf
+        exec redis-server /tmp/rive.conf --save "" --appendonly no
+    ports: ['127.0.0.1:26379:6379']
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 40

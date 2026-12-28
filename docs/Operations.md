@@ -36,7 +36,7 @@ Use /staffmode to enter and exit, /staff to reopen the virtual tool menu and /va
 
 ## Network, Redis and Velocity
 
-Network mode is off by default. Use a shared remote SQL database, unique lowercase server IDs and synchronized clocks. Enable network in modules.yml. Presence expires after three missed heartbeat periods. /maintenance and /networkwhitelist use a shared allow list. Add authorized UUIDs before switching them on. Redis pub/sub can accelerate refresh and deliver broadcasts and staff chat. Enable it in redis.yml, supply RIVE_REDIS_URL (rediss with a trusted certificate, or redis only for local tests) and RIVE_REDIS_KEY (at least 32 random characters). Restrict channel access. Never reuse the address or transfer secret. Events expire after 30 seconds. Delivery is best effort. Missed events can leave stale online access. Do not use this build for an enforcement-critical network.
+Network mode is off by default. Use a shared remote SQL database, unique lowercase server IDs and synchronized clocks. Enable network in modules.yml. Presence expires after three missed heartbeat periods. /maintenance and /networkwhitelist use a shared allow list. Add authorized UUIDs before switching them on. Redis pub/sub can accelerate refresh and deliver broadcasts and staff chat. Enable it in redis.yml, supply RIVE_REDIS_URL (rediss with a trusted certificate, or redis only for local tests) and RIVE_REDIS_KEY (at least 32 random characters). Restrict channel access. Never reuse the address or transfer secret. Events expire after 30 seconds. Delivery is best effort. Paper polls the SQL change index every five seconds for missed policy, grant and sanction updates. A failed poll disconnects current players. Broadcasts and private chat are not replayed. Do not use this build for an enforcement-critical network.
 
 Install rive-velocity/build/libs/RiveCore-Velocity.jar in Velocity plugins. Configure secure modern forwarding separately and firewall backend ports. Match each Paper server ID to the registered Velocity name. Enable velocity and configure destinations in network.yml. Set the same independent random RIVE_TRANSFER_KEY of at least 32 characters on proxy and backends. /server name requests a transfer and /send player name transfers a local player. The proxy consumes the channel, accepts only origin-bound signed requests for the attached player and permits no executable command payload. See [PaperMC plugin messaging](https://docs.papermc.io/velocity/dev/plugin-messaging/).
 
@@ -49,3 +49,27 @@ PlaceholderAPI 2.12.3 is optional. Available placeholders are %rivecore_rank%, %
 ## Provider verification
 
 Use a disposable loopback database called rive_test with an account allowed to create and update its tables. Set RIVE_TEST_JDBC_URL to a direct loopback URL such as jdbc:postgresql://127.0.0.1:25479/rive_test. Supply RIVE_TEST_USER and RIVE_TEST_PASSWORD through the environment, then run `./gradlew :rive-storage:providerTest`. This explicit test writes synthetic records and does not erase old data. Keep it separate from the default tests and real databases. The [PostgreSQL test binaries](https://github.com/zonkyio/embedded-postgres-binaries) allowed an isolated Windows test using the [initdb](https://www.postgresql.org/docs/18/app-initdb.html) and [pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html) utilities.
+
+## Isolated development services
+
+[Compose](../compose.yaml) binds the four development services to loopback. Use Docker Compose with health check support on a development machine. Use fresh random secrets in the current shell. The following PowerShell commands illustrate the same checks as the [CI workflow](../.github/workflows/verify.yml).
+
+```powershell
+$env:RIVE_TEST_USER = 'rive'
+$env:RIVE_TEST_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:RIVE_TEST_ROOT_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:RIVE_TEST_REDIS_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:RIVE_REDIS_KEY = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$env:RIVE_REDIS_URL = "redis://:$env:RIVE_TEST_REDIS_PASSWORD@127.0.0.1:26379"
+docker compose up --wait --wait-timeout 150
+$env:RIVE_TEST_JDBC_URL = 'jdbc:postgresql://127.0.0.1:25479/rive_test'
+.\gradlew.bat :rive-storage:providerTest
+$env:RIVE_TEST_JDBC_URL = 'jdbc:mysql://127.0.0.1:23306/rive_test'
+.\gradlew.bat :rive-storage:providerTest
+$env:RIVE_TEST_JDBC_URL = 'jdbc:mariadb://127.0.0.1:23307/rive_test'
+.\gradlew.bat :rive-storage:providerTest
+.\gradlew.bat :rive-paper:redisTest
+docker compose down
+```
+
+Use only disposable storage. Check each exit status. Redis tests publish on a random channel and disconnect only the test subscriber. The default build excludes these explicit service tests. These endpoints are for isolated test data. Keep production credentials separate and require verified TLS for remote deployments.

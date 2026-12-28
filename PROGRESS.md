@@ -1,14 +1,14 @@
 # RiveCore handoff · 2026-12-28
 
-**Phase 9 active. Development build only.** [SPEC.md](SPEC.md) is the original request and acceptance checklist. Unlisted work remains open. See [architecture](docs/Architecture.md), [operations](docs/Operations.md), [access rules](docs/Permissions.md) and [panel setup](docs/Web.md). Git history contains a checkpoint for each phase.
+**Paused after Phase 9b. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
-## Resume here
+## Exact next task
 
-**Next task** — Exercise the SQL integration task on MariaDB and MySQL. Add Compose, CI and a live Redis test before addressing remaining release review and packaging.
+**Phase 9c — prevent failed kit delivery from consuming a cooldown.** In [Utilities.kit](rive-paper/src/main/java/dev/rive/paper/Utilities.java#L244), SQL currently commits the cooldown before item decoding, inventory checks and delivery. Check capacity on the Paper thread, reserve the claim atomically and release only that claim if delivery fails. Recheck the player, current permissions and inventory on return from SQL. Cover a full inventory, invalid kit bytes, disconnect, double click and retry. Verify one successful delivery on private Paper 26.4.1 build 93, update [operations](docs/Operations.md) and checkpoint before moving on. No kit fix has been started.
 
 ## Build and verification
 
-From the repository root in Windows PowerShell with Node 26.15.1 and npm 11.21.3 available.
+From the repository root in PowerShell with Node 26.15.1 and npm 11.21.3 available, use the ignored local Temurin JDK 25. The machine defaults to Java 8. On another machine set JAVA_HOME to a JDK 25 installation. Gradle wrapper 9.9.4 is committed.
 
 ```powershell
 $env:JAVA_HOME = (Resolve-Path '.work\jdk-25.0.5.1+2').Path
@@ -16,43 +16,29 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-The machine's default Java is 8. The ignored local JDK above is a verified Temurin 25 toolchain. On another machine use a JDK 25 installation. Gradle wrapper 9.9.4 is committed. Test worlds, disposable credentials, build products and logs are ignored. All local test servers have stopped.
+- Final clean build succeeded in 56 seconds. All 37 default tests passed, with zero failures, errors or skips. Counts were common 6, Paper 2, storage 26 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
+- Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
+- Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 11, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
+- [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
+- Earlier private Paper 26.4.1-93 runs verified startup, commands, joins, expiry, grants, sanctions, homes, tickets, duty, vanish, LuckPerms import, a native kit round trip and cooldown, one-use login recovery, a panel ban applied within five seconds without Redis, CIDR rejection and shutdown. Velocity 4.4.1 build 1 loaded and stopped separately. Packaged HTTPS smoke passed with `node tests/web-test.mjs` after `:rive-web:installDist`. These checks preceded the final rebuild. No public deployments or live Discord calls were made.
 
-- Previous checkpoint 76af958 uncached clean build succeeded in 1m 1s. All 17 JUnit tests passed with zero skipped, failures or errors (common 4, storage 12, web 1). Coverage includes policy resolution, message replay, ledger retries and overflow, moderation, exclusive ticket claims, HTTPS and editor authorization, and the final preview rollback test on success and failure. Warnings remain for SQLite native access and Gradle 10 deprecations.
+## Completed and partial work
 
-- Outputs are `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Ignore thin JARs.
-- Earlier loopback checks used official Paper 26.4.1 build 93 beta, SQLite upgrades through schema 8 and `tests/client.mjs` protocol 779. Verified startup, join, profile, permission expiry during a session, grants, denied commands, ban login refusal, revocation, balance, home, ticket, duty and vanish responses, shutdown. No visual inventory inspection. Velocity 4.4.1 build 1 loaded the companion and shut down. Packaged HTTPS app accepted one-time exchange and authorized reads, rejected reuse and unauthenticated reads, and invalidated logout. These were separate smoke runs before the preview-only change.
-
-## Implemented scope and remaining gaps
-
-| Phase | Implemented baseline | Partial or remaining |
+| Phase | Implemented and saved | Remaining or unverified |
 |---|---|---|
-| 1 | Six modules, wrapper, Paper Brigadier, SQL migrations, UUID sessions, service registration, audit | Config migrations, full API and event coverage, command-wide auditing |
-| 2 | Weighted graph, contexts, wildcard rules, grants, attachments, rank and grant menus | Tracks, richer metadata, exhaustive delegation and attachment tests |
-| 3 | Login and chat sanctions, history, evidence, keyed IP association | Appeals, editing, escalation, richer menus |
-| 4 | Player and world tools, travel, kits, messaging, integer economy | Vault, universal costs and cooldowns, gameplay coverage |
-| 5 | Staff tools, visibility, duty, notes, tickets and claims | Crash/transfer recovery, staff presence and inventory safety tests |
-| 6 | Signed proxy transfer channel, SQL presence, optional Redis | Live transfers, Redis outage tests, durable synchronization, server groups |
-| 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skin integration, complete cosmetics, privacy and visual verification |
-| 8 | HTTPS panel, scoped policy editor, rank, grant, report and sanction controls, Discord notifications and signed actions, reviewed import/export, staff TOTP and offline CIDR feeds | External Discord testing, proxy address verification, further source formats |
-| 9 | Local builds and smoke tests | Remote SQL tests, benchmarking, security review, CI, Compose, generated references, license, notices, changelog and release gates |
+| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Config migrations, full API and event coverage, command-wide audit |
+| 2 | Weighted graph, contexts, wildcards, grants, attachments, menus and inherited authority checks | Promotion tracks, richer metadata and attachment tests |
+| 3 | Login and chat sanctions, history, evidence and keyed IP association | Appeals, editing, escalation and menus |
+| 4 | Utilities, travel, kits, messaging and integer economy | Kit safety, Vault, costs, cooldowns and gameplay tests |
+| 5 | Staff tools, visibility, duty, notes and ticket claims | Crash and transfer recovery, inventory and privacy tests |
+| 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
+| 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
+| 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
+| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, benchmark, profile, review security, rehearse restore, generate command and permission references, complete API docs, licensing, notices, changelog and release gates |
 
-## Architectural decisions and known risks
+## Architecture and known limitations
 
-- `rive-api` holds contracts, `rive-common` pure policies, `rive-storage` transaction services. Paper owns main-thread state. SQL runs on bounded workers. A shared SQL write guard serializes writes for consistency and limits throughput. SQLite and loopback PostgreSQL 18.7 have test coverage. Preview rolls back DML only. Keep DDL, external calls and nested database submissions out of previews.
-- The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort. A SQL change index backs up permission and sanction invalidation every five seconds with web or network enabled. Updates can lag.
-- Duty tools use an isolated menu, leaving gear untouched. Abnormal exit can lose the return location. Kit cooldowns can be consumed before delivery. Vanish is connection-local and network presence can lag. Nicknames are visual only.
-- The web editor rechecks privileges and uses a revision guard. Web and Velocity are optional. Use a private staging environment until the missing authorization, privacy, recovery, integration and performance checks are complete.
-
-## Resumed development
-
-- Phase 8b, LuckPerms preview. Resumed from 76af958 using SPEC.md. No project AGENTS.md or SPECIFICATION.md is present. Four focused JUnit tests passed. Strict JSON and gzip fixtures exercise expiry conversion, scoped rules, grants, affixes, duplicates, cyclic inheritance and malformed files. Compared ten SQL tables including audit, lock and policy revision plus source bytes before and after. No live writes or command entry point in this checkpoint.
-- Phase 8c. Added digest-confirmed console import and audit with an expiring one-use review, pre-commit revalidation and policy invalidation. Gradle test and Paper packaging succeeded, 23 tests in current reports. A disposable Paper 26.4.1-93 server previewed and committed the fixture, showed the import audit, rejected the duplicate and returned DENY at spawn and ALLOW elsewhere on hub. No user database was modified.
-- Phase 8d. Added individual EssentialsX user and warp YAML imports with exact balances, matching ledger entries, UUID world locations, input limits and collision checks. Eight migration tests passed and Paper classes compiled. Synthetic YAML fixture coverage only.
-- Phase 8e. Added audited, bounded native RiveCore JSON export and transactional import from reviewed projections. Ten migration tests passed and Paper compiled. Tests include round-trip scope, balance, mute, evidence, location, kit framing, excluded private fields, duplicate files and unknown tables. SQL or third-party punishment sources must first be normalized to this documented format. Native kits require trusted input and same-version Paper validation.
-- Phase 8f. Added [pre-world staff verification](docs/Security.md) for configured UUIDs, schema 9, expiry, lockout, replay protection, hashed recovery codes, bundled language fallback and loopback test client support. Gradle test and Paper packaging succeeded, 29 tests with no failures or skips. Paper 26.4.1-93 admitted a disposable recovery code and rejected replay before join. A native kit created on Paper was exported, previewed and imported into a fresh SQLite database. A second player claimed the kit and hit its cooldown on retry. Both servers stopped cleanly. Visual inventory content, live authenticator app and proxy transfers remain untested.
-- Phase 8g. Added server-scoped web management and audit, inherited delegation ceilings, schema 10 change tracking, Paper refresh and React forms. Storage, web and common suites passed (31 tests). Packaged HTTPS app on loopback denied a viewer change, rejected an unknown action, accepted an authorized ban and invalidated logout. Paper 26.4.1-93 on the same temporary SQLite file disconnected the online target within five seconds without Redis. Browser interactions and remote providers remain unverified.
-- Phase 8h. Added [Discord](docs/Discord.md) bot and webhook event destinations, staff presence, lifecycle, error and security notifications. Two offline route tests and Paper packaging passed. Delivery is best effort. No live Discord credentials were used. Panel commits are outside the local Paper relay.
-- Phase 8i. Added signed interactions, hashed pairing, one-to-one links, optional role reconciliation, status, UUID lookup, staff chat and confirmed staff actions (schema 11). All 35 tests passed and Paper and web distribution tasks succeeded. Repeated the packaged HTTPS smoke with Discord disabled. Only ran registration preview. Role synchronization is on demand, and real Discord requests, membership changes and in-game confirmation UI are unverified.
-- Phase 8j. Added optional offline VPN network list and allowlisted staff networks. All 37 tests passed. Paper 26.4.1-93 reached ready and refused the test client before join when loopback was in the temporary deny feed. Removed the feed, restored the local config and stopped Paper. Real provider coverage and authenticated forwarding remain unverified.
-- Phase 9a. Added an isolated :rive-storage:providerTest. A fresh PostgreSQL 18.7 instance on loopback passed schema 11 migration, independent pools, profile sessions, rollback, grant visibility, 40 concurrent payment pairs with an identical retry on the second pool and an insufficient-funds check. The temporary database stopped. This was a local functional test, not a remote TLS or throughput test.
+- [Architecture](docs/Architecture.md) separates API contracts, pure policy and SQL services. Paper owns game state. Bounded workers run SQL. The shared write guard serializes mutations and limits throughput. Migration previews roll back DML only. Native kit files require trusted, same-version sources. Third-party punishment data needs normalization.
+- [Console bootstrap](docs/Permissions.md) controls root authority. Web writes recheck privileges in SQL. Discord staff requests require in-game confirmation. Role reconciliation is on demand and unlinking does not remove existing roles. Paper webhooks do not reflect independent web commits.
+- With web or network enabled, SQL change tracking backs up best-effort Redis every five seconds. Updates can lag. A failed poll disconnects players. Unknown third-party permission checks can differ from Paper attachment results.
+- Duty tools leave gear untouched, but abnormal exit can lose the return location. Vanish is connection-local. Nicknames are visual. Perform remaining validation in private staging before any release.
