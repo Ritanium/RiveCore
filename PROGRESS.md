@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Next task** — Run isolated SQL provider migration, rollback and two-pool concurrency checks, beginning with PostgreSQL. Add repeatable CI, Compose and a Redis transport test. Continue release review, gap fixes, benchmarks, reference generation, licensing and packaging.
+**Next task** — Exercise the SQL integration task on MariaDB and MySQL. Add Compose, CI and a live Redis test before addressing remaining release review and packaging.
 
 ## Build and verification
 
@@ -39,7 +39,7 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 
 ## Architectural decisions and known risks
 
-- `rive-api` holds contracts, `rive-common` pure policies, `rive-storage` transaction services. Paper owns main-thread state. SQL runs on bounded workers. A shared SQL write guard serializes writes for consistency and limits throughput. SQLite is the only tested provider. Preview rolls back DML only. Keep DDL, external calls and nested database submissions out of previews.
+- `rive-api` holds contracts, `rive-common` pure policies, `rive-storage` transaction services. Paper owns main-thread state. SQL runs on bounded workers. A shared SQL write guard serializes writes for consistency and limits throughput. SQLite and loopback PostgreSQL 18.7 have test coverage. Preview rolls back DML only. Keep DDL, external calls and nested database submissions out of previews.
 - The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort. A SQL change index backs up permission and sanction invalidation every five seconds with web or network enabled. Updates can lag.
 - Duty tools use an isolated menu, leaving gear untouched. Abnormal exit can lose the return location. Kit cooldowns can be consumed before delivery. Vanish is connection-local and network presence can lag. Nicknames are visual only.
 - The web editor rechecks privileges and uses a revision guard. Web and Velocity are optional. Use a private staging environment until the missing authorization, privacy, recovery, integration and performance checks are complete.
@@ -55,3 +55,4 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - Phase 8h. Added [Discord](docs/Discord.md) bot and webhook event destinations, staff presence, lifecycle, error and security notifications. Two offline route tests and Paper packaging passed. Delivery is best effort. No live Discord credentials were used. Panel commits are outside the local Paper relay.
 - Phase 8i. Added signed interactions, hashed pairing, one-to-one links, optional role reconciliation, status, UUID lookup, staff chat and confirmed staff actions (schema 11). All 35 tests passed and Paper and web distribution tasks succeeded. Repeated the packaged HTTPS smoke with Discord disabled. Only ran registration preview. Role synchronization is on demand, and real Discord requests, membership changes and in-game confirmation UI are unverified.
 - Phase 8j. Added optional offline VPN network list and allowlisted staff networks. All 37 tests passed. Paper 26.4.1-93 reached ready and refused the test client before join when loopback was in the temporary deny feed. Removed the feed, restored the local config and stopped Paper. Real provider coverage and authenticated forwarding remain unverified.
+- Phase 9a. Added an isolated :rive-storage:providerTest. A fresh PostgreSQL 18.7 instance on loopback passed schema 11 migration, independent pools, profile sessions, rollback, grant visibility, 40 concurrent payment pairs with an identical retry on the second pool and an insufficient-funds check. The temporary database stopped. This was a local functional test, not a remote TLS or throughput test.

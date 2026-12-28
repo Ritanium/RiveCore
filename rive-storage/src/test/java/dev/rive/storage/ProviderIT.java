@@ -1,0 +1,55 @@
+package dev.rive.storage;
+
+import dev.rive.common.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Run only on a dedicated local database. Does not drop tables or erase preexisting records. */
+class ProviderIT {
+    private Database open(String name) {
+        String jdbc=System.getenv("RIVE_TEST_JDBC_URL");
+        if (jdbc==null || !jdbc.matches("jdbc:(postgresql|mysql|mariadb)://127[.]0[.]0[.]1:[0-9]{2,5}/rive_test(\\?[^#]*)?"))
+            throw new IllegalStateException("Use an isolated loopback database named rive_test");
+        var db=new Database(new Settings(name,jdbc,Objects.requireNonNull(System.getenv("RIVE_TEST_USER")),
+                Objects.requireNonNull(System.getenv("RIVE_TEST_PASSWORD")),4),Logger.getAnonymousLogger());
+        try {db.open().join();return db;}
+        catch (RuntimeException ex) {db.close();throw ex;}
+    }
+    @Test void migrationsAndCrossPoolConsistency() {
+        try (var primary=open("hub");var other=open("game")) {
+            assertEquals(11,primary.read(tx->tx.first("SELECT MAX(version_no) FROM schema_versions",r->r.getInt(1)).orElseThrow()).join());
+            var access=new Access(primary,List.of());
+            access.seed(Map.of("default",0,"mod",100),List.of()).join();
+            UUID alice=UUID.randomUUID(),bob=UUID.randomUUID();
+            var session=UUID.randomUUID();
+            new Profiles(primary).join(alice,"Player",session,System.currentTimeMillis()).join();
+            assertTrue(new Profiles(other).find(alice).join().isPresent());
+            assertEquals(1,new Profiles(other).leave(alice,session,System.currentTimeMillis()+1).join());
+            primary.preview(tx->tx.update("UPDATE players SET username=? WHERE id=?","Rollback",alice)).join();
+            assertEquals("Player",new Profiles(other).find(alice).join().orElseThrow().name());
+            var version=LiveChanges.after(other,0).join().revision();
+            access.issue(Actor.CONSOLE,alice,"mod",0,Long.MAX_VALUE,"hub","Unicode ✓").join();
+            assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());
+            assertEquals(1,new Access(other,List.of()).grants(alice,false).join().size());
+
+            var currency=Map.of("coins",new Ledger.Currency(1000,1000));
+            var left=new Ledger(primary,currency);
+            var right=new Ledger(other,currency);
+            var jobs=new ArrayList<CompletableFuture<?>>();
+            for (int i=0;i<40;i++) {
+                var id=UUID.randomUUID();
+                jobs.add(left.pay(id,alice,bob,25,"coins"));
+                jobs.add(right.pay(id,alice,bob,25,"coins"));
+            }
+            CompletableFuture.allOf(jobs.toArray(CompletableFuture[]::new)).orTimeout(60,TimeUnit.SECONDS).join();
+            assertEquals(0,left.balance(alice,"coins").join());
+            assertEquals(2000,right.balance(bob,"coins").join());
+            assertEquals(40,other.read(tx->tx.first("SELECT COUNT(*) FROM transactions WHERE sender=?",r->r.getInt(1),alice).orElseThrow()).join());
+            assertThrows(CompletionException.class,()->right.pay(UUID.randomUUID(),alice,bob,1,"coins").join());
+            assertEquals(2000,left.balance(bob,"coins").join());
+        }
+    }
+}

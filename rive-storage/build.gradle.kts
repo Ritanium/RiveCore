@@ -12,3 +12,14 @@ dependencies {
     runtimeOnly("com.mysql:mysql-connector-j:26.10.0")
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client:4.0.0")
 }
+
+tasks.test { exclude("**/ProviderIT.class") }
+tasks.register<Test>("providerTest") {
+    group = "verification"
+    description = "Runs migrations and cross-pool tests against an isolated loopback SQL database."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    include("**/ProviderIT.class")
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("Depends on external database state") { true }
+}
