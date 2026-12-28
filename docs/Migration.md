@@ -1,0 +1,20 @@
+# Migration and rollback
+
+Use a private test copy first. The storage preview accepts a **copy** of a LuckPerms export in UTF-8 JSON or gzip-compressed JSON. The original plugin directory is never a work directory. The format follows the public [exporter](https://github.com/LuckPerms/LuckPerms/blob/master/common/src/main/java/me/lucko/luckperms/common/backup/Exporter.java) and [node codec](https://github.com/LuckPerms/LuckPerms/blob/master/common/src/main/java/me/lucko/luckperms/common/node/utils/NodeJsonSerializer.java). See the [tested fixture](../rive-storage/src/test/resources/migration/luckperms.json).
+
+## Before making changes
+
+1. Stop the proxy, web app, scheduled writers and all Paper instances. Take a consistent backup of the destination database, configuration and installed JARs. Keep the source export separately and restrict access. Never use a live server's plugin data directory for imports.
+2. Restore that backup to an isolated database and start one private instance. Confirm the existing ranks, a sample of user histories, account totals and the current schema version. See [storage setup](Operations.md).
+3. Review every proposed permission, default group, grant, group weight and scope. In particular, wildcard grants can confer new privileges. The source must be trusted. A structural validator cannot establish equivalent effective permissions in two different engines.
+4. Use the preview first. Reads and parsing run on a separate bounded worker. Staging uses the same SQL write guard as other mutations. Successful and unsuccessful staging rolls back all SQL including lock revision, source marker and audit state. A dry run still holds a write lock. Schedule large previews off peak.
+
+## LuckPerms subset
+
+Group and user maps, canonical UUIDs, optional usernames, single plain prefix, suffix and numeric weight per rank, explicit boolean permissions, permanent positive group parents, and positive user memberships are supported. Expiry uses epoch seconds in the source. Expired nodes are counted and skipped. Permission contexts accept one server and/or one world. Grant scope can be one server. User primary rank is recalculated by weight. Tracks are excluded. Missing usernames create no invented player data. New profiles use the migration time for initial timestamps.
+
+A conflict aborts the batch. Matching player UUID/name pairs and the preexisting bare default rank are retained. Other existing ranks, conflicting profiles, duplicate rules or grants, unknown parents, cycles, unrepresentable conditions, unknown node types, root assignments and unsafe formatted affixes fail validation. Resolve issues in a separate copy. Keep inputs below 16 MiB both compressed and expanded, with at most 400,000 JSON values and 24 levels of nesting. The digest covers the uncompressed bytes.
+
+## Roll back a committed import
+
+Keep other writers offline until verification finishes. If checks fail, stop the staging or destination instance, save its failure logs, then restore the pre-import snapshot into an empty database. For SQLite restore the closed database and matching sidecars together, never mix files from different snapshots. For remote databases restore to a separate empty database and switch the JDBC URL after validation. Restore the matching plugins and configuration, then compare counts, sample permission decisions and account totals before reopening. Restoring an old snapshot discards later writes. Never delete individual rows or edit version markers to simulate rollback.

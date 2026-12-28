@@ -1,12 +1,10 @@
 # RiveCore handoff · 2026-12-28
 
-**Paused by request in Phase 8, migration tooling. Development build only.** [SPEC.md](SPEC.md) is the original request and acceptance checklist. Unlisted work remains open. See [architecture](docs/Architecture.md), [operations](docs/Operations.md), [access rules](docs/Permissions.md) and [panel setup](docs/Web.md). Git history contains a checkpoint for each phase.
+**Phase 8 active. Development build only.** [SPEC.md](SPEC.md) is the original request and acceptance checklist. Unlisted work remains open. See [architecture](docs/Architecture.md), [operations](docs/Operations.md), [access rules](docs/Permissions.md) and [panel setup](docs/Web.md). Git history contains a checkpoint for each phase.
 
 ## Resume here
 
-**Next task** — implement a fixture-tested, read-only LuckPerms JSON/JSON.GZ dry run in `rive-storage`. Start with a small export containing a group, user UUID, inheritance edge, temporary node and server context. Validate duplicates, unsupported contexts and cycles. Report counts and errors. Use `Database.preview` for transactional DML and assert unchanged SQL rows, lock revision and audit history. Do not enable a live import until tests pass and rollback is documented. No import parser or command is implemented yet.
-
-The [upstream exporter](https://github.com/LuckPerms/LuckPerms/blob/master/common/src/main/java/me/lucko/luckperms/common/backup/Exporter.java) uses groups/users with node arrays, and the [node serializer](https://github.com/LuckPerms/LuckPerms/blob/master/common/src/main/java/me/lucko/luckperms/common/node/utils/NodeJsonSerializer.java) uses epoch seconds for expiry. RiveCore stores milliseconds. Paper's POM lists Gson 2.15.0. Add parser dependencies only when needed. Keep source data read-only. Then continue §27 and the remaining §33 phases in order, testing and checkpointing each milestone.
+**Next task** — Expose the verified staging path through console-only preview and digest-confirmed apply. Implement a commit-time recheck, audit record, invalidation and duplicate-source protection. Then extend §27 to the other formats. See [migration scope and rollback](docs/Migration.md).
 
 ## Build and verification
 
@@ -20,7 +18,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 The machine's default Java is 8. The ignored local JDK above is a verified Temurin 25 toolchain. On another machine use a JDK 25 installation. Gradle wrapper 9.9.4 is committed. Test worlds, disposable credentials, build products and logs are ignored. All local test servers have stopped.
 
-- Final uncached clean build succeeded in 1m 1s. All 17 JUnit tests passed with zero skipped, failures or errors (common 4, storage 12, web 1). Coverage includes policy resolution, message replay, ledger retries and overflow, moderation, exclusive ticket claims, HTTPS and editor authorization, and the final preview rollback test on success and failure. Warnings remain for SQLite native access and Gradle 10 deprecations.
+- Previous checkpoint 76af958 uncached clean build succeeded in 1m 1s. All 17 JUnit tests passed with zero skipped, failures or errors (common 4, storage 12, web 1). Coverage includes policy resolution, message replay, ledger retries and overflow, moderation, exclusive ticket claims, HTTPS and editor authorization, and the final preview rollback test on success and failure. Warnings remain for SQLite native access and Gradle 10 deprecations.
 
 - Outputs are `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Ignore thin JARs.
 - Earlier loopback checks used official Paper 26.4.1 build 93 beta, SQLite upgrades through schema 8 and `tests/client.mjs` protocol 779. Verified startup, join, profile, permission expiry during a session, grants, denied commands, ban login refusal, revocation, balance, home, ticket, duty and vanish responses, shutdown. No visual inventory inspection. Velocity 4.4.1 build 1 loaded the companion and shut down. Packaged HTTPS app accepted one-time exchange and authorized reads, rejected reuse and unauthenticated reads, and invalidated logout. These were separate smoke runs before the preview-only change.
@@ -45,3 +43,6 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort and stale permissions or sanctions are possible after lost events.
 - Duty tools use an isolated menu, leaving gear untouched. Abnormal exit can lose the return location. Kit cooldowns can be consumed before delivery. Vanish is connection-local and network presence can lag. Nicknames are visual only.
 - The web editor rechecks privileges and uses a revision guard. Web and Velocity are optional. Use a private staging environment until the missing authorization, privacy, recovery, integration and performance checks are complete.
+## Resumed development
+
+- Phase 8b, LuckPerms preview. Resumed from 76af958 using SPEC.md. No project AGENTS.md or SPECIFICATION.md is present. Four focused JUnit tests passed. Strict JSON and gzip fixtures exercise expiry conversion, scoped rules, grants, affixes, duplicates, cyclic inheritance and malformed files. Compared ten SQL tables including audit, lock and policy revision plus source bytes before and after. No live writes or command entry point in this checkpoint.

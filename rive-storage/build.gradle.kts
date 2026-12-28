@@ -1,6 +1,9 @@
 plugins { `java-library` }
 dependencies {
     api(project(":rive-common"))
+    // Paper provides this exact library. Keep it out of the deployment JAR.
+    compileOnly("com.google.code.gson:gson:2.15.0")
+    testImplementation("com.google.code.gson:gson:2.15.0")
     implementation("com.zaxxer:HikariCP:7.1.0")
     runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
     runtimeOnly("org.postgresql:postgresql:42.7.15")

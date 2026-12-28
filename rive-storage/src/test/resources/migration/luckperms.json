@@ -1,0 +1,20 @@
+{
+  "metadata": {"generatedBy":"console"},
+  "groups": {
+    "default": {"nodes":[]},
+    "guide": {"nodes":[
+      {"type":"inheritance","key":"group.default","value":true},
+      {"type":"weight","key":"weight.120","value":true},
+      {"type":"prefix","key":"prefix.10.[Guide] ","value":true},
+      {"type":"suffix","key":"suffix.10. +","value":true},
+      {"type":"permission","key":"example.*","value":true,"context":{"server":"hub"}}
+    ]}
+  },
+  "users": {
+    "229272dd-3f29-487a-9ea2-90a9865e4acd":{"username":"GuideOne","nodes":[
+      {"type":"inheritance","key":"group.guide","value":true,"expiry":4102444800,"context":{"server":"hub"}},
+      {"type":"permission","key":"example.place","value":false,"expiry":4102444800,"context":{"server":"hub","world":"spawn"}},
+      {"type":"permission","key":"old.node","value":true,"expiry":1000}
+    ]}
+  }
+}
