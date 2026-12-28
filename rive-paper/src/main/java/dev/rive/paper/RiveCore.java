@@ -20,6 +20,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     EconomyCommands economy;
     Travel travel;
     Staff staff;
+    Network network;
     AccessModule permissions;
     Routes routes;
     Menus menus;
@@ -44,6 +45,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (cfg.enabled("teleportation")) travel=new Travel(this);
             if (cfg.enabled("staff")) staff=new Staff(this);
             if (cfg.enabled("reports")) new Reports(this);
+            if (cfg.enabled("network")) network=new Network(this);
             routes.register();
             db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
@@ -92,6 +94,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     @Override public void onDisable() {
         stopping = true;
         ready = false;
+        if (network!=null) network.close();
         if (staff!=null) staff.close();
         if (permissions!=null) permissions.close();
         Bukkit.getScheduler().cancelTasks(this);

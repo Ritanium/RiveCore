@@ -9,8 +9,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 | 3 | Moderation | Core implemented, partial |
 | 4 | Utilities, teleport, economy | Core implemented, partial |
 | 5 | Staff, reports, safety | Partial |
-| 6 | Network, proxy, Redis | In progress |
-| 7 | Chat, displays, cosmetics, disguise | Planned |
+| 6 | Network, proxy, Redis | Partial |
+| 7 | Chat, displays, cosmetics, disguise | In progress |
 | 8 | Web, integrations, security, import | Planned |
 | 9 | Release gates, benchmarks, packaging | Planned |
 
@@ -45,3 +45,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 
 - Paper compiled and all 12 tests passed or remained up to date. Ticket tests cover duplicates, competing claims and resolution. Duty tools use an isolated menu without a gear swap. Added staff stats, chat, vanish, freeze, notes and report commands.
 - Open gaps include duty return after abnormal exit, session expiry after crashes, silent logins across servers, freeze enforcement across reconnects, full GUI/security testing and network staff presence. No live inventory safety claim.
+
+### Phase 6
+
+- Gradle check including 13 JUnit tests passed or remained up to date. Verified Velocity 4.4.1 compile, generated descriptor and companion packaging. Authenticated envelope tests reject modified, replayed, malformed and stale messages. Network startup flags, SQL presence, allow list and optional Redis invalidations implemented.
+- No live proxy transfer, Redis outage or multi-server SQL test yet. Remaining includes durable invalidation after pub/sub loss, global direct messages, server groups, more efficient presence deltas and authorized remote operations. No remote console execution surface.

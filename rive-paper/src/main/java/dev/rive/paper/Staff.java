@@ -54,6 +54,7 @@ final class Staff implements Listener, StaffService {
             r.add("staff",label,node,"<message>",c->{
                 var msg=app.cfg.text("staffchat",label+" • "+c.actor().name()+" • "+Inputs.text(c.tail(0)));
                 for (var p:Bukkit.getOnlinePlayers()) if (r.allowed(p,"rivecore."+node)) p.sendMessage(msg);
+                if (app.network!=null) app.network.chat(label,label+" • "+c.actor().name()+" • "+c.tail(0));
                 if (c.actor().console()) c.sender.sendMessage(msg);
             },c->List.of());
         }

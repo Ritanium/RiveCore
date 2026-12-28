@@ -1,0 +1,5 @@
+version: 1
+# Enable network in modules.yml. Use a shared remote database.
+velocity: false
+heartbeat-seconds: 15
+servers: [lobby, survival]

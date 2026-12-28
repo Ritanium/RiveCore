@@ -1,0 +1,4 @@
+version: 1
+# RIVE_REDIS_URL and RIVE_REDIS_KEY must both be present if enabled.
+enabled: false
+channel: rivecore-v1

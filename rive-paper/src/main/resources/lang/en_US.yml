@@ -1,4 +1,7 @@
 version: 1
+broadcast: '<gold><value>'
+global: '<gray><value>'
+maintenance: '<yellow>This network is currently restricted.'
 vanished: '<gray>Hidden from players'
 freeze: '<red>Movement frozen by staff.'
 unfreeze: '<green>Movement restored.'

@@ -1,6 +1,7 @@
 plugins { java; id("com.gradleup.shadow") }
 dependencies {
     implementation(project(":rive-storage"))
+    implementation("redis.clients:jedis:5.2.0")
     compileOnly("io.papermc.paper:paper-api:26.4.1.build.93-beta")
 }
 tasks.processResources { filesMatching("plugin.yml") { expand("version" to project.version) } }
