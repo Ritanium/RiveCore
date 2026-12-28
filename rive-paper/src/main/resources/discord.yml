@@ -1,5 +1,50 @@
 version: 1
-# Set RIVE_DISCORD_WEBHOOK in the environment. Do not paste webhook URLs here.
+# Disabled by default. Supply secret values through the process environment only.
+# Use one or more named routes below. Events use exact names.
 enabled: false
-events: [grant.create, grant.revoke, punish.ban, punish.mute, punish.unban, punish.unmute, report.create, report.resolve, staff.enter, staff.exit, maintenance]
-color: 2534299
+routes:
+  operations:
+    type: webhook
+    secret: RIVE_DISCORD_WEBHOOK
+    color: 2534299
+    title: '{event}'
+    message: '{server} • {correlation}'
+    # Options are action, server, correlation and subject. Subject explicitly shares UUIDs.
+    fields: []
+    events:
+      - grant.create
+      - grant.revoke
+      - punish.ban
+      - punish.ipban
+      - punish.mute
+      - punish.shadowmute
+      - punish.warn
+      - punish.kick
+      - punish.blacklist
+      - punish.restrict
+      - punish.unrestrict
+      - punish.unblacklist
+      - punish.unban
+      - punish.unmute
+      - report.create
+      - report.resolve
+      - staff.enter
+      - staff.exit
+      - staff.join
+      - staff.leave
+      - staff.switch
+      - maintenance
+      - security.alert
+      - admin.error
+      - server.start
+      - server.stop
+  # To also post with a bot, uncomment and set your private text channel ID.
+  # security:
+  #   type: bot
+  #   secret: RIVE_DISCORD_BOT
+  #   channel: 'REPLACE_WITH_CHANNEL_ID'
+  #   events: [security.alert, admin.error]
+  #   color: 13251871
+  #   title: 'Review {event}'
+  #   message: '{server}'
+  #   fields: [correlation]

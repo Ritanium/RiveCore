@@ -115,7 +115,8 @@ final class AccessModule implements Listener {
         var account = cache.get(id);
         if (account==null) return;
         var policy = account.at(context(p),System.currentTimeMillis());
-        active.put(id,policy);
+        boolean joined=active.put(id,policy)==null;
+        if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(id);
         var old = attachments.remove(id);
         if (old!=null) old.remove();
         var attachment = p.addAttachment(app);
@@ -144,6 +145,7 @@ final class AccessModule implements Listener {
     private void remove(UUID id) {
         requests.remove(id);
         cache.remove(id);
+        app.integrations.staffLeave(id);
         active.remove(id);
         verbose.remove(id);
         var old = attachments.remove(id);

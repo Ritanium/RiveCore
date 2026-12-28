@@ -75,11 +75,13 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 Bukkit.getServicesManager().register(RiveAPI.class, profiles, this, ServicePriority.Normal);
                 Bukkit.getServicesManager().register(ProfileService.class, profiles, this, ServicePriority.Normal);
                 ready = true;
+                integrations.notify("server.start","");
                 getLogger().info("RiveCore ready on " + db.server());
             }));
         } catch (RuntimeException ex) { failed(ex); }
     }
     void failed(Throwable ex) {
+        if (integrations!=null) integrations.notify("admin.error","");
         ready = false;
         while (ex.getCause() != null) ex = ex.getCause();
         getLogger().severe("Startup failed. Logins locked. " + ex.getClass().getName() + " at "

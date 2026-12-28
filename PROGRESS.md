@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Next task** — Implement configurable Discord webhook and bot destinations, event routing, field privacy and lifecycle notifications. Test without contacting live destinations before continuing with optional commands and Phase 9.
+**Next task** — Add the optional Discord interaction path with signed requests, single-use account linking, status, lookup, scoped roles and staff actions. Keep it disabled by default and test locally with ephemeral signing keys.
 
 ## Build and verification
 
@@ -52,3 +52,4 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - Phase 8e. Added audited, bounded native RiveCore JSON export and transactional import from reviewed projections. Ten migration tests passed and Paper compiled. Tests include round-trip scope, balance, mute, evidence, location, kit framing, excluded private fields, duplicate files and unknown tables. SQL or third-party punishment sources must first be normalized to this documented format. Native kits require trusted input and same-version Paper validation.
 - Phase 8f. Added [pre-world staff verification](docs/Security.md) for configured UUIDs, schema 9, expiry, lockout, replay protection, hashed recovery codes, bundled language fallback and loopback test client support. Gradle test and Paper packaging succeeded, 29 tests with no failures or skips. Paper 26.4.1-93 admitted a disposable recovery code and rejected replay before join. A native kit created on Paper was exported, previewed and imported into a fresh SQLite database. A second player claimed the kit and hit its cooldown on retry. Both servers stopped cleanly. Visual inventory content, live authenticator app and proxy transfers remain untested.
 - Phase 8g. Added server-scoped web management and audit, inherited delegation ceilings, schema 10 change tracking, Paper refresh and React forms. Storage, web and common suites passed (31 tests). Packaged HTTPS app on loopback denied a viewer change, rejected an unknown action, accepted an authorized ban and invalidated logout. Paper 26.4.1-93 on the same temporary SQLite file disconnected the online target within five seconds without Redis. Browser interactions and remote providers remain unverified.
+- Phase 8h. Added [Discord](docs/Discord.md) bot and webhook event destinations, staff presence, lifecycle, error and security notifications. Two offline route tests and Paper packaging passed. Delivery is best effort. No live Discord credentials were used. Panel commits are outside the local Paper relay.

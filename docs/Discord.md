@@ -1,0 +1,11 @@
+# Discord delivery
+
+All destinations are disabled by default. Use [discord.yml](../rive-paper/src/main/resources/discord.yml) as the complete event catalog. The original single webhook settings also work. Enable routes only after reviewing privacy and access to each destination. Restart Paper after changing destinations.
+
+* For a webhook set the named environment variable to a Discord-generated HTTPS webhook URL. Use the plain URL without query parameters. Revoke any exposed URL.
+* For a bot set type to bot, channel to a quoted Discord text channel ID and secret to the name of a RIVE_DISCORD_ environment variable holding the bot token. Grant the bot access only to the destination and permission to send messages and embed links. Never put the actual token or webhook URL in YAML, chat, commands or logs.
+* Each route subscribes to exact event names. Use a decimal RGB color. Title and message accept {event}, {server} and {correlation}. Fields accept action, server, correlation and optionally subject, which discloses the target UUID when present. Ordinary event notifications omit chat, reasons, addresses, audit payloads and secrets. Mentions are disabled.
+* Delivery is best effort. A single bounded queue, timeouts and per-route rate limits protect the server. Saturation, shutdown, rate limits and network errors may drop events. Keep SQL audit as the record. The relay consumes commits made by its Paper process. Independent panel writes do not trigger a Paper webhook.
+* Staff presence uses rivecore.staff.mode on first policy load. A join within 30 seconds of an ended session on another server is classified as a possible switch. It may also be a reconnect. Security alerts cover failed factor checks. Admin errors cover unexpected command failures and startup errors after relay initialization.
+
+Offline tests exercise request construction, privacy, mention suppression, credential isolation, URL validation and rate-limit handling. No real bot or webhook was contacted. See the official [message](https://docs.discord.com/developers/resources/message), [webhook](https://docs.discord.com/developers/resources/webhook), [authentication](https://docs.discord.com/developers/reference) and [rate limit](https://docs.discord.com/developers/topics/rate-limits) documentation.

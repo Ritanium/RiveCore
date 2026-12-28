@@ -14,7 +14,7 @@ Run `./gradlew :rive-web:installDist`, then `node tests/web-test.mjs` with JDK 2
 
 ## Discord
 
-Set RIVE_DISCORD_WEBHOOK via the environment and enable discord.yml only if authorized to disclose server ID, action name and correlation ID. Select event names in that file. No personal message bodies or moderation reasons are transmitted. Webhooks are optional and best-effort. No bot commands are accepted.
+See [Discord](Discord.md) for the optional event relay and privacy controls.
 
 ## Upstream documentation
 

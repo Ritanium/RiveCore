@@ -131,6 +131,7 @@ final class Routes {
             else if (ex instanceof IllegalArgumentException || ex instanceof NoSuchElementException
                     || ex instanceof ArithmeticException) say("invalid", "");
             else {
+                app.integrations.notify("admin.error","");
                 app.getLogger().warning(label() + " failed: " + ex.getClass().getName() + " at "
                         + Arrays.stream(ex.getStackTrace()).findFirst().orElse(null));
                 say("error", "");

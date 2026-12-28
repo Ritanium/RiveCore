@@ -100,7 +100,10 @@ final class StaffLogin implements Listener,AutoCloseable {
             String code=answer.get(timeout,TimeUnit.SECONDS);
             var actor=new Actor(id.toString(),Objects.requireNonNull(connection.getProfile().getName()));
             var verdict=attempts.check(actor,factor,code).get(6,TimeUnit.SECONDS);
-            if (verdict!=LoginFactors.Status.VERIFIED || !app.ready) connection.disconnect(app.cfg.text("auth-denied",""));
+            if (verdict!=LoginFactors.Status.VERIFIED || !app.ready) {
+                app.integrations.notify("security.alert",id.toString());
+                connection.disconnect(app.cfg.text("auth-denied",""));
+            }
             else admissions.put(id,System.currentTimeMillis()+60000);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

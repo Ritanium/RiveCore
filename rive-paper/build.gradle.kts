@@ -8,6 +8,7 @@ repositories {
 dependencies {
     compileOnly("me.clip:placeholderapi:2.12.3") { isTransitive = false }
     implementation(project(":rive-storage"))
+    testImplementation("com.google.code.gson:gson:2.15.0")
     implementation("redis.clients:jedis:5.2.0")
     compileOnly("io.papermc.paper:paper-api:26.4.1.build.93-beta")
 }

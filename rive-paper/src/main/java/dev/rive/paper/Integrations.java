@@ -1,19 +1,16 @@
 package dev.rive.paper;
 
+import dev.rive.api.RiveAPI.Change;
 import dev.rive.storage.Editor;
 import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.*;
 import net.kyori.adventure.text.event.ClickEvent;
 
 final class Integrations implements AutoCloseable {
     private final RiveCore app;
     private final URI origin;
-    private final ExecutorService queue=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(100),
-            Thread.ofPlatform().daemon(true).name("rive-webhook-",0).factory());
-    private HttpClient http;
+    private final DiscordRelay discord;
+    private final Set<UUID> staff=new HashSet<>();
     Integrations(RiveCore app) {
         this.app=app;
         var web=app.cfg.load("web");
@@ -21,29 +18,26 @@ final class Integrations implements AutoCloseable {
         if (origin!=null && (!"https".equals(origin.getScheme()) || origin.getHost()==null || !origin.getPath().isEmpty()
                 || origin.getUserInfo()!=null || origin.getFragment()!=null || origin.getQuery()!=null))
             throw new IllegalArgumentException("origin");
-        var discord=app.cfg.load("discord");
-        if (!discord.getBoolean("enabled")) return;
-        var url=URI.create(Objects.requireNonNull(System.getenv("RIVE_DISCORD_WEBHOOK")));
-        if (!"https".equals(url.getScheme()) || !"discord.com".equals(url.getHost())
-                || !url.getPath().startsWith("/api/webhooks/") || url.getUserInfo()!=null) throw new IllegalArgumentException("webhook");
-        var events=Set.copyOf(discord.getStringList("events"));
-        int color=discord.getInt("color");
-        http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-        app.db.subscribe(event->{
-            if (!events.contains(event.action())) return;
-            String json="""
-                    {"allowed_mentions":{"parse":[]},"embeds":[{"title":"%s","description":"%s • %s","color":%d}]}
-                    """.formatted(event.action().replaceAll("[^a-zA-Z0-9_.-]",""),event.server(),event.correlation(),color);
-            queue.execute(()->{
-                try {
-                    var request=HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(5))
-                            .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json)).build();
-                    int status=http.send(request,HttpResponse.BodyHandlers.discarding()).statusCode();
-                    if (status/100!=2) app.getLogger().warning("Discord status "+status);
-                } catch (InterruptedException e) {Thread.currentThread().interrupt();}
-                catch (java.io.IOException e) {app.getLogger().warning("Discord delivery failed");}
-            });
-        });
+        var config=app.cfg.load("discord");
+        discord=config.getBoolean("enabled")?new DiscordRelay(app.getLogger(),config):null;
+        if (discord!=null) app.db.subscribe(discord::publish);
+    }
+    void notify(String action,String subject) {
+        if (discord!=null && discord.accepts(action))
+            discord.publish(new Change(UUID.randomUUID(),action,subject,System.currentTimeMillis(),app.db.server()));
+    }
+    void staffJoin(UUID id) {
+        if (discord==null || !staff.add(id)) return;
+        notify("staff.join",id.toString());
+        if (!discord.accepts("staff.switch")) return;
+        long cutoff=System.currentTimeMillis()-30000;
+        app.db.read(tx->tx.first("SELECT server_name FROM player_sessions WHERE player=? AND server_name<>? AND ended>=? ORDER BY ended DESC LIMIT 1",
+                r->r.getString(1),id,app.db.server(),cutoff)).thenAccept(previous->{
+                    if(previous.isPresent()) notify("staff.switch",id.toString());
+                }).exceptionally(error->{app.getLogger().warning("Staff transfer lookup unavailable");return null;});
+    }
+    void staffLeave(UUID id) {
+        if (staff.remove(id)) notify("staff.leave",id.toString());
     }
     boolean enabled() {return origin!=null;}
     void editor(Routes.Call c) {
@@ -54,7 +48,9 @@ final class Integrations implements AutoCloseable {
                 p.sendMessage(app.cfg.text("editor","").clickEvent(ClickEvent.openUrl(origin+"/#"+token))));
     }
     @Override public void close() {
-        queue.shutdownNow();
-        if (http!=null) http.shutdownNow();
+        if (discord==null) return;
+        List.copyOf(staff).forEach(this::staffLeave);
+        notify("server.stop","");
+        discord.close();
     }
 }
