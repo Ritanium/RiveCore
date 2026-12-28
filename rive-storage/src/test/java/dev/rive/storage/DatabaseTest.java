@@ -32,6 +32,26 @@ class DatabaseTest {
         assertEquals(10,after.playedMillis());
         assertEquals(2,db.read(tx -> tx.first("SELECT COUNT(*) FROM username_history",r -> r.getInt(1))).join().orElseThrow());
     }
+    @Test void previewRollsBackDataAndWriteGuardOnSuccessAndFailure() {
+        String insert = "INSERT INTO imports VALUES (?, ?, ?)";
+        var count = (Database.Work<Integer>) tx ->
+                tx.first("SELECT COUNT(*) FROM imports", r -> r.getInt(1)).orElseThrow();
+        int staged = db.preview(tx -> {
+            tx.update(insert, "batch", 1L, "console");
+            return count.run(tx);
+        }).join();
+        assertEquals(1, staged);
+        assertEquals(0, db.read(count).join());
+        assertThrows(CompletionException.class, () -> db.preview(tx -> {
+            tx.update(insert, "batch", 1L, "console");
+            throw new IllegalArgumentException("invalid");
+        }).join());
+        assertEquals(0, db.read(count).join());
+        assertEquals(0L, db.read(tx -> tx.first("SELECT revision FROM rive_lock WHERE id=1",
+                r -> r.getLong(1)).orElseThrow()).join());
+        assertEquals(1, db.write(tx -> tx.update(insert, "batch", 1L, "console")).join());
+        assertEquals(1, db.read(count).join());
+    }
     @Test void rollbackDoesNotEmitEvent() {
         var events = new ArrayList<Object>();
         db.subscribe(events::add);

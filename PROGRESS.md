@@ -1,63 +1,47 @@
-# RiveCore development record
+# RiveCore handoff · 2026-12-28
 
-The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open unless a line below records an implementation and its verification. Builds do not establish gameplay compatibility or production readiness.
+**Paused by request in Phase 8, migration tooling. Development build only.** [SPEC.md](SPEC.md) is the original request and acceptance checklist. Unlisted work remains open. See [architecture](docs/Architecture.md), [operations](docs/Operations.md), [access rules](docs/Permissions.md) and [panel setup](docs/Web.md). Git history contains a checkpoint for each phase.
 
-| Phase | Scope | Status |
+## Resume here
+
+**Next task** — implement a fixture-tested, read-only LuckPerms JSON/JSON.GZ dry run in `rive-storage`. Start with a small export containing a group, user UUID, inheritance edge, temporary node and server context. Validate duplicates, unsupported contexts and cycles. Report counts and errors. Use `Database.preview` for transactional DML and assert unchanged SQL rows, lock revision and audit history. Do not enable a live import until tests pass and rollback is documented. No import parser or command is implemented yet.
+
+The [upstream exporter](https://github.com/LuckPerms/LuckPerms/blob/master/common/src/main/java/me/lucko/luckperms/common/backup/Exporter.java) uses groups/users with node arrays, and the [node serializer](https://github.com/LuckPerms/LuckPerms/blob/master/common/src/main/java/me/lucko/luckperms/common/node/utils/NodeJsonSerializer.java) uses epoch seconds for expiry. RiveCore stores milliseconds. Paper's POM lists Gson 2.15.0. Add parser dependencies only when needed. Keep source data read-only. Then continue §27 and the remaining §33 phases in order, testing and checkpointing each milestone.
+
+## Build and verification
+
+From the repository root in Windows PowerShell with Node 26.15.1 and npm 11.21.3 available.
+
+```powershell
+$env:JAVA_HOME = (Resolve-Path '.work\jdk-25.0.5.1+2').Path
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat clean build --no-build-cache
+```
+
+The machine's default Java is 8. The ignored local JDK above is a verified Temurin 25 toolchain. On another machine use a JDK 25 installation. Gradle wrapper 9.9.4 is committed. Test worlds, disposable credentials, build products and logs are ignored. All local test servers have stopped.
+
+- Final uncached clean build succeeded in 1m 1s. All 17 JUnit tests passed with zero skipped, failures or errors (common 4, storage 12, web 1). Coverage includes policy resolution, message replay, ledger retries and overflow, moderation, exclusive ticket claims, HTTPS and editor authorization, and the final preview rollback test on success and failure. Warnings remain for SQLite native access and Gradle 10 deprecations.
+
+- Outputs are `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Ignore thin JARs.
+- Earlier loopback checks used official Paper 26.4.1 build 93 beta, SQLite upgrades through schema 8 and `tests/client.mjs` protocol 779. Verified startup, join, profile, permission expiry during a session, grants, denied commands, ban login refusal, revocation, balance, home, ticket, duty and vanish responses, shutdown. No visual inventory inspection. Velocity 4.4.1 build 1 loaded the companion and shut down. Packaged HTTPS app accepted one-time exchange and authorized reads, rejected reuse and unauthenticated reads, and invalidated logout. These were separate smoke runs before the preview-only change.
+
+## Implemented scope and remaining gaps
+
+| Phase | Implemented baseline | Partial or remaining |
 |---|---|---|
-| 1 | Architecture, SQL, identity, commands, config, logging, services | Baseline validated, gaps below |
-| 2 | Permissions, ranks, grants | Core implemented, partial |
-| 3 | Moderation | Core implemented, partial |
-| 4 | Utilities, teleport, economy | Core implemented, partial |
-| 5 | Staff, reports, safety | Partial |
-| 6 | Network, proxy, Redis | Partial |
-| 7 | Chat, displays, cosmetics, disguise | Partial |
-| 8 | Web, integrations, security, import | In progress |
-| 9 | Release gates, benchmarks, packaging | Planned |
+| 1 | Six modules, wrapper, Paper Brigadier, SQL migrations, UUID sessions, service registration, audit | Config migrations, full API and event coverage, command-wide auditing |
+| 2 | Weighted graph, contexts, wildcard rules, grants, attachments, rank and grant menus | Tracks, richer metadata, exhaustive delegation and attachment tests |
+| 3 | Login and chat sanctions, history, evidence, keyed IP association | Appeals, editing, escalation, richer menus |
+| 4 | Player and world tools, travel, kits, messaging, integer economy | Vault, universal costs and cooldowns, gameplay coverage |
+| 5 | Staff tools, visibility, duty, notes, tickets and claims | Crash/transfer recovery, staff presence and inventory safety tests |
+| 6 | Signed proxy transfer channel, SQL presence, optional Redis | Live transfers, Redis outage tests, durable synchronization, server groups |
+| 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skin integration, complete cosmetics, privacy and visual verification |
+| 8 | HTTPS panel, scoped policy editor, read-only admin tables, Discord webhook, transaction preview | Import/export, TOTP, Discord bot, advanced controls and management pages |
+| 9 | Local builds and smoke tests | Remote SQL tests, benchmarking, security review, CI, Compose, generated references, license, notices, changelog and release gates |
 
-## Milestones
+## Architectural decisions and known risks
 
-- Empty Git repository inspected. Paper API POM, sources, Maven metadata and server build 93 verified on PaperMC infrastructure. Beta build. Gradle/JDK toolchain setup under way. No tests yet.
-
-### Phase 1 baseline
-
-- Java 25 and Gradle wrapper 9.9.4 verified by checksum. clean build succeeded. 3 JUnit tests executed successfully, then reused by the wrapper. Checked the shaded JDBC provider list for all four drivers.
-- Started Paper 26.4.1-93 on loopback. Hikari opened SQLite, schema 1 loaded, a protocol 779 test player joined, /rivecore version and help ran, console status, profile lookup, language reload and audit worked. The first test client needed whitelisting and a corrected teleport acknowledgement. A later connection stayed online. The test world and binaries are excluded from Git.
-- Open work includes remote database validation, configuration migration, full lifecycle and API coverage, and session recovery. See docs/Operations.md. Continue with permission resolution and SQL grants.
-
-### Phase 2
-
-- Compiled Paper and ran Gradle tests, 7 successful including policy ordering, context, wildcard denial, cycle rollback, temporal boundaries, invalid input, grant application, revocation and delegation denial. Phase 1 client received an explicit denial and shutdown completed normally.
-- Added SQL v2, rank and permission commands, grant scheduling, attachment refresh, rank editor and grant menus. See docs/Permissions.md. Inventory and attachment gameplay checks outstanding.
-- Remaining includes promotion tracks, custom rank metadata, rich editor, tree pagination, migrations, distributed refresh, full escalation testing and benchmark coverage. Proceed to moderation.
-
-### Phase 3
-
-- Compiled Paper and ran the eight-test suite successfully. SQL v3 includes sanctions, HTTPS evidence links and optional keyed address association. Tests exercise active and expired bans, server scope, revocation, history and higher-rank immunity.
-- Added command and menu entry points, offline targets, silent flags, template reasons, chat, initial login and join checks. Live sanctions validation pending. Remaining work includes appeals, editing, escalation rules, richer evidence menus and external notifications. See docs/Operations.md.
-
-### Phase 4
-
-- build succeeded. Eleven JUnit cases including 100 concurrent transfers retried once each, amount rejection and atomic rollback after a credit overflow. SQLite serializes writers. Remote database stress and production load are unverified.
-- Actual Paper build 93 upgraded schema 1 to 3, recognized a timed VIP grant, allowed status then denied the same player after expiration without reconnecting. Test client login was refused while banned. Console removed the sanction and Hikari shut down.
-- Added SQL v4, economy API and commands, per-server travel, utilities, kits, mail and messaging. See docs/Operations.md. Remaining includes runtime coverage for these commands, universal cooldowns and costs, richer completion and documentation, kit compensation, Vault and robust distributed concurrency.
-
-### Phase 5
-
-- Paper compiled and all 12 tests passed or remained up to date. Ticket tests cover duplicates, competing claims and resolution. Duty tools use an isolated menu without a gear swap. Added staff stats, chat, vanish, freeze, notes and report commands.
-- Open gaps include duty return after abnormal exit, session expiry after crashes, silent logins across servers, freeze enforcement across reconnects, full GUI/security testing and network staff presence. No live inventory safety claim.
-
-### Phase 6
-
-- Gradle check including 13 JUnit tests passed or remained up to date. Verified Velocity 4.4.1 compile, generated descriptor and companion packaging. Authenticated envelope tests reject modified, replayed, malformed and stale messages. Network startup flags, SQL presence, allow list and optional Redis invalidations implemented.
-- No live proxy transfer, Redis outage or multi-server SQL test yet. Remaining includes durable invalidation after pub/sub loss, global direct messages, server groups, more efficient presence deltas and authorized remote operations. No remote console execution surface.
-
-### Phase 7
-
-- build succeeded, 13 tests passed or were up to date. Velocity 4.4.1 build 1, verified against the official SHA-256, loaded the plugin and signed transfer channel on loopback and shut down normally. This is startup coverage only.
-- Added opt-in displays, tags, cosmetic particles, nickname history, chat filters, local audience snapshots, global relay, public-message retention and PlaceholderAPI hook. Remaining includes live UI checks, reserved-name race handling across servers, full visual disguises, animations beyond scoreboard lines, skin integration and privacy review. See docs/Operations.md.
-
-### Phase 8a
-
-- All 16 JUnit cases passed or were up to date. Packaged Spring Boot 4.2.1 and React frontend and exercised the installed distribution with a disposable PKCS12 certificate. HTTPS returned 401 without auth, 200 on code exchange, 403 on reuse, 200 on authorized summary, audit and policy requests, and 401 after logout. Initial test trust-store setup required supplying the temporary password to the client.
-- Live Paper upgraded SQLite through version 8, with network and display enabled. Test client joined, received balance 123.45, saved and visited a home, submitted and read a ticket, toggled duty and vanish, and invoked player tools and settings. No plugin exceptions were observed. Client did not visually inspect inventory or display rendering.
-- Panel overview, read-only tables, write-enabled policy editor and optional Discord webhook implemented. See docs/Web.md. Remaining includes web management actions outside policy, bot integration, real webhook tests, advanced authentication controls, import tooling and production validation.
+- `rive-api` holds contracts, `rive-common` pure policies, `rive-storage` transaction services. Paper owns main-thread state. SQL runs on bounded workers. A shared SQL write guard serializes writes for consistency and limits throughput. SQLite is the only tested provider. Preview rolls back DML only. Keep DDL, external calls and nested database submissions out of previews.
+- The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort and stale permissions or sanctions are possible after lost events.
+- Duty tools use an isolated menu, leaving gear untouched. Abnormal exit can lose the return location. Kit cooldowns can be consumed before delivery. Vanish is connection-local and network presence can lag. Nicknames are visual only.
+- The web editor rechecks privileges and uses a revision guard. Web and Velocity are optional. Use a private staging environment until the missing authorization, privacy, recovery, integration and performance checks are complete.

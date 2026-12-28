@@ -65,10 +65,18 @@ public final class Database implements AutoCloseable {
         }
     }
 
-    public <T> CompletableFuture<T> read(Work<T> work) { return submit(false, work); }
-    public <T> CompletableFuture<T> write(Work<T> work) { return submit(true, work); }
+    private enum Mode { READ, WRITE, PREVIEW }
 
-    private <T> CompletableFuture<T> submit(boolean lock, Work<T> work) {
+    public <T> CompletableFuture<T> read(Work<T> work) { return submit(Mode.READ, work); }
+    public <T> CompletableFuture<T> write(Work<T> work) { return submit(Mode.WRITE, work); }
+
+    /**
+     * Runs transactional DML under the normal write guard and returns its result after rollback.
+     * Keep all changes in the supplied transaction. DDL and external effects cannot be rolled back reliably.
+     */
+    public <T> CompletableFuture<T> preview(Work<T> work) { return submit(Mode.PREVIEW, work); }
+
+    private <T> CompletableFuture<T> submit(Mode mode, Work<T> work) {
         try {
             return CompletableFuture.supplyAsync(() -> {
                 try (var connection = source.getConnection()) {
@@ -76,10 +84,11 @@ public final class Database implements AutoCloseable {
                     var tx = new Sql(connection);
                     try {
                         // Acquire before any reads. This also takes SQLite's reserved write lock.
-                        if (lock && tx.update("UPDATE rive_lock SET revision=revision+1 WHERE id=1") != 1)
+                        if (mode != Mode.READ && tx.update("UPDATE rive_lock SET revision=revision+1 WHERE id=1") != 1)
                             throw new SQLException("Missing write guard");
                         var result = work.run(tx);
-                        connection.commit();
+                        if (mode == Mode.PREVIEW) connection.rollback();
+                        else connection.commit();
                         return result;
                     } catch (Exception e) { connection.rollback(); throw e; }
                 } catch (SQLException e) {
