@@ -14,7 +14,12 @@ public final class Ledger implements EconomyService {
     }
     private final Database db;
     private final Map<String,Currency> units;
+    private final Access access;
     public Ledger(Database db,Map<String,Currency> units) {
+        this(db,units,null);
+    }
+    public Ledger(Database db,Map<String,Currency> units,Access access) {
+        this.access=access;
         this.db=db;
         this.units=Map.copyOf(units);
         if (units.isEmpty()) throw new IllegalArgumentException("currency");
@@ -74,6 +79,10 @@ public final class Ledger implements EconomyService {
     public CompletableFuture<Long> adjust(Actor actor,UUID player,String op,long amount,String currency) {
         if (amount<0) throw new IllegalArgumentException("invalid");
         return db.change(actor,player.toString(),"balance."+op,currency,tx -> {
+            if (!actor.console()) {
+                if (access==null) throw new IllegalArgumentException("denied");
+                access.guard(tx,actor,player,"rivecore.economy.admin");
+            }
             long current=amount(tx,player,currency);
             long next=switch(op) {
                 case "give" -> Math.addExact(current,amount);

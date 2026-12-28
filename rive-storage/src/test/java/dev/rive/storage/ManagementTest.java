@@ -28,14 +28,14 @@ class ManagementTest {
     }
     @BeforeEach void open() {
         paper=start("hub");
-        access=new Access(paper,List.of(protectedPlayer.toString()));
+        access=new Access(paper,List.of(protectedPlayer.toString().toUpperCase(Locale.ROOT)));
         access.seed(Map.of("default",0,"vip",1,"mod",10,"owner",20),List.of()).join();
         access.issue(Actor.CONSOLE,staff,"mod",0,Long.MAX_VALUE,"hub","bootstrap").join();
         allow("rivecore.admin.editor",true);
         allow("rivecore.policy.root",true);
         web=start("panel");
         panel=new Editor(web);
-        var code=new Editor(paper).issue(actor,List.of(protectedPlayer.toString())).join();
+        var code=new Editor(paper).issue(actor,List.of(protectedPlayer.toString().toUpperCase(Locale.ROOT))).join();
         token=panel.redeem(code).join();
         session=panel.authorize(token).join();
     }
@@ -65,6 +65,34 @@ class ManagementTest {
         allow("rivecore.policy.root",false);
         assertThrows(CompletionException.class,()->apply("rank.delete","member",""));
         assertThrows(IllegalArgumentException.class,()->apply("console","op",""));
+    }
+    @Test void rootAndProtectedAccountsCannotBeTargetedByPlayerOrPanel() {
+        allow("rivecore.punishment.ban",true);
+        access.set(Actor.CONSOLE,"user",player.toString(),"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+        for (var target:List.of(player,protectedPlayer,staff)) {
+            assertThrows(CompletionException.class,()->apply("punish.ban",target,""));
+            assertThrows(CompletionException.class,()->access.set(actor,"user",target.toString(),"test.use",true,Map.of(),Long.MAX_VALUE).join());
+            var preview=panel.preview("user",target.toString()).join();
+            var edit=new Editor.Edit("user",target.toString(),"test.use","allow","","permanent");
+            assertThrows(CompletionException.class,()->panel.apply(token,session,preview.revision(),List.of(edit)).join());
+            assertEquals(preview,panel.preview("user",target.toString()).join());
+        }
+        assertEquals(0,panel.invalidateServerSessions().join());
+        assertEquals(session,panel.authorize(token).join());
+        assertEquals(1,new Editor(paper).invalidateServerSessions().join());
+        assertThrows(CompletionException.class,()->panel.authorize(token).join());
+    }
+    @Test void ledgerRechecksAuthorityInsideAdjustment() {
+        var ledger=new Ledger(paper,Map.of("coins",new Ledger.Currency(50,1000)),access);
+        assertThrows(CompletionException.class,()->ledger.adjust(actor,player,"set",100,"coins").join());
+        allow("rivecore.economy.admin",true);
+        assertEquals(100,ledger.adjust(actor,player,"set",100,"coins").join());
+        access.issue(Actor.CONSOLE,player,"owner",0,Long.MAX_VALUE,"*","promotion").join();
+        for (var target:List.of(player,protectedPlayer,staff))
+            assertThrows(CompletionException.class,()->ledger.adjust(actor,target,"reset",0,"coins").join());
+        assertEquals(100,ledger.balance(player,"coins").join());
+        assertEquals(1,ledger.history(player,0).join().size());
+        assertEquals(50,ledger.adjust(Actor.CONSOLE,player,"reset",0,"coins").join());
     }
     @Test void moderationAndReportsShareGameRulesAndAudit() {
         allow("rivecore.punishment.*",true);

@@ -26,6 +26,23 @@ public final class Inputs {
         if (!s.matches("[a-zA-Z0-9_-]{1,48}")) throw new IllegalArgumentException("invalid");
         return s.toLowerCase(Locale.ROOT);
     }
+    public static String accountId(String value) {
+        String id = UUID.fromString(value).toString();
+        if (!id.equalsIgnoreCase(value)) throw new IllegalArgumentException("invalid");
+        return id;
+    }
+    public static Set<String> protectedIds(Collection<?> values) {
+        var ids = new TreeSet<String>();
+        for (Object raw : values) {
+            if (!(raw instanceof String value)) throw new IllegalArgumentException("invalid");
+            ids.add(accountId(value));
+        }
+        return Collections.unmodifiableSet(ids);
+    }
+    public static String commandNode(Object raw) {
+        if (!(raw instanceof String value) || value.contains("*")) throw new IllegalArgumentException("invalid");
+        return node(value);
+    }
     public static String node(String s) {
         if (s.length()>160 || !NODE.matcher(s).matches())
             throw new IllegalArgumentException("invalid");

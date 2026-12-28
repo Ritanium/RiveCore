@@ -11,8 +11,8 @@ aliases:
   balance: [bal]
   msg: [tell, whisper]
   reply: [r]
-# Optional permission and usage overrides keyed by command label.
+# Optional permission and usage overrides keyed by command label. Use concrete, nonempty nodes.
 permissions: {}
 usage: {}
-# Players with these UUIDs can only be managed through the local console.
+# Full hyphenated UUIDs protected from player-initiated administrative actions.
 protected: []

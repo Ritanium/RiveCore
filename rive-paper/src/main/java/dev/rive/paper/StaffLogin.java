@@ -64,7 +64,7 @@ final class StaffLogin implements Listener,AutoCloseable {
             throw new IllegalArgumentException("staff-networks");
         allowed=new AddressRanges(cfg.getStringList("staff-networks"));
         var ids=new HashSet<>(accounts.keySet());
-        app.cfg.root.getStringList("protected").forEach(value->ids.add(UUID.fromString(value)));
+        app.cfg.protectedIds.forEach(value->ids.add(UUID.fromString(value)));
         restricted=Set.copyOf(ids);
         if (!allowed.empty() && restricted.isEmpty()) throw new IllegalArgumentException("staff-networks");
         if (!accounts.isEmpty() || !blocked.empty() || !allowed.empty()) {

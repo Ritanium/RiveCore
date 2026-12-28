@@ -17,7 +17,7 @@ public final class Access implements PermissionService {
     Access(Database db, Collection<String> protectedIds,Database.Journal journal) {
         this.journal=journal;
         this.db = db;
-        this.protectedIds = Set.copyOf(protectedIds);
+        this.protectedIds = Inputs.protectedIds(protectedIds);
     }
     public CompletableFuture<Graph> seed(Map<String,Integer> weights, List<String> defaults) {
         return db.write(tx -> {
@@ -63,35 +63,40 @@ public final class Access implements PermissionService {
     }
     public Policy guard(Sql tx, Actor actor, UUID target, String permission) throws SQLException {
         if (actor.console()) return null;
-        if (actor.id().equals(target.toString()) || protectedIds.contains(target.toString()))
-            throw new IllegalArgumentException("denied");
+        checkSubject(tx,actor,target.toString(),protectedIds);
         var g = graph(tx);
         long now = System.currentTimeMillis();
         var ctx = Map.of("server",journal.server());
         var staff = load(tx,UUID.fromString(actor.id()),g).at(ctx,now);
         var other = load(tx,target,g);
         int max = other.grants().stream().mapToInt(x -> g.ceiling(x.rank())).max().orElse(0);
-        if (!staff.check(permission).allowed() || staff.authority() <= Math.max(max,other.at(ctx,now).authority())
-                || other.at(ctx,now).check("rivecore.immunity").allowed())
+        var authority = other.at(ctx,now);
+        if (!staff.check(permission).allowed() || staff.authority() <= Math.max(max,authority.authority())
+                || authority.check("rivecore.immunity").allowed())
             throw new IllegalArgumentException("denied");
         return staff;
     }
     // Policy editors are root administrators. Only an explicit permanent direct console assignment qualifies.
-    private void root(Sql tx,Actor actor,String target) throws SQLException {
-        if (actor.console()) return;
-        if (protectedIds.contains(target) || actor.id().equals(target) ||
-                tx.first("SELECT allowed FROM permission_rules WHERE owner_id=? AND kind='user' AND node=? AND context_key='' AND expires=?",
-                rs -> rs.getInt(1),actor.id(),"rivecore.policy.root",Long.MAX_VALUE).orElse(0)!=1)
+    private static boolean isRoot(Sql tx,String id) throws SQLException {
+        return tx.first("SELECT allowed FROM permission_rules WHERE owner_id=? AND kind='user' AND node=? AND context_key='' AND expires=?",
+                rs -> rs.getInt(1),id,"rivecore.policy.root",Long.MAX_VALUE).orElse(0)==1;
+    }
+    static void checkSubject(Sql tx,Actor actor,String target,Set<String> protectedIds) throws SQLException {
+        if (!actor.console() && (protectedIds.contains(target) || actor.id().equals(target) || isRoot(tx,target)))
             throw new IllegalArgumentException("denied");
+    }
+    private void root(Sql tx,Actor actor) throws SQLException {
+        if (!actor.console() && !isRoot(tx,actor.id())) throw new IllegalArgumentException("denied");
     }
     public CompletableFuture<String> set(Actor actor,String kind,String owner,String key,Boolean value,
                                          Map<String,String> context,long expires) {
-        String id = kind.equals("rank") ? name(owner) : UUID.fromString(owner).toString();
+        String id = kind.equals("rank") ? name(owner) : accountId(owner);
         String n = node(key), ctx = encode(context);
         if (!Set.of("rank","user").contains(kind) || n.equals("rivecore.policy.root") && !actor.console())
             throw new IllegalArgumentException("denied");
         return journal.change(actor,id,"permission." + kind,n,tx -> {
-            root(tx,actor,id);
+            root(tx,actor);
+            if (kind.equals("user")) checkSubject(tx,actor,id,protectedIds);
             if (kind.equals("rank")) graph(tx).get(id);
             var old = tx.first("SELECT * FROM permission_rules WHERE owner_id=? AND kind=? AND node=? AND context_key=?",
                     Access::rule,id,kind,n,ctx);
@@ -104,7 +109,7 @@ public final class Access implements PermissionService {
     public CompletableFuture<Graph> edit(Actor actor,String operation,String key,String input) {
         String id = name(key);
         return journal.change(actor,id,"rank."+operation,"",tx -> {
-            root(tx,actor,id);
+            root(tx,actor);
             var before = graph(tx);
             if (!operation.equals("create")) before.get(id);
             switch (operation) {

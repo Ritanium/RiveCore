@@ -1,6 +1,7 @@
 package dev.rive.paper;
 
 import dev.rive.common.Settings;
+import dev.rive.common.Inputs;
 import java.io.*;
 import java.util.*;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -12,6 +13,8 @@ final class Config {
     private final RiveCore plugin;
     final YamlConfiguration root, modules;
     final Settings settings;
+    final Set<String> protectedIds;
+    final Map<String,String> permissions;
     private volatile YamlConfiguration messages;
     Config(RiveCore plugin) {
         this.plugin = plugin;
@@ -24,7 +27,15 @@ final class Config {
                 env.getOrDefault("RIVE_DB_USER", ""), env.getOrDefault("RIVE_DB_PASSWORD", ""), sql.getInt("workers"));
         for (var key : modules.getKeys(false))
             if (!key.equals("version") && !modules.isBoolean(key)) throw new IllegalArgumentException("modules." + key);
-        root.getStringList("protected").forEach(UUID::fromString);
+        if (root.contains("protected") && !root.isList("protected")) throw new IllegalArgumentException("protected");
+        protectedIds = Inputs.protectedIds(root.getList("protected", List.of()));
+        var overrides = new TreeMap<String,String>();
+        if (root.contains("permissions")) {
+            var section = root.getConfigurationSection("permissions");
+            if (section==null) throw new IllegalArgumentException("permissions");
+            section.getValues(false).forEach((label,value)->overrides.put(label,Inputs.commandNode(value)));
+        }
+        permissions = Map.copyOf(overrides);
         reload();
     }
     YamlConfiguration load(String name) {

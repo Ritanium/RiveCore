@@ -14,7 +14,9 @@ public final class Editor {
     private static final SecureRandom RANDOM=new SecureRandom();
     private final Database db;
     public Editor(Database db) {this.db=db;}
-    public record Session(Actor actor,String server,boolean write,Set<String> protectedIds,long expiry) {}
+    public record Session(Actor actor,String server,boolean write,Set<String> protectedIds,long expiry) {
+        public Session { protectedIds=Inputs.protectedIds(protectedIds); }
+    }
     public record Edit(String kind,String owner,String node,String action,String context,String duration) {}
     public record Preview(long revision,List<Policy.Rule> rules,Map<String,Set<String>> parents) {}
     private static String token() {
@@ -31,7 +33,7 @@ public final class Editor {
         long now=System.currentTimeMillis();
         var row=tx.first("SELECT * FROM web_sessions WHERE token_hash=? AND expires>? AND single_use=?",
                 r->new Session(new Actor(r.getString(2),r.getString(3)),r.getString(6),false,
-                        Set.copyOf(Arrays.asList(r.getString(7).split(","))),r.getLong(4)),hash(secret),now,exchange?1:0)
+                        r.getString(7).isEmpty()?Set.of():Set.copyOf(Arrays.asList(r.getString(7).split(",",-1))),r.getLong(4)),hash(secret),now,exchange?1:0)
                 .orElseThrow(SecurityException::new);
         var account=Access.load(tx,UUID.fromString(row.actor.id()),Access.graph(tx));
         if (!account.at(Map.of("server",row.server),now).check("rivecore.admin.editor").allowed()) throw new SecurityException();
@@ -39,14 +41,18 @@ public final class Editor {
                 && v.context().isEmpty() && v.expiry()==Long.MAX_VALUE);
         return new Session(row.actor,row.server,root,row.protectedIds,row.expiry);
     }
-    public CompletableFuture<String> issue(Actor actor,List<String> protectedIds) {
+    public CompletableFuture<Integer> invalidateServerSessions() {
+        return db.write(tx->tx.update("DELETE FROM web_sessions WHERE server_name=?",db.server()));
+    }
+    public CompletableFuture<String> issue(Actor actor,Collection<String> protectedIds) {
         if (actor.console()) throw new SecurityException();
+        String protectedList=String.join(",",Inputs.protectedIds(protectedIds));
         String secret=token();
         return db.change(actor,actor.id(),"editor.open","",tx->{
             long now=System.currentTimeMillis();
             tx.update("DELETE FROM web_sessions WHERE actor=? OR expires<=?",actor.id(),now);
             tx.update("INSERT INTO web_sessions VALUES (?,?,?,?,?,?,?)",hash(secret),actor.id(),actor.name(),now+60000,
-                    1,db.server(),String.join(",",protectedIds));
+                    1,db.server(),protectedList);
             require(tx,secret,true);
             return new Delta<>(secret,"","issued");
         });
@@ -153,13 +159,13 @@ public final class Editor {
                     continue;
                 }
                 String subject=switch(edit.kind) {
-                    case "user" -> UUID.fromString(edit.owner).toString();
+                    case "user" -> Inputs.accountId(edit.owner);
                     case "rank" -> Access.graph(tx).get(Inputs.name(edit.owner)).id();
                     default -> throw new IllegalArgumentException("invalid");
                 };
                 String node=Inputs.node(edit.node);
-                if (current.protectedIds.contains(subject) || current.actor.id().equals(subject) || node.equals("rivecore.policy.root"))
-                    throw new SecurityException();
+                if (edit.kind.equals("user")) Access.checkSubject(tx,current.actor,subject,current.protectedIds);
+                if (node.equals("rivecore.policy.root")) throw new SecurityException();
                 String ctx=Inputs.encode(Inputs.contexts(edit.context.split(",")));
                 before.add(subject+" "+node+" "+ctx+" "+tx.first("SELECT allowed,expires FROM permission_rules WHERE kind=? AND owner_id=? AND node=? AND context_key=?",
                         r->r.getInt(1)+" "+r.getLong(2),edit.kind,subject,node,ctx).orElse("unset"));

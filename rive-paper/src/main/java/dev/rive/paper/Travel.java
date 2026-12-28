@@ -57,7 +57,7 @@ final class Travel implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent e) {
         UUID id=e.getPlayer().getUniqueId();
-        pending.remove(id); requests.remove(id); combat.remove(id); cooldown.remove(id); back.remove(id);
+        pending.remove(id); requests.remove(id); requests.values().removeIf(request->request.player().equals(id)); combat.remove(id); cooldown.remove(id); back.remove(id);
     }
     @EventHandler(ignoreCancelled=true) public void move(PlayerMoveEvent e) {
         if (e.hasChangedBlock()) pending.remove(e.getPlayer().getUniqueId());
@@ -91,7 +91,7 @@ final class Travel implements Listener {
         Bukkit.getScheduler().runTaskLater(app,()->{
             if (!token.equals(pending.get(id)) || !p.isOnline()) return;
             c.await(loc.getWorld().getChunkAtAsync(loc),chunk -> {
-                if (!pending.remove(id,token) || !p.isOnline() || !p.getWorld().equals(start.getWorld())
+                if (!pending.remove(id,token) || !p.isOnline() || !c.visible(p) || !p.getWorld().equals(start.getWorld())
                         || p.getLocation().distanceSquared(start)>0.04) return;
                 if (!bypass && combat.getOrDefault(id,0L)>System.currentTimeMillis()) throw new IllegalArgumentException("limit");
                 if (top) loc.setY(loc.getWorld().getHighestBlockYAt(loc)+1);
@@ -105,15 +105,18 @@ final class Travel implements Listener {
             });
         },delay*20L+1);
     }
+    private void summon(Routes.Call c,Player target) {
+        c.intent(target,()->teleport(c,target,c.player().getLocation(),false));
+    }
     private void run(Routes.Call c) {
         Player p=c.player();
         UUID id=p.getUniqueId();
         var w=p.getWorld();
         switch(c.label()) {
             case "tp" -> teleport(c,p,c.online(c.arg(0)).getLocation(),false);
-            case "tphere" -> teleport(c,c.online(c.arg(0)),p.getLocation(),false);
+            case "tphere" -> summon(c,c.online(c.arg(0)));
             case "tpall" -> Bukkit.getOnlinePlayers().stream().filter(t->t!=p && c.visible(t))
-                    .forEach(t->c.safe(()->teleport(c,t,p.getLocation(),false)));
+                    .forEach(t->c.safe(()->summon(c,t)));
             case "tppos" -> teleport(c,p,new Location(w,Double.parseDouble(c.arg(0)),Double.parseDouble(c.arg(1)),
                     Double.parseDouble(c.arg(2))),false);
             case "back" -> teleport(c,p,Optional.ofNullable(back.get(id)).orElseThrow().clone(),false);
@@ -135,7 +138,7 @@ final class Travel implements Listener {
             case "tpaccept","tpdeny" -> {
                 var req=Optional.ofNullable(requests.remove(id)).orElseThrow();
                 var requester=Bukkit.getPlayer(req.player());
-                if (req.expiry()<=System.currentTimeMillis() || requester==null || !requester.canSee(p)) throw new IllegalArgumentException("unknown");
+                if (req.expiry()<=System.currentTimeMillis() || requester==null || !requester.canSee(p) || !p.canSee(requester)) throw new IllegalArgumentException("unknown");
                 if (c.label().equals("tpaccept")) teleport(c,requester,p.getLocation(),false);
                 else c.done();
             }

@@ -50,7 +50,7 @@ final class Integrations implements AutoCloseable {
         c.require("rivecore.admin.editor");
         var p=c.player();
         if (!enabled()) throw new IllegalArgumentException("unavailable");
-        c.await(new Editor(app.db).issue(c.actor(),app.cfg.root.getStringList("protected")),token->
+        c.await(new Editor(app.db).issue(c.actor(),app.cfg.protectedIds),token->
                 p.sendMessage(app.cfg.text("editor","").clickEvent(ClickEvent.openUrl(origin+"/#"+token))));
     }
     @Override public void close() {

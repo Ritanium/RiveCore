@@ -21,7 +21,7 @@ final class EconomyCommands {
             units.put(dev.rive.common.Inputs.name(key),new Ledger.Currency(
                     Ledger.parse(section.getString(key+".initial","")),Ledger.parse(section.getString(key+".payment-limit",""))));
         if (!units.containsKey(base)) throw new IllegalArgumentException("currency");
-        ledger=new Ledger(app.db,units);
+        ledger=new Ledger(app.db,units,app.access);
         Bukkit.getServicesManager().register(EconomyService.class,ledger,app,ServicePriority.Normal);
         var r=app.routes;
         r.add("economy","balance","[player] [currency]",c -> target(c,0,id ->

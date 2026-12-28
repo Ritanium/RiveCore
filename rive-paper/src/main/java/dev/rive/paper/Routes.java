@@ -22,7 +22,7 @@ final class Routes {
              Function<Call, Collection<String>> options) {
         var cfg = app.cfg.root;
         if (!app.cfg.enabled(module) || cfg.getStringList("disabled-commands").contains(label)) return;
-        String node = permission.isEmpty() ? "" : cfg.getString("permissions." + label, "rivecore." + permission);
+        String node = permission.isEmpty() ? "" : app.cfg.permissions.getOrDefault(label, "rivecore." + permission);
         String usage = cfg.getString("usage." + label, (label + " " + args).trim());
         var entry = new Entry(module, label, node, usage, cfg.getStringList("aliases." + label), handler, options);
         if (entries.putIfAbsent(label, entry) != null) throw new IllegalStateException("Duplicate command " + label);
@@ -33,7 +33,8 @@ final class Routes {
     boolean allowed(CommandSender sender, String node) {
         return node.isEmpty() || sender instanceof ConsoleCommandSender
                 || (sender instanceof Player p && (app.permissions!=null ? app.permissions.allowed(p,node)
-                    : p.isPermissionSet(node) && p.hasPermission(node)));
+                    : p.isPermissionSet(node) && p.hasPermission(node) && p.getEffectivePermissions().stream()
+                        .anyMatch(info -> info.getAttachment()!=null && info.getValue() && info.getPermission().equals(node))));
     }
     List<String> help(CommandSender sender) {
         return entries.values().stream().filter(e -> allowed(sender,e.node())).map(Entry::label).sorted().toList();
@@ -126,7 +127,7 @@ final class Routes {
                 if (other) app.access.guard(tx,actor,UUID.fromString(subject),entry.node());
                 return new dev.rive.storage.Database.Delta<>(true,"","requested");
             }), ok -> {
-                if (target!=null && !target.isOnline()) throw new IllegalArgumentException("unknown");
+                if (target!=null && (!target.isOnline() || !visible(target))) throw new IllegalArgumentException("unknown");
                 perform.run();
             });
         }

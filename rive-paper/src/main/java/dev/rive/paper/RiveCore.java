@@ -48,7 +48,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             integrations=new Integrations(this);
             transfers = new MigrationCommands(this);
             new CoreCommands(this).register();
-            access = new Access(db,cfg.root.getStringList("protected"));
+            access = new Access(db,cfg.protectedIds);
             if (cfg.enabled("permissions")) permissions = new AccessModule(this);
             if (cfg.enabled("moderation")) discipline = new Discipline(this);
             if (cfg.enabled("economy")) economy = new EconomyCommands(this);
@@ -75,7 +75,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (integrations.enabled() || cfg.enabled("network"))
                 Bukkit.getScheduler().runTaskTimer(this,new LiveRefresh(this),100,100);
             routes.register();
-            db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
+            db.open().thenCompose(v -> new Editor(db).invalidateServerSessions())
+                    .thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
                 Bukkit.getServicesManager().register(RiveAPI.class, profiles, this, ServicePriority.Normal);
                 Bukkit.getServicesManager().register(ProfileService.class, profiles, this, ServicePriority.Normal);
