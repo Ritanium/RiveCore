@@ -84,6 +84,7 @@ final class Utilities implements Listener {
         if (god.contains(e.getEntity().getUniqueId())) e.setCancelled(true);
     }
     @EventHandler public void quit(PlayerQuitEvent e) {
+        app.kits.quit(e.getPlayer().getUniqueId());
         god.remove(e.getPlayer().getUniqueId());
         afk.remove(e.getPlayer().getUniqueId());
     }
@@ -241,6 +242,26 @@ final class Utilities implements Listener {
         }
         c.done();
     }
+    private void deliverKit(Routes.Call c,String key,Player p,ItemStack[] items,boolean apply) {
+        if (!app.ready || !p.isOnline() || p.isDead() || Bukkit.getPlayer(p.getUniqueId())!=p)
+            throw new IllegalArgumentException("unavailable");
+        c.require(c.entry.node());
+        c.require("rivecore.kit."+key);
+        var inventory=p.getInventory();
+        var before=inventory.getStorageContents();
+        var after=KitDeliveries.plan(before,items,item->item==null || item.isEmpty());
+        if (!apply) return;
+        try {inventory.setStorageContents(after);}
+        catch (RuntimeException ex) {
+            try {inventory.setStorageContents(before);}
+            catch (RuntimeException rollback) {
+                ex.addSuppressed(rollback);
+                app.getLogger().severe("Kit inventory recovery failed for "+p.getUniqueId()+" kit "+key);
+                throw new KitDeliveries.UncertainInventory(ex);
+            }
+            throw ex;
+        }
+    }
     private void kit(Routes.Call c) {
         if (c.label().equals("kits")) {
             var p=c.player();
@@ -252,32 +273,23 @@ final class Utilities implements Listener {
         if (c.label().equals("kit")) {
             c.require("rivecore.kit."+key);
             var p=c.player();
-            UUID id=p.getUniqueId();
-            c.await(app.db.write(tx->{
-                long now=System.currentTimeMillis();
-                if (tx.first("SELECT expires FROM kit_cooldowns WHERE player=? AND kit=?",r->r.getLong(1),id,key).orElse(0L)>now)
-                    throw new IllegalArgumentException("limit");
-                var row=tx.first("SELECT contents,cooldown FROM kits WHERE id=?",r->Map.entry(r.getString(1),r.getLong(2)),key).orElseThrow();
-                tx.update("DELETE FROM kit_cooldowns WHERE player=? AND kit=?",id,key);
-                tx.update("INSERT INTO kit_cooldowns VALUES (?,?,?)",id,key,Math.addExact(now,row.getValue()));
-                return row.getKey();
-            }),data->{
-                c.require("rivecore.kit."+key);
-                give(p,ItemStack.deserializeItemsFromBytes(Base64.getDecoder().decode(data)));
-                c.done();
-            });
+            c.await(app.kits.claim(p.getUniqueId(),key,bytes->{
+                ItemStack[] items;
+                try {items=ItemStack.deserializeItemsFromBytes(bytes);}
+                catch (RuntimeException ex) {throw new IllegalArgumentException("invalid",ex);}
+                deliverKit(c,key,p,items,false);
+                return ()->deliverKit(c,key,p,items,true);
+            }),unused->c.done());
             return;
         }
         boolean create=c.label().equals("createkit");
         String data=create?Base64.getEncoder().encodeToString(ItemStack.serializeItemsAsBytes(
                 Arrays.stream(c.player().getInventory().getStorageContents()).filter(s->s!=null && !s.isEmpty()).toList())):"";
+        if (create) dev.rive.storage.KitClaims.bytes(data);
         long cooldown=until(config.getString("kit-cooldown","1d"),0);
         c.await(app.db.change(c.actor(),key,c.label(),"",tx->{
             if (create) tx.update("INSERT INTO kits VALUES (?,?,?)",key,data,cooldown);
-            else {
-                if (tx.update("DELETE FROM kits WHERE id=?",key)==0) throw new IllegalArgumentException("unknown");
-                tx.update("DELETE FROM kit_cooldowns WHERE kit=?",key);
-            }
+            else dev.rive.storage.KitClaims.delete(tx,key);
             return new Delta<>(key,"",key);
         }),c::line);
     }

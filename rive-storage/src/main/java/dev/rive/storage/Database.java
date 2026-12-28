@@ -13,6 +13,7 @@ import java.util.logging.*;
 
 public final class Database implements AutoCloseable {
     @FunctionalInterface public interface Work<T> { T run(Sql tx) throws SQLException; }
+    static final int SCHEMA_VERSION=12;
     private final Settings settings;
     private final Logger logger;
     private final ExecutorService pool;
@@ -53,8 +54,8 @@ public final class Database implements AutoCloseable {
         var tx = new Sql(connection);
         tx.update("CREATE TABLE IF NOT EXISTS schema_versions (version_no INTEGER PRIMARY KEY)");
         int version = tx.first("SELECT COALESCE(MAX(version_no),0) FROM schema_versions", r -> r.getInt(1)).orElseThrow();
-        if (version > 11) throw new SQLException("Newer database version");
-        for (int n = version + 1; n <= 11; n++) {
+        if (version > SCHEMA_VERSION) throw new SQLException("Newer database version");
+        for (int n = version + 1; n <= SCHEMA_VERSION; n++) {
             connection.setAutoCommit(false);
             try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/sql/v" + n + ".sql"))) {
                 for (String stmt : new String(stream.readAllBytes(), StandardCharsets.UTF_8).split(";"))

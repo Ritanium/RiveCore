@@ -58,7 +58,10 @@ final class Config {
     }
     Component text(String key, Object value) {
         var lang = messages;
-        return MiniMessage.miniMessage().deserialize(lang.getString("prefix", "") + lang.getString(key, "<red>" + key),
+        // An explicit default passed to getString(path, default) bypasses Bukkit's bundled defaults.
+        String prefix=Objects.toString(lang.getString("prefix"),"");
+        String template=Objects.toString(lang.getString(key),"<red>"+key);
+        return MiniMessage.miniMessage().deserialize(prefix+template,
                 Placeholder.unparsed("value", String.valueOf(value)));
     }
     boolean enabled(String feature) { return feature.equals("core") || modules.getBoolean(feature); }

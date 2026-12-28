@@ -3,7 +3,6 @@ package dev.rive.storage.migration;
 import com.google.gson.*;
 import dev.rive.common.Inputs;
 import dev.rive.storage.*;
-import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.*;
@@ -173,18 +172,8 @@ final class Interchange {
     private static void canonical(String value) { check(value.equals(Inputs.name(value)),"noncanonical name"); }
 
     private static void validateKit(String value) {
-        check(value.length()<=65535,"kit too large");
-        try (var data=new DataInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(value)))) {
-            check(data.readUnsignedByte()==1,"unknown Paper item array version");
-            int n=data.readInt();
-            check(n>=1 && n<=36,"invalid kit slot count");
-            for (int i=0;i<n;i++) {
-                int length=data.readInt();
-                check(length>0 && length<=data.available(),"invalid item length");
-                data.skipNBytes(length);
-            }
-            check(data.available()==0,"trailing kit data");
-        } catch (IOException | IllegalArgumentException ex) {throw new IllegalArgumentException("invalid kit encoding");}
+        try {KitClaims.bytes(value);}
+        catch (IllegalArgumentException ex) {throw new IllegalArgumentException("invalid kit encoding",ex);}
     }
 
     static void stage(Sql tx,Plan plan,long now) throws SQLException {

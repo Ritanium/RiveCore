@@ -20,7 +20,7 @@ class ProviderIT {
     }
     @Test void migrationsAndCrossPoolConsistency() {
         try (var primary=open("hub");var other=open("game")) {
-            assertEquals(11,primary.read(tx->tx.first("SELECT MAX(version_no) FROM schema_versions",r->r.getInt(1)).orElseThrow()).join());
+            assertEquals(Database.SCHEMA_VERSION,primary.read(tx->tx.first("SELECT MAX(version_no) FROM schema_versions",r->r.getInt(1)).orElseThrow()).join());
             var access=new Access(primary,List.of());
             access.seed(Map.of("default",0,"mod",100),List.of()).join();
             UUID alice=UUID.randomUUID(),bob=UUID.randomUUID();
@@ -34,6 +34,19 @@ class ProviderIT {
             access.issue(Actor.CONSOLE,alice,"mod",0,Long.MAX_VALUE,"hub","Unicode ✓").join();
             assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());
             assertEquals(1,new Access(other,List.of()).grants(alice,false).join().size());
+
+            var source=new KitClaims(primary,java.time.Clock.systemUTC());
+            var remote=new KitClaims(other,java.time.Clock.systemUTC());
+            String kit="kit-"+UUID.randomUUID();
+            primary.write(tx->tx.update("INSERT INTO kits VALUES (?,?,?)",kit,"AQAAAAEAAAABKg==",60000)).join();
+            var snapshot=remote.load(alice,kit).join();
+            var reservation=source.reserve(alice,snapshot).join();
+            assertThrows(CompletionException.class,()->remote.reserve(alice,snapshot).join());
+            assertTrue(source.settle(reservation,false).join());
+            var retry=remote.reserve(alice,snapshot).join();
+            assertFalse(source.settle(reservation,false).join());
+            assertTrue(remote.settle(retry,true).join());
+            assertThrows(CompletionException.class,()->source.load(alice,kit).join());
 
             var currency=Map.of("coins",new Ledger.Currency(1000,1000));
             var left=new Ledger(primary,currency);

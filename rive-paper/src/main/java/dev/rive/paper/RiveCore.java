@@ -18,6 +18,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Access access;
     Discipline discipline;
     EconomyCommands economy;
+    KitDeliveries kits;
     Travel travel;
     Staff staff;
     Network network;
@@ -51,7 +52,11 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (cfg.enabled("permissions")) permissions = new AccessModule(this);
             if (cfg.enabled("moderation")) discipline = new Discipline(this);
             if (cfg.enabled("economy")) economy = new EconomyCommands(this);
-            if (cfg.enabled("essentials")) { new Utilities(this); new Messages(this); }
+            if (cfg.enabled("essentials")) {
+                kits=new KitDeliveries(new KitClaims(db,java.time.Clock.systemUTC()),this::main);
+                new Utilities(this);
+                new Messages(this);
+            }
             if (cfg.enabled("teleportation")) travel=new Travel(this);
             if (cfg.enabled("staff")) staff=new Staff(this);
             if (cfg.enabled("reports")) new Reports(this);
@@ -119,6 +124,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     @Override public void onDisable() {
         stopping = true;
         ready = false;
+        var drained=kits==null?CompletableFuture.completedFuture(null):kits.stop();
         if (displays!=null) displays.close();
         if (unregisterHooks!=null) unregisterHooks.run();
         if (staffLogin!=null) staffLogin.close();
@@ -130,6 +136,11 @@ public final class RiveCore extends JavaPlugin implements Listener {
         Bukkit.getScheduler().cancelTasks(this);
         Bukkit.getServicesManager().unregisterAll(this);
         List.copyOf(sessions.keySet()).forEach(this::leave);
-        if (db != null) Thread.ofPlatform().name("rive-shutdown").start(db::close);
+        if (db!=null) Thread.ofPlatform().name("rive-shutdown").start(()->{
+            try {drained.get(15,TimeUnit.SECONDS);}
+            catch (InterruptedException ex) {Thread.currentThread().interrupt();}
+            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Unsettled kit claims at shutdown");}
+            finally {db.close();}
+        });
     }
 }

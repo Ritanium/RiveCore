@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-28
 
-**Paused after Phase 9b. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9c. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9c — prevent failed kit delivery from consuming a cooldown.** In [Utilities.kit](rive-paper/src/main/java/dev/rive/paper/Utilities.java#L244), SQL currently commits the cooldown before item decoding, inventory checks and delivery. Check capacity on the Paper thread, reserve the claim atomically and release only that claim if delivery fails. Recheck the player, current permissions and inventory on return from SQL. Cover a full inventory, invalid kit bytes, disconnect, double click and retry. Verify one successful delivery on private Paper 26.4.1 build 93, update [operations](docs/Operations.md) and checkpoint before moving on. No kit fix has been started.
+**Phase 9d — recover staff duty safely.** Scope each duty record to its own session and backend. Preserve a pending return over disconnect or restart. Clear it only after a verified safe return. Exercise double entry, stale callbacks, death, logout and permission loss, then validate reconnect on private Paper before continuing Phase 9 release work.
 
 ## Build and verification
 
@@ -16,11 +16,15 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Final clean build succeeded in 56 seconds. All 37 default tests passed, with zero failures, errors or skips. Counts were common 6, Paper 2, storage 26 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
+- Phase 9b clean build succeeded in 56 seconds. All 37 default tests passed, with zero failures, errors or skips. Counts were common 6, Paper 2, storage 26 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 11, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
 - [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
 - Earlier private Paper 26.4.1-93 runs verified startup, commands, joins, expiry, grants, sanctions, homes, tickets, duty, vanish, LuckPerms import, a native kit round trip and cooldown, one-use login recovery, a panel ban applied within five seconds without Redis, CIDR rejection and shutdown. Velocity 4.4.1 build 1 loaded and stopped separately. Packaged HTTPS smoke passed with `node tests/web-test.mjs` after `:rive-web:installDist`. These checks preceded the final rebuild. No public deployments or live Discord calls were made.
+
+## Development checkpoints
+
+- **9c** Schema 12 adds scoped kit reservations with preflight and final main-thread checks, cancellation and token-specific settlement. Fixed English fallback for older language files. All 42 tests and Paper packaging passed. All three SQL providers passed cross-pool claims, retry and stale release tests. Paper build 93 refused a full inventory, displayed the new message on an old configuration, delivered exactly two stone on retry and blocked a second claim.
 
 ## Completed and partial work
 
@@ -29,7 +33,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Config migrations, full API and event coverage, command-wide audit |
 | 2 | Weighted graph, contexts, wildcards, grants, attachments, menus and inherited authority checks | Promotion tracks, richer metadata and attachment tests |
 | 3 | Login and chat sanctions, history, evidence and keyed IP association | Appeals, editing, escalation and menus |
-| 4 | Utilities, travel, kits, messaging and integer economy | Kit safety, Vault, costs, cooldowns and gameplay tests |
+| 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |
 | 5 | Staff tools, visibility, duty, notes and ticket claims | Crash and transfer recovery, inventory and privacy tests |
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
@@ -41,4 +45,4 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 - [Architecture](docs/Architecture.md) separates API contracts, pure policy and SQL services. Paper owns game state. Bounded workers run SQL. The shared write guard serializes mutations and limits throughput. Migration previews roll back DML only. Native kit files require trusted, same-version sources. Third-party punishment data needs normalization.
 - [Console bootstrap](docs/Permissions.md) controls root authority. Web writes recheck privileges in SQL. Discord staff requests require in-game confirmation. Role reconciliation is on demand and unlinking does not remove existing roles. Paper webhooks do not reflect independent web commits.
 - With web or network enabled, SQL change tracking backs up best-effort Redis every five seconds. Updates can lag. A failed poll disconnects players. Unknown third-party permission checks can differ from Paper attachment results.
-- Duty tools leave gear untouched, but abnormal exit can lose the return location. Vanish is connection-local. Nicknames are visual. Perform remaining validation in private staging before any release.
+- Interrupted kit settlement or a failed inventory rollback may retain a conservative cooldown. See [operations](docs/Operations.md). Duty tools leave gear untouched, but abnormal exit can lose the return location. Vanish is connection-local. Nicknames are visual. Perform remaining validation in private staging before any release.
