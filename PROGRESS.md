@@ -7,8 +7,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 | 1 | Architecture, SQL, identity, commands, config, logging, services | Baseline validated, gaps below |
 | 2 | Permissions, ranks, grants | Core implemented, partial |
 | 3 | Moderation | Core implemented, partial |
-| 4 | Utilities, teleport, economy | In progress |
-| 5 | Staff, reports, safety | Planned |
+| 4 | Utilities, teleport, economy | Core implemented, partial |
+| 5 | Staff, reports, safety | In progress |
 | 6 | Network, proxy, Redis | Planned |
 | 7 | Chat, displays, cosmetics, disguise | Planned |
 | 8 | Web, integrations, security, import | Planned |
@@ -34,3 +34,9 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 
 - Compiled Paper and ran the eight-test suite successfully. SQL v3 includes sanctions, HTTPS evidence links and optional keyed address association. Tests exercise active and expired bans, server scope, revocation, history and higher-rank immunity.
 - Added command and menu entry points, offline targets, silent flags, template reasons, chat, initial login and join checks. Live sanctions validation pending. Remaining work includes appeals, editing, escalation rules, richer evidence menus and external notifications. See docs/Operations.md.
+
+### Phase 4
+
+- build succeeded. Eleven JUnit cases including 100 concurrent transfers retried once each, amount rejection and atomic rollback after a credit overflow. SQLite serializes writers. Remote database stress and production load are unverified.
+- Actual Paper build 93 upgraded schema 1 to 3, recognized a timed VIP grant, allowed status then denied the same player after expiration without reconnecting. Test client login was refused while banned. Console removed the sanction and Hikari shut down.
+- Added SQL v4, economy API and commands, per-server travel, utilities, kits, mail and messaging. See docs/Operations.md. Remaining includes runtime coverage for these commands, universal cooldowns and costs, richer completion and documentation, kit compensation, Vault and robust distributed concurrency.

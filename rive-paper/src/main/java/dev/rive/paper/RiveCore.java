@@ -17,6 +17,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Profiles profiles;
     Access access;
     Discipline discipline;
+    EconomyCommands economy;
+    Travel travel;
     AccessModule permissions;
     Routes routes;
     Menus menus;
@@ -36,6 +38,9 @@ public final class RiveCore extends JavaPlugin implements Listener {
             access = new Access(db,cfg.root.getStringList("protected"));
             if (cfg.enabled("permissions")) permissions = new AccessModule(this);
             if (cfg.enabled("moderation")) discipline = new Discipline(this);
+            if (cfg.enabled("economy")) economy = new EconomyCommands(this);
+            if (cfg.enabled("essentials")) { new Utilities(this); new Messages(this); }
+            if (cfg.enabled("teleportation")) travel=new Travel(this);
             routes.register();
             db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }

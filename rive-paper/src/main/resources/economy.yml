@@ -1,0 +1,9 @@
+version: 1
+default: coins
+currencies:
+  coins:
+    initial: '0.00'
+    payment-limit: '1000000.00'
+  gems:
+    initial: '0.00'
+    payment-limit: '1000.00'

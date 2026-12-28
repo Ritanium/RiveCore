@@ -106,6 +106,18 @@ final class Routes {
         }
         void say(String key, Object value) { sender.sendMessage(app.cfg.text(key, value)); }
         void line(Object value) { say("line", value); }
+        void intent(Player target,Runnable perform) {
+            var actor=actor();
+            String subject=target==null?app.db.server():target.getUniqueId().toString();
+            boolean other=target!=null && target!=sender;
+            await(app.db.change(actor,subject,"command."+label(),"request",tx -> {
+                if (other) app.access.guard(tx,actor,UUID.fromString(subject),entry.node());
+                return new dev.rive.storage.Database.Delta<>(true,"","requested");
+            }), ok -> {
+                if (target!=null && !target.isOnline()) throw new IllegalArgumentException("unknown");
+                perform.run();
+            });
+        }
         void done() { say("done", ""); }
         void safe(Runnable body) {
             try { body.run(); }

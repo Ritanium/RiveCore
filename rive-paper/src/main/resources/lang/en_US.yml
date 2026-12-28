@@ -1,4 +1,11 @@
 version: 1
+funds: '<red>Insufficient funds.'
+currency: '<red>Unknown currency.'
+unsafe: '<red>No safe destination available.'
+warmup: '<yellow>Stay still for <value> seconds.'
+request: '<aqua><value> requested a teleport. Use /tpaccept or /tpdeny.'
+private: '<gray>✉ <value>'
+empty: '<yellow>No entries to show.'
 disconnect: '<red>Access restricted</red><newline><gray><value>'
 muted: '<yellow>Chat restricted. <value>'
 case: '<gold><value>'

@@ -1,0 +1,12 @@
+CREATE TABLE balances (player VARCHAR(36), currency VARCHAR(48), amount BIGINT NOT NULL, PRIMARY KEY(player,currency));
+CREATE INDEX richest ON balances(currency,amount);
+CREATE TABLE transactions (id VARCHAR(36) PRIMARY KEY, sender VARCHAR(36), recipient VARCHAR(36), amount BIGINT, currency VARCHAR(48), operation VARCHAR(16), recorded BIGINT);
+CREATE INDEX tx_sender ON transactions(sender,recorded);
+CREATE INDEX tx_recipient ON transactions(recipient,recorded);
+CREATE TABLE player_settings (player VARCHAR(36), setting VARCHAR(64), setting_value VARCHAR(500), PRIMARY KEY(player,setting));
+CREATE TABLE locations (server_name VARCHAR(48), owner_id VARCHAR(36), label VARCHAR(48), world_id VARCHAR(36), pos_x DOUBLE PRECISION, pos_y DOUBLE PRECISION, pos_z DOUBLE PRECISION, yaw REAL, pitch REAL, PRIMARY KEY(server_name,owner_id,label));
+CREATE TABLE kits (id VARCHAR(48) PRIMARY KEY, contents TEXT, cooldown BIGINT);
+CREATE TABLE kit_cooldowns (player VARCHAR(36), kit VARCHAR(48), expires BIGINT, PRIMARY KEY(player,kit));
+CREATE TABLE ignored_players (player VARCHAR(36), ignored VARCHAR(36), PRIMARY KEY(player,ignored));
+CREATE TABLE mail (id VARCHAR(36) PRIMARY KEY, sender VARCHAR(36), recipient VARCHAR(36), message TEXT, sent BIGINT);
+CREATE INDEX mail_recipient ON mail(recipient,sent);
