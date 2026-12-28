@@ -16,6 +16,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Database db;
     Profiles profiles;
     Access access;
+    Discipline discipline;
     AccessModule permissions;
     Routes routes;
     Menus menus;
@@ -34,6 +35,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             new CoreCommands(this).register();
             access = new Access(db,cfg.root.getStringList("protected"));
             if (cfg.enabled("permissions")) permissions = new AccessModule(this);
+            if (cfg.enabled("moderation")) discipline = new Discipline(this);
             routes.register();
             db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }

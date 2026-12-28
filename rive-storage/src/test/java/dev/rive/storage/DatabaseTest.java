@@ -57,6 +57,27 @@ class DatabaseTest {
         a.revoke(Actor.CONSOLE,id,grant,"test").join();
         assertFalse(a.check(id,"test.node",Map.of()).toCompletableFuture().join().allowed());
     }
+    @Test void moderation() {
+        var a = new Access(db,List.of());
+        var id = UUID.randomUUID();
+        var staff = UUID.randomUUID();
+        var issuer = new Actor(staff.toString(),"Sam");
+        a.seed(Map.of("default",0,"mod",5,"owner",10),List.of()).join();
+        a.set(Actor.CONSOLE,"rank","mod","rivecore.punishment.*",true,Map.of(),Long.MAX_VALUE).join();
+        a.issue(Actor.CONSOLE,staff,"mod",1,Long.MAX_VALUE,"*","test").join();
+        var service = new Moderation(db,a);
+        long end=System.currentTimeMillis()+60000;
+        var result=service.issue(issuer,id,"ban",end,"test",false,"spam").join();
+        assertTrue(result.active(end-1,"test"));
+        assertFalse(result.active(end,"test"));
+        assertFalse(result.active(end-1,"other"));
+        assertEquals(1,service.active(id,"").join().size());
+        service.revoke(issuer,id,"ban","appeal").join();
+        assertTrue(service.active(id,"").join().isEmpty());
+        a.issue(Actor.CONSOLE,id,"owner",1,Long.MAX_VALUE,"*","test").join();
+        assertThrows(CompletionException.class,()->service.issue(issuer,id,"ban",end,"test",false,"bad").join());
+        assertEquals(1,service.history(id).join().size());
+    }
     @Test void rejectBadConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> new Settings("X","jdbc:sqlite:x","","",2));
         assertThrows(IllegalArgumentException.class, () -> new Settings("x","jdbc:wrong:x","","",2));

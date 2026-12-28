@@ -17,3 +17,9 @@ If the ready line does not appear, leave the server private and inspect YAML ver
 ## Test client
 
 Only for an isolated disposable local instance. Use Paper 26.4.1 build 93 with a separately accepted Minecraft EULA, server-ip=127.0.0.1, server-port=25584, online-mode=false, enforce-secure-profile=false and network-compression-threshold=-1. Never expose that setup externally. Run `node tests/client.mjs RiveTest "rivecore version"` after startup and adding RiveTest to the local whitelist. The test client does a protocol 779 handshake, accepts configuration and stays connected briefly. Check the server log and console profile lookup. No client libraries or game assets ship in the plugin.
+
+## Moderation
+
+Console actions are global. Delegated staff actions require lower targets and apply to this server. Grant rivecore.punishment.<kind> per action. A tempban uses ban authority and a tempmute uses mute. /punish requires punish plus the action node. Use /history, /punishments or /staffhistory with history authority and /evidence <case-id> [https-url] for evidence. Staff must separately have silent authority to use -s before a reason. Configure shorthand reasons such as #spam in punishments.yml. /restrict requires a duration. /unban includes IP bans and /unmute includes shadow mutes.
+
+IP association is off by default. Set a private, randomly generated RIVE_ADDRESS_KEY of at least 32 characters on each participating server before enabling it. Login identifiers are keyed hashes. No raw IP goes to RiveCore tables. Keep the key stable and protected. An explicit IP ban enforces a login rule for that identifier. Association alone never generates a punishment. Only enable behind a trustworthy address forwarding setup and review privacy and retention requirements. Disabling association or changing keys removes the cross-account matching capability. UUID sanctions remain. Add any other messaging plugin aliases to the muted command list.

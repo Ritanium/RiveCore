@@ -6,8 +6,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 |---|---|---|
 | 1 | Architecture, SQL, identity, commands, config, logging, services | Baseline validated, gaps below |
 | 2 | Permissions, ranks, grants | Core implemented, partial |
-| 3 | Moderation | In progress |
-| 4 | Utilities, teleport, economy | Planned |
+| 3 | Moderation | Core implemented, partial |
+| 4 | Utilities, teleport, economy | In progress |
 | 5 | Staff, reports, safety | Planned |
 | 6 | Network, proxy, Redis | Planned |
 | 7 | Chat, displays, cosmetics, disguise | Planned |
@@ -29,3 +29,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 - Compiled Paper and ran Gradle tests, 7 successful including policy ordering, context, wildcard denial, cycle rollback, temporal boundaries, invalid input, grant application, revocation and delegation denial. Phase 1 client received an explicit denial and shutdown completed normally.
 - Added SQL v2, rank and permission commands, grant scheduling, attachment refresh, rank editor and grant menus. See docs/Permissions.md. Inventory and attachment gameplay checks outstanding.
 - Remaining includes promotion tracks, custom rank metadata, rich editor, tree pagination, migrations, distributed refresh, full escalation testing and benchmark coverage. Proceed to moderation.
+
+### Phase 3
+
+- Compiled Paper and ran the eight-test suite successfully. SQL v3 includes sanctions, HTTPS evidence links and optional keyed address association. Tests exercise active and expired bans, server scope, revocation, history and higher-rank immunity.
+- Added command and menu entry points, offline targets, silent flags, template reasons, chat, initial login and join checks. Live sanctions validation pending. Remaining work includes appeals, editing, escalation rules, richer evidence menus and external notifications. See docs/Operations.md.

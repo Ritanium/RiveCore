@@ -1,0 +1,10 @@
+version: 1
+# Staff actions are server-scoped. Console defaults to global.
+announcements: true
+address-association: false
+retention-days: 30
+blocked-while-muted: [msg, tell, reply, whisper, me, w, r, mail, teammsg, tm, say, emote]
+templates:
+  spam: Repeated chat spam
+  abuse: Abusive language
+  cheating: Unfair gameplay

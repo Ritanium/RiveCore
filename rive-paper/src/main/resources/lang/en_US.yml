@@ -1,4 +1,7 @@
 version: 1
+disconnect: '<red>Access restricted</red><newline><gray><value>'
+muted: '<yellow>Chat restricted. <value>'
+case: '<gold><value>'
 duration: '<yellow>Use 30s, 10m, 2h, 7d, 1y or permanent.'
 cycle: '<red>This parent would create an inheritance cycle.'
 rank: '<red>Unknown rank.'
