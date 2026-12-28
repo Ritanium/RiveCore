@@ -35,6 +35,14 @@ class ProviderIT {
             assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());
             assertEquals(1,new Access(other,List.of()).grants(alice,false).join().size());
 
+            var duty=new DutySessions(primary);
+            var helper=new Actor(alice.toString(),"Player");
+            var dutySession=duty.enter(helper,new DutySessions.Origin(UUID.randomUUID(),1,64,1,0,0)).join();
+            assertTrue(new DutySessions(other).pending(alice).join().isEmpty());
+            assertTrue(duty.end(helper,dutySession.id()).join());
+            assertEquals(dutySession,duty.pending(alice).join().orElseThrow());
+            assertTrue(duty.returned(helper,dutySession.id()).join());
+
             var source=new KitClaims(primary,java.time.Clock.systemUTC());
             var remote=new KitClaims(other,java.time.Clock.systemUTC());
             String kit="kit-"+UUID.randomUUID();

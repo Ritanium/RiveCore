@@ -18,7 +18,7 @@ final class Controller {
         Map.entry("grants","SELECT player,rank_id,scope,ends,revoked_at,id FROM rank_grants ORDER BY created DESC"),
         Map.entry("punishments","SELECT player,kind,scope,issuer,expires,revoked_at,id FROM punishments ORDER BY created DESC"),
         Map.entry("reports","SELECT category,priority,creator,target,reason,assignee,created,resolved,id FROM reports ORDER BY created DESC"),
-        Map.entry("staff","SELECT player,server_name,started,ended FROM staff_sessions ORDER BY started DESC"),
+        Map.entry("staff","SELECT player,server_name,started,ended,return_pending FROM staff_sessions ORDER BY started DESC"),
         Map.entry("servers","SELECT id,online_count,capacity,tps,heartbeat FROM servers ORDER BY id"),
         Map.entry("economy","SELECT currency,COUNT(*) AS accounts,SUM(amount) AS minor_units FROM balances GROUP BY currency"),
         Map.entry("audit","SELECT recorded,actor_name,subject_id,action_name,server_name,outcome FROM audit_logs ORDER BY recorded DESC"));

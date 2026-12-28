@@ -16,13 +16,14 @@ import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 final class Staff implements Listener, StaffService {
     private final RiveCore app;
     private final Set<UUID> hidden=ConcurrentHashMap.newKeySet(), frozen=ConcurrentHashMap.newKeySet();
-    private final Set<UUID> mutedAlerts=new HashSet<>(), changing=new HashSet<>();
+    private final Set<UUID> mutedAlerts=new HashSet<>();
     private final Map<UUID,Boolean> collision=new HashMap<>();
-    private final Map<UUID,Location> duty=new ConcurrentHashMap<>();
+    private final StaffDuty duty;
     private final Map<String,Material> tools=new LinkedHashMap<>();
     private final boolean indicator;
     Staff(RiveCore app) {
         this.app=app;
+        duty=new StaffDuty(app,this::announce);
         var cfg=app.cfg.load("staff");
         indicator=cfg.getBoolean("indicator");
         var items=Objects.requireNonNull(cfg.getConfigurationSection("tools"));
@@ -33,8 +34,10 @@ final class Staff implements Listener, StaffService {
         for (var label:List.of("staff","staffmode","staffduty")) r.add("staff",label,"staff.mode","",c->{
             var p=c.player();
             if (label.equals("staff") && onDuty(p.getUniqueId())) menu(c,p);
-            else toggle(c,p);
+            else if (onDuty(p.getUniqueId())) duty.finish(p);
+            else duty.enter(c,p,()->menu(c,p));
         },c->List.of());
+        r.add("staff","staffreturn","","",c->duty.recover(c.player(),true),c->List.of());
         r.add("staff","vanish","staff.vanish","",c->{
             var p=c.player();
             boolean hide=!vanished(p.getUniqueId());
@@ -84,11 +87,11 @@ final class Staff implements Listener, StaffService {
                     if (!r.allowed(p,"rivecore.staff.vanish")) visibility(p,false);
                     else if (indicator) p.sendActionBar(app.cfg.text("vanished",""));
                 }
-                if (onDuty(p.getUniqueId()) && !r.allowed(p,"rivecore.staff.mode")) finish(p);
+                if (onDuty(p.getUniqueId()) && !r.allowed(p,"rivecore.staff.mode")) duty.finish(p);
             }
         },20,20);
     }
-    @Override public boolean onDuty(UUID id) {return duty.containsKey(id);}
+    @Override public boolean onDuty(UUID id) {return duty.active(id);}
     @Override public boolean vanished(UUID id) {return hidden.contains(id);}
     @Override public boolean frozen(UUID id) {return frozen.contains(id);}
     private void info(Routes.Call c,UUID id) {
@@ -125,41 +128,6 @@ final class Staff implements Listener, StaffService {
         });
         app.menus.show(p,"staff",buttons,0);
     }
-    // A virtual inventory never transfers tools to player storage, even during a crash.
-    private void toggle(Routes.Call c,Player p) {
-        var id=p.getUniqueId();
-        if (onDuty(id)) {finish(p);c.done();return;}
-        if (!changing.add(id)) throw new IllegalArgumentException("limit");
-        var origin=p.getLocation();
-        String encoded=origin.getWorld().getUID()+","+origin.getX()+","+origin.getY()+","+origin.getZ()+","+origin.getYaw()+","+origin.getPitch();
-        app.db.change(c.actor(),id.toString(),"staff.enter","",tx->{
-            tx.update("INSERT INTO staff_sessions VALUES (?,?,?,?,?,?)",UUID.randomUUID(),id,app.db.server(),System.currentTimeMillis(),0,encoded);
-            return new Delta<>(true,"","active");
-        }).whenComplete((v,error)->app.main(()->{
-            changing.remove(id);
-            if (error!=null) {c.error(error);return;}
-            if (!p.isOnline() || !c.can("rivecore.staff.mode")) {closeSession(id);return;}
-            duty.put(id,origin);
-            announce(p,"staff-enter");
-            menu(c,p);
-        }));
-    }
-    private void closeSession(UUID id) {
-        app.db.change(new dev.rive.common.Actor(id.toString(),id.toString()),id.toString(),"staff.exit","",tx->{
-            int n=tx.update("UPDATE staff_sessions SET ended=? WHERE player=? AND server_name=? AND ended=0",
-                    System.currentTimeMillis(),id,app.db.server());
-            return new Delta<>(n,"active","closed");
-        }).exceptionally(e->{app.getLogger().warning("Could not close duty session "+id);return 0;});
-    }
-    private void finish(Player p) {
-        var loc=duty.remove(p.getUniqueId());
-        if (loc==null) return;
-        announce(p,"staff-leave");
-        p.teleportAsync(loc).whenComplete((ok,ex)->{
-            if (ex!=null || !Boolean.TRUE.equals(ok)) app.getLogger().warning("Staff return teleport failed");
-        });
-        closeSession(p.getUniqueId());
-    }
     private void announce(Player staff,String key) {
         for (var p:Bukkit.getOnlinePlayers()) if (app.routes.allowed(p,"rivecore.staff.chat") && !mutedAlerts.contains(p.getUniqueId()))
             p.sendMessage(app.cfg.text(key,staff.getName()));
@@ -185,7 +153,22 @@ final class Staff implements Listener, StaffService {
             for (var viewer:Bukkit.getOnlinePlayers()) if (viewer!=p) viewer.showPlayer(app,p);
         }
     }
-    @EventHandler(priority=EventPriority.LOWEST) public void join(PlayerJoinEvent e) { refresh(e.getPlayer()); }
+    @EventHandler(priority=EventPriority.LOWEST) public void join(PlayerJoinEvent e) {
+        refresh(e.getPlayer());
+        if (app.ready) duty.recover(e.getPlayer(),false);
+    }
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void death(PlayerDeathEvent e) {
+        var player=e.getEntity();
+        if (onDuty(player.getUniqueId())) {
+            e.setKeepInventory(true);
+            e.getDrops().clear();
+        }
+        duty.interrupt(player);
+    }
+    @EventHandler public void respawn(PlayerRespawnEvent e) {
+        var p=e.getPlayer();
+        app.main(()->{if (app.ready && p.isOnline()) duty.recover(p,false);});
+    }
     @EventHandler public void quit(PlayerQuitEvent e) {
         var p=e.getPlayer();
         var id=p.getUniqueId();
@@ -194,7 +177,7 @@ final class Staff implements Listener, StaffService {
             p.setCollidable(collision.getOrDefault(id,true));
             collision.remove(id);
         }
-        if (duty.remove(id)!=null) {announce(p,"staff-leave"); closeSession(id);}
+        duty.interrupt(p);
         frozen.remove(id); mutedAlerts.remove(id);
     }
     @EventHandler public void move(PlayerMoveEvent e) {
@@ -220,7 +203,7 @@ final class Staff implements Listener, StaffService {
     void close() {
         for (var p:Bukkit.getOnlinePlayers()) {
             if (vanished(p.getUniqueId())) visibility(p,false);
-            if (onDuty(p.getUniqueId())) closeSession(p.getUniqueId());
+            duty.interrupt(p);
         }
     }
 }

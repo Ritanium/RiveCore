@@ -61,6 +61,7 @@ socket.on('data', chunk => {
     } else {
       if (id === 33) console.log('disconnect',body.toString())
       if (id === 46) send(28,body)
+      if (id === 70 && process.env.RIVE_TEST_RESPAWN === '1') send(12,num(0))
       if (id === 74) { const i=read(body)[1]; send(0,body.subarray(0,i+24),body.subarray(i+48,i+56)); send(44) }
       if (id === 125) console.log(body.toString('utf8').replace(/[^ -~]+/g,' '))
       if (id === 51) {

@@ -62,7 +62,7 @@ final class Travel implements Listener {
     @EventHandler(ignoreCancelled=true) public void move(PlayerMoveEvent e) {
         if (e.hasChangedBlock()) pending.remove(e.getPlayer().getUniqueId());
     }
-    private boolean safe(Location to) {
+    static boolean safe(Location to,Set<String> unsafe) {
         var world=to.getWorld();
         if (!world.getWorldBorder().isInside(to) || to.getBlockY()<=world.getMinHeight()
                 || to.getBlockY()+1>=world.getMaxHeight()) return false;
@@ -95,7 +95,7 @@ final class Travel implements Listener {
                         || p.getLocation().distanceSquared(start)>0.04) return;
                 if (!bypass && combat.getOrDefault(id,0L)>System.currentTimeMillis()) throw new IllegalArgumentException("limit");
                 if (top) loc.setY(loc.getWorld().getHighestBlockYAt(loc)+1);
-                if (!safe(loc)) throw new IllegalArgumentException("unsafe");
+                if (!safe(loc,unsafe)) throw new IllegalArgumentException("unsafe");
                 c.await(p.teleportAsync(loc),ok -> {
                     if (!ok) throw new IllegalArgumentException("unsafe");
                     back.put(id,start);
