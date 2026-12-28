@@ -19,7 +19,7 @@ async function api<T>(path: string, data?: unknown, key = token): Promise<T> {
   if (!response.ok) {
     if (response.status === 401 && key === token) window.location.reload()
     throw new Error(({400:'Check the values and inheritance graph.',401:'Request a new link in Minecraft.',
-      403:'This session cannot make that change.',409:'Another administrator changed the policy. Reload and review the changes.'} as Record<number,string>)[response.status] ?? 'The service could not complete this request.')
+      403:'This session cannot make that change.',404:'The record could not be found.',409:'The data changed or conflicts with another record. Refresh and review the change.'} as Record<number,string>)[response.status] ?? 'The service could not complete this request.')
   }
   const content=await response.text()
   return (content ? JSON.parse(content) : undefined) as T
@@ -39,7 +39,60 @@ function Mark() {
     <path fill="currentColor" d="M2 2h18l10 8-10 9H9v11H2V13h15l4-3-4-2H2zM13 22h9l8 8h-9z"/>
   </svg>RiveCore</div>
 }
-function Table({page,open}:{page:string,open:(kind:string,id:string)=>void}) {
+type Action = {id:string,label:string,value?:string,duration?:boolean,reason?:boolean}
+const actions:Record<string,Action[]> = {
+  ranks:[{id:'rank.create',label:'Create rank'},{id:'rank.rename',label:'Rename rank',value:'New name'},
+    {id:'rank.setweight',label:'Set weight',value:'Weight'},{id:'rank.setprefix',label:'Set prefix',value:'Prefix'},
+    {id:'rank.setsuffix',label:'Set suffix',value:'Suffix'},{id:'rank.setcolor',label:'Set color',value:'Color'},
+    {id:'rank.delete',label:'Delete rank'}],
+  grants:[{id:'grant.create',label:'Grant rank',value:'Rank',duration:true,reason:true},
+    {id:'grant.revoke',label:'Revoke grant',value:'Grant UUID',reason:true}],
+  punishments:[{id:'punish.ban',label:'Ban',duration:true,reason:true},{id:'punish.mute',label:'Mute',duration:true,reason:true},
+    {id:'punish.restrict',label:'Restrict commands',duration:true,reason:true},{id:'punish.warn',label:'Warn',reason:true},
+    {id:'punish.unban',label:'Remove active bans and IP bans',reason:true},
+    {id:'punish.unmute',label:'Remove active mutes and shadow mutes',reason:true},
+    {id:'punish.unrestrict',label:'Remove active command restrictions',reason:true}],
+  reports:[{id:'report.claim',label:'Claim report'},{id:'report.resolve',label:'Resolve report',reason:true}]
+}
+function Manage({page,server,row,saved}:{page:string,server:string,row?:Row,saved:()=>void}) {
+  const options=actions[page]
+  const [action,choose]=useState(options[row && (page==='grants'||page==='ranks')?1:0])
+  const [target,select]=useState(row?.player ?? row?.id ?? '')
+  const [value,change]=useState(page==='grants'?row?.id??'':'')
+  const [duration,term]=useState('1h')
+  const [reason,describe]=useState('')
+  const [busy,wait]=useState(false)
+  const [error,warn]=useState('')
+  const [result,success]=useState('')
+  const label=page==='ranks'?'Rank name':page==='reports'?'Report UUID':'Player UUID'
+  const scope=page==='ranks'||page==='reports'?'Network':server
+  async function submit(){
+    const details=[action.label,scope,target,action.value&&value,action.duration&&duration,action.reason&&reason].filter(Boolean)
+    if (busy || !confirm('Confirm change\n\n'+details.join('\n')))return
+    wait(true);warn('');success('')
+    try {
+      const data=await api<{result:string}>('manage',{operation:action.id,target,value:action.value?value:'',
+        duration:action.duration?duration:'',reason:action.reason?reason:''})
+      success(data.result);saved();describe('');change('');select('')
+    }catch(e){warn((e as Error).message)}finally{wait(false)}
+  }
+  return <form className="form manage" onSubmit={e=>{e.preventDefault();void submit()}}>
+    <h2>Manage {labels[page].toLowerCase()} · {scope}</h2>
+    <fieldset className="fields" disabled={busy}><label>Action<select value={action.id}
+      onChange={e=>{choose(options.find(item=>item.id===e.target.value)!);change('');success('');warn('')}}>
+      {options.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <label>{label}<input required maxLength={48} value={target} onChange={e=>select(e.target.value)}/></label>
+      {action.value&&<label>{action.value}<input required maxLength={500} value={value} onChange={e=>change(e.target.value)}/></label>}
+      {action.duration&&<label>Duration<input required placeholder="1h, 7d or permanent" value={duration} onChange={e=>term(e.target.value)}/></label>}
+      {action.reason&&<label>{page==='reports'?'Resolution':'Reason'}<input required maxLength={500} value={reason} onChange={e=>describe(e.target.value)}/></label>}
+      <button className="primary">{busy?'Saving…':'Review change'}</button></fieldset>
+    {error&&<p role="alert">{error}</p>}{result&&<p className="ok" role="status">Saved · {result}</p>}
+  </form>
+}
+
+function Table({page,open,me}:{page:string,open:(kind:string,id:string)=>void,me?:Profile}) {
+  const [selected,select]=useState<{row:Row,index:number}>()
+  const manage=me?.write && actions[page]
   const [rows,setRows]=useState<Row[]>()
   const [q,search]=useState('')
   const [offset,move]=useState(0)
@@ -54,12 +107,13 @@ function Table({page,open}:{page:string,open:(kind:string,id:string)=>void}) {
   const columns=Object.keys(rows?.[0]??{})
   const filtered=rows?.filter(r=>Object.values(r).some(v=>v.toLowerCase().includes(q.toLowerCase())))
   return <section className="surface">
+    {manage&&<Manage key={selected?.index??0} page={page} server={me!.server} row={selected?.row} saved={()=>refresh(v=>v+1)}/>}
     <div className="toolbar"><input value={q} onChange={e=>search(e.target.value)} placeholder="Search this page" aria-label="Search this page"/>
     <button onClick={()=>refresh(version+1)}>Refresh</button></div>
     {error ? <p role="alert">{error}</p> : !rows ? <p>Loading records…</p> : !filtered?.length ?
       <div className="empty">{q?'No matches on this page.':'No records to display.'}</div> :
-      <div className="scroll"><table><thead><tr>{columns.map(k=><th key={k}>{format(k)}</th>)}</tr></thead>
-      <tbody>{filtered.map((row,i)=><tr key={i}>{columns.map(k=>{
+      <div className="scroll"><table><thead><tr>{manage&&<th>Action</th>}{columns.map(k=><th key={k}>{format(k)}</th>)}</tr></thead>
+      <tbody>{filtered.map((row,i)=><tr key={i}>{manage&&<td><button className="link" onClick={()=>select(s=>({row,index:(s?.index??0)+1}))}>Select</button></td>}{columns.map(k=>{
         const v=row[k]??''
         const display=['created','recorded','started','ended','expires','ends','first_join','last_seen','heartbeat','resolved','revoked_at'].includes(k)
           ? Number(v)>9e15?'Permanent':Number(v)?new Date(Number(v)).toLocaleString():'—':v || '—'
@@ -170,6 +224,6 @@ function App(){
     {page==='overview'?<Overview open={open}/>:page==='policy'?<Policy initial={initial} write={me.write}/>:
     page==='settings'?<section className="surface form"><h2>Session</h2><p>{me.name} · {me.server}</p>
       <p>Expires at {new Date(me.expires).toLocaleTimeString()}</p><p>Server settings are managed in the RiveCore configuration files.</p></section>:
-    <Table key={page} page={page} open={open}/>}</main></div>
+    <Table key={page} page={page} open={open} me={me}/>}</main></div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

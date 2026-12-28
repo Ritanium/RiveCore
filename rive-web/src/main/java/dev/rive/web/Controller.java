@@ -16,8 +16,8 @@ final class Controller {
         Map.entry("online","SELECT username,server_name FROM presence ORDER BY username"),
         Map.entry("ranks","SELECT id,weight,prefix,suffix,color FROM ranks ORDER BY weight DESC"),
         Map.entry("grants","SELECT player,rank_id,scope,ends,revoked_at,id FROM rank_grants ORDER BY created DESC"),
-        Map.entry("punishments","SELECT player,kind,issuer,expires,revoked_at,id FROM punishments ORDER BY created DESC"),
-        Map.entry("reports","SELECT category,priority,assignee,created,resolved,id FROM reports ORDER BY created DESC"),
+        Map.entry("punishments","SELECT player,kind,scope,issuer,expires,revoked_at,id FROM punishments ORDER BY created DESC"),
+        Map.entry("reports","SELECT category,priority,creator,target,reason,assignee,created,resolved,id FROM reports ORDER BY created DESC"),
         Map.entry("staff","SELECT player,server_name,started,ended FROM staff_sessions ORDER BY started DESC"),
         Map.entry("servers","SELECT id,online_count,capacity,tps,heartbeat FROM servers ORDER BY id"),
         Map.entry("economy","SELECT currency,COUNT(*) AS accounts,SUM(amount) AS minor_units FROM balances GROUP BY currency"),
@@ -52,6 +52,10 @@ final class Controller {
     @GetMapping("/policy") Editor.Preview policy(@RequestParam("kind") String kind,@RequestParam("owner") String owner) {
         return editor.preview(kind,owner).join();
     }
+    @PostMapping("/manage") Map<String,String> manage(@RequestAttribute("session") Editor.Session session,
+            @RequestAttribute("key") String key,@RequestBody Editor.Management request) {
+        return Map.of("result",editor.manage(key,session,request).join());
+    }
     record Batch(long revision,List<Editor.Edit> edits) {}
     @PostMapping("/policy") Map<String,Integer> update(@RequestAttribute("session") Editor.Session session,
             @RequestAttribute("key") String key,@RequestBody Batch batch) {
@@ -60,7 +64,9 @@ final class Controller {
     @ExceptionHandler(RuntimeException.class) ResponseEntity<Void> error(RuntimeException ex) {
         Throwable t=ex;
         while (t instanceof CompletionException && t.getCause()!=null) t=t.getCause();
-        int status=t instanceof SecurityException?403:t instanceof ConcurrentModificationException?409:
+        int status=t instanceof SecurityException || "denied".equals(t.getMessage())?403:
+                t instanceof ConcurrentModificationException || "conflict".equals(t.getMessage())?409:
+                t instanceof NoSuchElementException?404:t instanceof ArithmeticException?400:
                 t instanceof IllegalArgumentException?400:500;
         return ResponseEntity.status(status).build();
     }

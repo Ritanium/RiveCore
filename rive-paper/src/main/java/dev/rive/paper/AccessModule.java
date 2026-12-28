@@ -25,7 +25,7 @@ final class AccessModule implements Listener {
     private final Map<String,Integer> weights = new TreeMap<>();
     private final List<String> defaults;
     private volatile Graph graph;
-    private volatile long revision=-1;
+    private final java.util.concurrent.atomic.AtomicLong graphLoads=new java.util.concurrent.atomic.AtomicLong();
     private static final List<String> OPERATIONS = List.of("create","delete","rename","list","info","editor","setprefix",
             "setsuffix","setcolor","setweight","inherit","uninherit");
     AccessModule(RiveCore app) {
@@ -64,12 +64,6 @@ final class AccessModule implements Listener {
                 if (policy!=null && policy.expires()<=now) apply(p);
             }
         },10,10);
-        if (app.integrations.enabled() || app.cfg.enabled("network"))
-            Bukkit.getScheduler().runTaskTimer(app,()->{
-                if (!app.ready) return;
-                app.db.read(tx->tx.first("SELECT revision FROM policy_revision WHERE id=1",r0->r0.getLong(1)).orElseThrow())
-                    .thenAccept(value->{if(value!=revision) {revision=value;refreshAll();}});
-            },100,100);
         app.db.subscribe(event -> {
             if (event.action().startsWith("grant.") || event.action().equals("permission.user")) {
                 app.main(() -> refresh(UUID.fromString(event.subject())));
@@ -79,13 +73,15 @@ final class AccessModule implements Listener {
     Set<String> ranks() { return graph==null ? Set.of() : graph.ranks().keySet(); }
     CompletableFuture<Void> init() { return store.seed(weights,defaults).thenAccept(g -> graph=g); }
     void refreshAll() {
+        long request=graphLoads.incrementAndGet();
         app.db.read(Access::graph).whenComplete((g,ex) -> app.main(() -> {
+            if (request!=graphLoads.get()) return;
             if (ex!=null) { app.failed(ex); close(); return; }
             graph = g;
             Bukkit.getOnlinePlayers().forEach(p -> refresh(p.getUniqueId()));
         }));
     }
-    private void refresh(UUID id) {
+    void refresh(UUID id) {
         var p = Bukkit.getPlayer(id);
         if (p==null) return;
         var token = UUID.randomUUID();

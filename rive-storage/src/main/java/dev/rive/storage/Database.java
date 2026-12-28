@@ -53,8 +53,8 @@ public final class Database implements AutoCloseable {
         var tx = new Sql(connection);
         tx.update("CREATE TABLE IF NOT EXISTS schema_versions (version_no INTEGER PRIMARY KEY)");
         int version = tx.first("SELECT COALESCE(MAX(version_no),0) FROM schema_versions", r -> r.getInt(1)).orElseThrow();
-        if (version > 9) throw new SQLException("Newer database version");
-        for (int n = version + 1; n <= 9; n++) {
+        if (version > 10) throw new SQLException("Newer database version");
+        for (int n = version + 1; n <= 10; n++) {
             connection.setAutoCommit(false);
             try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/sql/v" + n + ".sql"))) {
                 for (String stmt : new String(stream.readAllBytes(), StandardCharsets.UTF_8).split(";"))
@@ -101,13 +101,36 @@ public final class Database implements AutoCloseable {
 
     public record Delta<T>(T value, String before, String after) {}
     public <T> CompletableFuture<T> change(Actor actor, String target, String action, String reason, Work<Delta<T>> work) {
-        var event = new Change(UUID.randomUUID(), action, target, System.currentTimeMillis(), server());
+        return journal().change(actor,target,action,reason,work);
+    }
+
+    Journal journal() { return new Journal(server(),tx->null); }
+
+    /** A server identity and authorization check bound to the transaction that records a mutation. */
+    final class Journal {
+        private final String origin;
+        private final Work<Void> authorize;
+        Journal(String origin,Work<Void> authorize) {
+            this.origin=origin;
+            this.authorize=authorize;
+        }
+        String server() { return origin; }
+        <T> CompletableFuture<T> change(Actor actor,String target,String action,String reason,Work<Delta<T>> work) {
+            return commit(origin,actor,target,action,reason,tx->{
+                authorize.run(tx);
+                return work.run(tx);
+            });
+        }
+    }
+    private <T> CompletableFuture<T> commit(String origin,Actor actor,String target,String action,String reason,Work<Delta<T>> work) {
+        var event = new Change(UUID.randomUUID(), action, target, System.currentTimeMillis(), origin);
         return write(tx -> {
             var delta = work.run(tx);
+            LiveChanges.record(tx,action,target);
             if (action.startsWith("permission.") || action.startsWith("rank."))
                 tx.update("UPDATE policy_revision SET revision=revision+1 WHERE id=1");
             tx.update("INSERT INTO audit_logs VALUES (?,?,?,?,?,?,?,?,?,?,?)", event.correlation(), actor.id(),
-                    actor.name(), target, action, delta.before(), delta.after(), reason, server(), event.timestamp(), "ok");
+                    actor.name(), target, action, delta.before(), delta.after(), reason, origin, event.timestamp(), "ok");
             return delta.value();
         }).thenApply(result -> {
             for (var sub : subscribers) {

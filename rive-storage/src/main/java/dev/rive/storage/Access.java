@@ -11,8 +11,11 @@ import static dev.rive.common.Inputs.*;
 
 public final class Access implements PermissionService {
     private final Database db;
+    private final Database.Journal journal;
     private final Set<String> protectedIds;
-    public Access(Database db, Collection<String> protectedIds) {
+    public Access(Database db, Collection<String> protectedIds) {this(db,protectedIds,db.journal());}
+    Access(Database db, Collection<String> protectedIds,Database.Journal journal) {
+        this.journal=journal;
         this.db = db;
         this.protectedIds = Set.copyOf(protectedIds);
     }
@@ -64,10 +67,10 @@ public final class Access implements PermissionService {
             throw new IllegalArgumentException("denied");
         var g = graph(tx);
         long now = System.currentTimeMillis();
-        var ctx = Map.of("server",db.server());
+        var ctx = Map.of("server",journal.server());
         var staff = load(tx,UUID.fromString(actor.id()),g).at(ctx,now);
         var other = load(tx,target,g);
-        int max = other.grants().stream().mapToInt(x -> g.get(x.rank()).weight()).max().orElse(0);
+        int max = other.grants().stream().mapToInt(x -> g.ceiling(x.rank())).max().orElse(0);
         if (!staff.check(permission).allowed() || staff.authority() <= Math.max(max,other.at(ctx,now).authority())
                 || other.at(ctx,now).check("rivecore.immunity").allowed())
             throw new IllegalArgumentException("denied");
@@ -87,7 +90,7 @@ public final class Access implements PermissionService {
         String n = node(key), ctx = encode(context);
         if (!Set.of("rank","user").contains(kind) || n.equals("rivecore.policy.root") && !actor.console())
             throw new IllegalArgumentException("denied");
-        return db.change(actor,id,"permission." + kind,n,tx -> {
+        return journal.change(actor,id,"permission." + kind,n,tx -> {
             root(tx,actor,id);
             if (kind.equals("rank")) graph(tx).get(id);
             var old = tx.first("SELECT * FROM permission_rules WHERE owner_id=? AND kind=? AND node=? AND context_key=?",
@@ -100,7 +103,7 @@ public final class Access implements PermissionService {
     }
     public CompletableFuture<Graph> edit(Actor actor,String operation,String key,String input) {
         String id = name(key);
-        return db.change(actor,id,"rank."+operation,"",tx -> {
+        return journal.change(actor,id,"rank."+operation,"",tx -> {
             root(tx,actor,id);
             var before = graph(tx);
             if (!operation.equals("create")) before.get(id);
@@ -149,13 +152,13 @@ public final class Access implements PermissionService {
     private void delegate(Sql tx, Actor actor, UUID target, String rank, String scope) throws SQLException {
         var staff = guard(tx,actor,target,"rivecore.grant.manage");
         if (staff == null) return;
-        if (!scope.equals(db.server()) || !staff.check("rivecore.grant.assign."+rank).allowed()
-                || graph(tx).get(rank).weight() >= staff.authority()) throw new IllegalArgumentException("denied");
+        if (!scope.equals(journal.server()) || !staff.check("rivecore.grant.assign."+rank).allowed()
+                || graph(tx).ceiling(rank) >= staff.authority()) throw new IllegalArgumentException("denied");
     }
     public CompletableFuture<UUID> issue(Actor actor,UUID target,String rank,long start,long end,String scope,String reason) {
         String key = name(rank);
         if (!scope.equals("*") && !scope.equals(name(scope)) || end<=start) throw new IllegalArgumentException("invalid");
-        return db.change(actor,target.toString(),"grant.create",text(reason),tx -> {
+        return journal.change(actor,target.toString(),"grant.create",text(reason),tx -> {
             graph(tx).get(key);
             delegate(tx,actor,target,key,scope);
             UUID id = UUID.randomUUID();
@@ -166,7 +169,7 @@ public final class Access implements PermissionService {
         });
     }
     public CompletableFuture<UUID> revoke(Actor actor,UUID target,UUID id,String reason) {
-        return db.change(actor,target.toString(),"grant.revoke",text(reason),tx -> {
+        return journal.change(actor,target.toString(),"grant.revoke",text(reason),tx -> {
             var g = tx.first("SELECT * FROM rank_grants WHERE id=? AND player=? AND revoked_at=0",
                     Access::grant,id,target).orElseThrow();
             delegate(tx,actor,target,g.rank(),g.scope());

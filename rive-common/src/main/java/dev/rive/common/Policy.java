@@ -47,6 +47,20 @@ public final class Policy {
             parents = Map.copyOf(graph);
             rules = List.copyOf(rules);
         }
+        /** Includes all inherited ranks, even when the grant itself has not yet started. */
+        public int ceiling(String id) {
+            Set<String> visited = new HashSet<>();
+            var queue = new ArrayDeque<String>();
+            queue.add(id);
+            int weight = Integer.MIN_VALUE;
+            while (!queue.isEmpty()) {
+                String current = queue.remove();
+                if (!visited.add(current)) continue;
+                weight = Math.max(weight,get(current).weight());
+                queue.addAll(parents.get(current));
+            }
+            return weight;
+        }
         public Rank get(String id) {
             var rank = ranks.get(id);
             if (rank == null) throw new IllegalArgumentException("rank");

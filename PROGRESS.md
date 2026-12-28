@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Next task** — Add web management actions for ranks, grants, reports and sanctions with server-scoped authorization rechecked inside the SQL transaction. Verify visibility on Paper, then continue integrations and Phase 9.
+**Next task** — Implement configurable Discord webhook and bot destinations, event routing, field privacy and lifecycle notifications. Test without contacting live destinations before continuing with optional commands and Phase 9.
 
 ## Build and verification
 
@@ -34,13 +34,13 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 | 5 | Staff tools, visibility, duty, notes, tickets and claims | Crash/transfer recovery, staff presence and inventory safety tests |
 | 6 | Signed proxy transfer channel, SQL presence, optional Redis | Live transfers, Redis outage tests, durable synchronization, server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skin integration, complete cosmetics, privacy and visual verification |
-| 8 | HTTPS panel, scoped policy editor, read-only admin tables, Discord webhook, reviewed import/export, staff TOTP | Discord bot, advanced controls and management pages, further source formats |
+| 8 | HTTPS panel, scoped policy editor, rank, grant, report and sanction controls, Discord webhook, reviewed import/export, staff TOTP | Discord bot, advanced controls, further source formats |
 | 9 | Local builds and smoke tests | Remote SQL tests, benchmarking, security review, CI, Compose, generated references, license, notices, changelog and release gates |
 
 ## Architectural decisions and known risks
 
 - `rive-api` holds contracts, `rive-common` pure policies, `rive-storage` transaction services. Paper owns main-thread state. SQL runs on bounded workers. A shared SQL write guard serializes writes for consistency and limits throughput. SQLite is the only tested provider. Preview rolls back DML only. Keep DDL, external calls and nested database submissions out of previews.
-- The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort and stale permissions or sanctions are possible after lost events.
+- The console bootstraps authority. Never delegate `rivecore.policy.root` to ordinary staff. Wildcards expand to registered Paper permissions and known commands. Unregistered third-party checks can differ. Redis is best effort. A SQL change index backs up permission and sanction invalidation every five seconds with web or network enabled. Updates can lag.
 - Duty tools use an isolated menu, leaving gear untouched. Abnormal exit can lose the return location. Kit cooldowns can be consumed before delivery. Vanish is connection-local and network presence can lag. Nicknames are visual only.
 - The web editor rechecks privileges and uses a revision guard. Web and Velocity are optional. Use a private staging environment until the missing authorization, privacy, recovery, integration and performance checks are complete.
 
@@ -51,3 +51,4 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - Phase 8d. Added individual EssentialsX user and warp YAML imports with exact balances, matching ledger entries, UUID world locations, input limits and collision checks. Eight migration tests passed and Paper classes compiled. Synthetic YAML fixture coverage only.
 - Phase 8e. Added audited, bounded native RiveCore JSON export and transactional import from reviewed projections. Ten migration tests passed and Paper compiled. Tests include round-trip scope, balance, mute, evidence, location, kit framing, excluded private fields, duplicate files and unknown tables. SQL or third-party punishment sources must first be normalized to this documented format. Native kits require trusted input and same-version Paper validation.
 - Phase 8f. Added [pre-world staff verification](docs/Security.md) for configured UUIDs, schema 9, expiry, lockout, replay protection, hashed recovery codes, bundled language fallback and loopback test client support. Gradle test and Paper packaging succeeded, 29 tests with no failures or skips. Paper 26.4.1-93 admitted a disposable recovery code and rejected replay before join. A native kit created on Paper was exported, previewed and imported into a fresh SQLite database. A second player claimed the kit and hit its cooldown on retry. Both servers stopped cleanly. Visual inventory content, live authenticator app and proxy transfers remain untested.
+- Phase 8g. Added server-scoped web management and audit, inherited delegation ceilings, schema 10 change tracking, Paper refresh and React forms. Storage, web and common suites passed (31 tests). Packaged HTTPS app on loopback denied a viewer change, rejected an unknown action, accepted an authorized ban and invalidated logout. Paper 26.4.1-93 on the same temporary SQLite file disconnected the online target within five seconds without Redis. Browser interactions and remote providers remain unverified.

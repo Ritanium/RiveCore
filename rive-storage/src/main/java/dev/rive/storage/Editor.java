@@ -77,11 +77,67 @@ public final class Editor {
             return new Preview(version,rules,graph.parents());
         });
     }
+    private Database.Journal secured(String key,Session session,String permission) {
+        return db.new Journal(session.server,tx->{
+            var current=require(tx,key,false);
+            if (!current.write || !current.equals(session)) throw new SecurityException();
+            if (!permission.isEmpty()) {
+                var account=Access.load(tx,UUID.fromString(current.actor.id()),Access.graph(tx));
+                if (!account.at(Map.of("server",current.server),System.currentTimeMillis()).check(permission).allowed())
+                    throw new SecurityException();
+            }
+            return null;
+        });
+    }
+
+    public record Management(String operation,String target,String value,String duration,String reason) {
+        public Management {
+            if (operation==null || target==null || value==null || duration==null || reason==null ||
+                    operation.length()>32 || target.length()>48 || value.length()>500 || duration.length()>32 || reason.length()>500)
+                throw new IllegalArgumentException("invalid");
+        }
+    }
+    /** Explicit operations only. The server, actor and protected accounts come from the redeemed session. */
+    public CompletableFuture<String> manage(String key,Session session,Management request) {
+        String op=request.operation;
+        String permission=switch (op) {
+            case "rank.create","rank.rename","rank.setweight","rank.setprefix","rank.setsuffix","rank.setcolor","rank.delete" -> "rivecore.rank.manage";
+            case "grant.create","grant.revoke" -> "rivecore.grant.manage";
+            case "report.claim" -> "rivecore.command.claimreport";
+            case "report.resolve" -> "rivecore.command.closereport";
+            case "punish.ban","punish.mute","punish.restrict","punish.warn","punish.unban","punish.unmute","punish.unrestrict" ->
+                    "rivecore.punishment."+op.substring(7);
+            default -> throw new IllegalArgumentException("invalid");
+        };
+        var journal=secured(key,session,permission);
+        var access=new Access(db,session.protectedIds,journal);
+        var actor=session.actor;
+        if (op.startsWith("rank.")) {
+            if (request.value.contains("<") || request.value.contains(">")) throw new IllegalArgumentException("invalid");
+            return access.edit(actor,op.substring(5),request.target,request.value).thenApply(g->request.target);
+        }
+        var target=UUID.fromString(request.target);
+        if (!target.toString().equals(request.target)) throw new IllegalArgumentException("invalid");
+        long now=System.currentTimeMillis();
+        return switch (op) {
+            case "grant.create" -> access.issue(actor,target,request.value,now,Inputs.until(request.duration,now),
+                    session.server,request.reason).thenApply(UUID::toString);
+            case "grant.revoke" -> access.revoke(actor,target,UUID.fromString(request.value),request.reason).thenApply(UUID::toString);
+            case "report.claim","report.resolve" -> {
+                boolean resolve=op.equals("report.resolve");
+                yield new Tickets(db,0,journal).process(actor,target,resolve,resolve?Inputs.text(request.reason):"").thenApply(UUID::toString);
+            }
+            case "punish.unban","punish.unmute","punish.unrestrict" ->
+                    new Moderation(db,access,journal).revoke(actor,target,op.substring(9),request.reason).thenApply(Object::toString);
+            default -> new Moderation(db,access,journal).issue(actor,target,op.substring(7),
+                    op.equals("punish.warn")?now:Inputs.until(request.duration,now),session.server,false,request.reason)
+                    .thenApply(item->item.id().toString());
+        };
+    }
     public CompletableFuture<Integer> apply(String key,Session session,long version,List<Edit> edits) {
         if (edits==null || edits.isEmpty() || edits.size()>100) throw new IllegalArgumentException("invalid");
-        return db.change(session.actor,session.actor.id(),"permission.panel","editor",tx->{
-            var current=require(tx,key,false);
-            if (!current.write || !current.actor.equals(session.actor)) throw new SecurityException();
+        return secured(key,session,"").change(session.actor,session.actor.id(),"permission.panel","editor",tx->{
+            var current=session;
             if (version!=revision(tx)) throw new ConcurrentModificationException();
             var before=new ArrayList<String>();
             long now=System.currentTimeMillis();

@@ -67,6 +67,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 if (!hook.register()) throw new IllegalStateException("PlaceholderAPI");
                 unregisterHooks=hook::unregister;
             }
+            if (integrations.enabled() || cfg.enabled("network"))
+                Bukkit.getScheduler().runTaskTimer(this,new LiveRefresh(this),100,100);
             routes.register();
             db.open().thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
