@@ -1,0 +1,15 @@
+plugins { java; id("com.gradleup.shadow") }
+dependencies {
+    implementation(project(":rive-storage"))
+    compileOnly("io.papermc.paper:paper-api:26.4.1.build.93-beta")
+}
+tasks.processResources { filesMatching("plugin.yml") { expand("version" to project.version) } }
+tasks.jar { archiveClassifier = "thin" }
+tasks.shadowJar {
+    archiveFileName = "RiveCore.jar"
+    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+    mergeServiceFiles()
+    exclude("META-INF/*.RSA", "META-INF/*.SF", "META-INF/*.DSA", "org/slf4j/**")
+    relocate("com.zaxxer.hikari", "dev.rive.internal.hikari")
+}
+tasks.assemble { dependsOn(tasks.shadowJar) }

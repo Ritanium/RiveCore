@@ -1,0 +1,4 @@
+version: 1
+# The default file lives in plugins/RiveCore. Use RIVE_JDBC_URL, RIVE_DB_USER and
+# RIVE_DB_PASSWORD for a remote database. Never put credentials in the URL.
+workers: 4

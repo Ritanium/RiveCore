@@ -1,0 +1,119 @@
+package dev.rive.storage;
+
+import com.zaxxer.hikari.*;
+import dev.rive.api.RiveAPI.Change;
+import dev.rive.common.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.sql.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import java.util.logging.*;
+
+public final class Database implements AutoCloseable {
+    @FunctionalInterface public interface Work<T> { T run(Sql tx) throws SQLException; }
+    private final Settings settings;
+    private final Logger logger;
+    private final ExecutorService pool;
+    private final List<Consumer<Change>> subscribers = new CopyOnWriteArrayList<>();
+    private volatile HikariDataSource source;
+    public Database(Settings settings, Logger logger) {
+        this.settings = settings;
+        this.logger = logger;
+        int workers = settings.local() ? 1 : settings.workers();
+        pool = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1024),
+                Thread.ofPlatform().daemon(true).name("rive-sql-", 1).factory());
+    }
+    public String server() { return settings.server(); }
+    public AutoCloseable subscribe(Consumer<Change> sub) {
+        subscribers.add(sub);
+        return () -> subscribers.remove(sub);
+    }
+    public CompletableFuture<Void> open() {
+        return CompletableFuture.runAsync(() -> {
+            var cfg = new HikariConfig();
+            cfg.setJdbcUrl(settings.jdbc());
+            cfg.setDriverClassName(settings.driver());
+            cfg.setMaximumPoolSize(settings.local() ? 1 : settings.workers());
+            cfg.setConnectionTimeout(5000);
+            cfg.setPoolName("RiveCore");
+            if (settings.local()) cfg.setConnectionInitSql("PRAGMA foreign_keys=ON");
+            else {
+                cfg.setUsername(settings.user());
+                cfg.setPassword(settings.password());
+            }
+            source = new HikariDataSource(cfg);
+            try (var db = source.getConnection()) {
+                migrate(db);
+            } catch (IOException | SQLException e) { throw new CompletionException(e); }
+        }, pool);
+    }
+    private void migrate(Connection connection) throws SQLException, IOException {
+        var tx = new Sql(connection);
+        tx.update("CREATE TABLE IF NOT EXISTS schema_versions (version_no INTEGER PRIMARY KEY)");
+        int version = tx.first("SELECT COALESCE(MAX(version_no),0) FROM schema_versions", r -> r.getInt(1)).orElseThrow();
+        if (version > 1) throw new SQLException("Newer database version");
+        for (int n = version + 1; n <= 1; n++) {
+            connection.setAutoCommit(false);
+            try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/sql/v" + n + ".sql"))) {
+                for (String stmt : new String(stream.readAllBytes(), StandardCharsets.UTF_8).split(";"))
+                    if (!stmt.isBlank()) tx.update(stmt.trim());
+                tx.update("INSERT INTO schema_versions VALUES (?)", n);
+                connection.commit();
+            } catch (Exception e) { connection.rollback(); throw e; }
+        }
+    }
+
+    public <T> CompletableFuture<T> read(Work<T> work) { return submit(false, work); }
+    public <T> CompletableFuture<T> write(Work<T> work) { return submit(true, work); }
+
+    private <T> CompletableFuture<T> submit(boolean lock, Work<T> work) {
+        try {
+            return CompletableFuture.supplyAsync(() -> {
+                try (var connection = source.getConnection()) {
+                    connection.setAutoCommit(false);
+                    var tx = new Sql(connection);
+                    try {
+                        // Acquire before any reads. This also takes SQLite's reserved write lock.
+                        if (lock && tx.update("UPDATE rive_lock SET revision=revision+1 WHERE id=1") != 1)
+                            throw new SQLException("Missing write guard");
+                        var result = work.run(tx);
+                        connection.commit();
+                        return result;
+                    } catch (Exception e) { connection.rollback(); throw e; }
+                } catch (SQLException e) {
+                    logger.severe("SQL operation failed, state " + e.getSQLState() + ", code " + e.getErrorCode());
+                    throw new CompletionException(e);
+                }
+            }, pool);
+        } catch (RejectedExecutionException e) { return CompletableFuture.failedFuture(e); }
+    }
+
+    public record Delta<T>(T value, String before, String after) {}
+    public <T> CompletableFuture<T> change(Actor actor, String target, String action, String reason, Work<Delta<T>> work) {
+        var event = new Change(UUID.randomUUID(), action, target, System.currentTimeMillis(), server());
+        return write(tx -> {
+            var delta = work.run(tx);
+            tx.update("INSERT INTO audit_logs VALUES (?,?,?,?,?,?,?,?,?,?,?)", event.correlation(), actor.id(),
+                    actor.name(), target, action, delta.before(), delta.after(), reason, server(), event.timestamp(), "ok");
+            return delta.value();
+        }).thenApply(result -> {
+            for (var sub : subscribers) {
+                try { sub.accept(event); }
+                catch (RuntimeException ex) { logger.warning("Change listener failed: " + ex.getClass().getName()); }
+            }
+            return result;
+        });
+    }
+    @Override public void close() {
+        pool.shutdown();
+        try {
+            if (!pool.awaitTermination(15, TimeUnit.SECONDS)) {
+                logger.severe("SQL shutdown timeout");
+                pool.shutdownNow();
+            }
+        } catch (InterruptedException e) { pool.shutdownNow(); Thread.currentThread().interrupt(); }
+        finally { if (source != null) source.close(); }
+    }
+}

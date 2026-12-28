@@ -1,0 +1,12 @@
+.work/
+.gradle/
+**/build/
+.idea/
+*.iml
+.env
+*.db*
+*.log
+node_modules/
+dist/
+*.jks
+*.p12

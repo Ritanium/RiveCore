@@ -1,0 +1,14 @@
+version: 1
+profiles: true
+permissions: true
+moderation: true
+essentials: true
+economy: true
+teleportation: true
+staff: true
+reports: true
+chat: true
+tags: true
+disguise: true
+display: false
+network: false

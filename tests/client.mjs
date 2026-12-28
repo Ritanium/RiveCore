@@ -1,0 +1,61 @@
+// Minimal loopback-only Java 26.4.1 client for a disposable offline test server.
+import net from 'node:net'
+import { randomBytes } from 'node:crypto'
+
+function num(n) {
+  const bytes = []
+  while (n >= 128) { bytes.push((n & 127) | 128); n >>>= 7 }
+  return Buffer.from([...bytes, n])
+}
+function string(s) { return Buffer.concat([num(Buffer.byteLength(s)), Buffer.from(s)]) }
+function read(b) {
+  let n = 0
+  for (let i = 0; i < b.length && i < 5; i++) {
+    n |= (b[i] & 127) << (7 * i)
+    if (!(b[i] & 128)) return [n, i+1]
+  }
+  return [null, 0]
+}
+const socket = net.createConnection(25584, '127.0.0.1')
+const name = process.argv[2] || 'RiveTest'
+const send = (id,...parts) => {
+  const buf = Buffer.concat([num(id), ...parts])
+  socket.write(Buffer.concat([num(buf.length), buf]))
+}
+socket.on('connect', () => {
+  send(0,num(779),string('localhost'),Buffer.from([99,240,2]))
+  send(0,string(name),randomBytes(16))
+})
+let stage = 'login', input = Buffer.alloc(0)
+socket.on('data', chunk => {
+  input = Buffer.concat([input,chunk])
+  while (input.length) {
+    const [len,offset] = read(input)
+    if (len === null || input.length < offset+len) return
+    const packet = input.subarray(offset,offset+len)
+    input = input.subarray(offset+len)
+    const [id,k] = read(packet)
+    const body = packet.subarray(k)
+    if (stage === 'login') {
+      if (id === 0) throw Error(body.toString())
+      if (id === 6) send(5)
+      if (id === 2) { send(3); stage='config' }
+    } else if (stage === 'config') {
+      if (id === 2) throw Error(body.toString())
+      if (id === 15) send(7,num(0))
+      if (id === 4) send(4,body)
+      if (id === 3) { send(3); stage='play' }
+    } else {
+      if (id === 33) console.log('disconnect',body.toString())
+      if (id === 46) send(28,body)
+      if (id === 74) { const i=read(body)[1]; send(0,body.subarray(0,i+24),body.subarray(i+48,i+56)); send(44) }
+      if (id === 125) console.log(body.toString('utf8').replace(/[^ -~]+/g,' '))
+      if (id === 51) {
+        console.log('joined', name)
+        process.argv.slice(3).forEach((cmd,i) => setTimeout(() => send(7,string(cmd)),1500+i*1000))
+      }
+    }
+  }
+})
+socket.on('close', () => process.exit(stage === 'play' ? 0 : 1))
+setTimeout(() => socket.end(), 22000)

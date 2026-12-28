@@ -1,0 +1,18 @@
+# Stable lower-case server identifier. Each server sharing a database needs its own ID.
+version: 1
+server: local
+locale: en_US
+# Root command changes and feature flags require a restart.
+disabled-commands: []
+aliases:
+  rivecore: [rive]
+  profile: [playerinfo, userinfo]
+  permission: [perm, perms]
+  balance: [bal]
+  msg: [tell, whisper]
+  reply: [r]
+# Optional permission and usage overrides keyed by command label.
+permissions: {}
+usage: {}
+# Players with these UUIDs can only be managed through the local console.
+protected: []

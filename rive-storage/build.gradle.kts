@@ -1,0 +1,9 @@
+plugins { `java-library` }
+dependencies {
+    api(project(":rive-common"))
+    implementation("com.zaxxer:HikariCP:7.1.0")
+    runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
+    runtimeOnly("org.postgresql:postgresql:42.7.15")
+    runtimeOnly("com.mysql:mysql-connector-j:26.10.0")
+    runtimeOnly("org.mariadb.jdbc:mariadb-java-client:4.0.0")
+}

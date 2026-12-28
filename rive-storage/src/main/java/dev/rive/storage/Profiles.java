@@ -1,0 +1,57 @@
+package dev.rive.storage;
+
+import dev.rive.api.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import java.sql.*;
+
+public final class Profiles implements ProfileService, RiveAPI {
+    private final Database db;
+    public Profiles(Database db) { this.db = db; }
+    @Override public ProfileService profiles() { return this; }
+    @Override public AutoCloseable subscribe(Consumer<Change> consumer) { return db.subscribe(consumer); }
+
+    private static Profile profile(ResultSet rs) throws SQLException {
+        return new Profile(UUID.fromString(rs.getString("id")), rs.getString("username"),
+                rs.getLong("first_join"), rs.getLong("last_seen"), rs.getLong("played"));
+    }
+    @Override public CompletableFuture<Optional<Profile>> find(UUID id) {
+        return db.read(tx -> tx.first("SELECT * FROM players WHERE id=?", Profiles::profile, id));
+    }
+    @Override public CompletableFuture<Optional<Profile>> lookup(String key) {
+        if (key.length() == 36) return find(UUID.fromString(key));
+        return db.read(tx -> {
+            var rows = tx.rows("SELECT * FROM players WHERE lookup_name=? ORDER BY last_seen DESC LIMIT 2",
+                    Profiles::profile, key.toLowerCase(Locale.ROOT));
+            if (rows.size() > 1) throw new IllegalArgumentException("ambiguous");
+            return rows.stream().findFirst();
+        });
+    }
+    public CompletableFuture<UUID> resolve(String key) {
+        if (key.length() == 36) return CompletableFuture.completedFuture(UUID.fromString(key));
+        return lookup(key).thenApply(p -> p.orElseThrow(() -> new IllegalArgumentException("unknown")).id());
+    }
+    public CompletableFuture<Profile> join(UUID id, String name, UUID session, long now) {
+        String lookup = name.toLowerCase(Locale.ROOT);
+        return db.write(tx -> {
+            var old = tx.first("SELECT * FROM players WHERE id=?", Profiles::profile, id);
+            if (old.isEmpty()) tx.update("INSERT INTO players VALUES (?,?,?,?,?,0)", id, name, lookup, now, now);
+            else tx.update("UPDATE players SET username=?,lookup_name=?,last_seen=? WHERE id=?", name, lookup, now, id);
+            if (old.isEmpty() || !old.get().name().equals(name))
+                tx.update("INSERT INTO username_history VALUES (?,?,?)", id, name, now);
+            tx.update("INSERT INTO player_sessions VALUES (?,?,?,?,NULL)", session, id, db.server(), now);
+            return tx.first("SELECT * FROM players WHERE id=?", Profiles::profile, id).orElseThrow();
+        });
+    }
+    public CompletableFuture<Integer> leave(UUID id, UUID session, long now) {
+        return db.write(tx -> {
+            var start = tx.first("SELECT started FROM player_sessions WHERE id=? AND player=? AND ended IS NULL",
+                    r -> r.getLong(1), session, id);
+            if (start.isEmpty()) return 0;
+            tx.update("UPDATE player_sessions SET ended=? WHERE id=?", now, session);
+            return tx.update("UPDATE players SET last_seen=?,played=played+? WHERE id=?",
+                    now, Math.max(0, now - start.get()), id);
+        });
+    }
+}

@@ -1,0 +1,84 @@
+package dev.rive.paper;
+
+import dev.rive.api.*;
+import dev.rive.storage.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.event.*;
+import org.bukkit.event.player.*;
+import org.bukkit.plugin.ServicePriority;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public final class RiveCore extends JavaPlugin implements Listener {
+    Config cfg;
+    Database db;
+    Profiles profiles;
+    Routes routes;
+    volatile boolean ready;
+    private volatile boolean stopping;
+    private final Map<UUID,CompletableFuture<UUID>> sessions = new HashMap<>();
+
+    @Override public void onEnable() {
+        Bukkit.getPluginManager().registerEvents(this, this);
+        try {
+            cfg = new Config(this);
+            db = new Database(cfg.settings, getLogger());
+            profiles = new Profiles(db);
+            routes = new Routes(this);
+            new CoreCommands(this).register();
+            routes.register();
+            db.open().whenComplete((v, err) -> main(() -> {
+                if (err != null) { failed(err); return; }
+                Bukkit.getServicesManager().register(RiveAPI.class, profiles, this, ServicePriority.Normal);
+                Bukkit.getServicesManager().register(ProfileService.class, profiles, this, ServicePriority.Normal);
+                ready = true;
+                getLogger().info("RiveCore ready on " + db.server());
+            }));
+        } catch (RuntimeException ex) { failed(ex); }
+    }
+    void failed(Throwable ex) {
+        ready = false;
+        while (ex.getCause() != null) ex = ex.getCause();
+        getLogger().severe("Startup failed. Logins locked. " + ex.getClass().getName() + " at "
+                + Arrays.stream(ex.getStackTrace()).findFirst().orElse(null));
+    }
+    void main(Runnable task) {
+        if (!stopping) Bukkit.getScheduler().runTask(this, task);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void login(AsyncPlayerPreLoginEvent event) {
+        if (!ready) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+                cfg == null ? net.kyori.adventure.text.Component.text("RiveCore") : cfg.text("unavailable", ""));
+    }
+    @EventHandler public void join(PlayerJoinEvent event) {
+        var p = event.getPlayer();
+        if (!ready) { p.kick(cfg.text("unavailable","")); return; }
+        var id = p.getUniqueId();
+        var session = UUID.randomUUID();
+        var load = profiles.join(id, p.getName(), session, System.currentTimeMillis()).thenApply(profile -> session);
+        sessions.put(id, load);
+        load.whenComplete((v,e) -> {
+            if (e != null) main(() -> {
+                getLogger().severe("Cannot open session for " + id);
+                if (p.isOnline()) p.kick(cfg.text("unavailable",""));
+            });
+        });
+    }
+    private void leave(UUID id) {
+        var open = sessions.remove(id);
+        long now = System.currentTimeMillis();
+        if (open != null) open.thenCompose(session -> profiles.leave(id, session, now))
+                .exceptionally(e -> { getLogger().log(Level.WARNING, "Cannot close session for " + id); return 0; });
+    }
+    @EventHandler public void quit(PlayerQuitEvent event) { leave(event.getPlayer().getUniqueId()); }
+    @Override public void onDisable() {
+        stopping = true;
+        ready = false;
+        Bukkit.getScheduler().cancelTasks(this);
+        Bukkit.getServicesManager().unregisterAll(this);
+        List.copyOf(sessions.keySet()).forEach(this::leave);
+        if (db != null) Thread.ofPlatform().name("rive-shutdown").start(db::close);
+    }
+}
