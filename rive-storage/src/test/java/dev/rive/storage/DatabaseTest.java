@@ -78,6 +78,18 @@ class DatabaseTest {
         assertThrows(CompletionException.class,()->service.issue(issuer,id,"ban",end,"test",false,"bad").join());
         assertEquals(1,service.history(id).join().size());
     }
+    @Test void ticketsAreExclusive() {
+        var tickets=new Tickets(db,5000);
+        var reporter=new Actor(UUID.randomUUID().toString(),"Alex");
+        var staff=new Actor(UUID.randomUUID().toString(),"Sam");
+        var id=tickets.submit(reporter,"","help","hi",1,"").join();
+        assertThrows(CompletionException.class,()->tickets.submit(reporter,"","help","hi",1,"").join());
+        tickets.process(staff,id,false,"").join();
+        assertThrows(CompletionException.class,()->tickets.process(reporter,id,true,"").join());
+        tickets.process(staff,id,true,"fixed").join();
+        assertEquals(0,tickets.open(0).join().size());
+        assertEquals(1,tickets.history(reporter).join().size());
+    }
     @Test void rejectBadConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> new Settings("X","jdbc:sqlite:x","","",2));
         assertThrows(IllegalArgumentException.class, () -> new Settings("x","jdbc:wrong:x","","",2));

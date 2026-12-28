@@ -8,8 +8,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 | 2 | Permissions, ranks, grants | Core implemented, partial |
 | 3 | Moderation | Core implemented, partial |
 | 4 | Utilities, teleport, economy | Core implemented, partial |
-| 5 | Staff, reports, safety | In progress |
-| 6 | Network, proxy, Redis | Planned |
+| 5 | Staff, reports, safety | Partial |
+| 6 | Network, proxy, Redis | In progress |
 | 7 | Chat, displays, cosmetics, disguise | Planned |
 | 8 | Web, integrations, security, import | Planned |
 | 9 | Release gates, benchmarks, packaging | Planned |
@@ -40,3 +40,8 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 - build succeeded. Eleven JUnit cases including 100 concurrent transfers retried once each, amount rejection and atomic rollback after a credit overflow. SQLite serializes writers. Remote database stress and production load are unverified.
 - Actual Paper build 93 upgraded schema 1 to 3, recognized a timed VIP grant, allowed status then denied the same player after expiration without reconnecting. Test client login was refused while banned. Console removed the sanction and Hikari shut down.
 - Added SQL v4, economy API and commands, per-server travel, utilities, kits, mail and messaging. See docs/Operations.md. Remaining includes runtime coverage for these commands, universal cooldowns and costs, richer completion and documentation, kit compensation, Vault and robust distributed concurrency.
+
+### Phase 5
+
+- Paper compiled and all 12 tests passed or remained up to date. Ticket tests cover duplicates, competing claims and resolution. Duty tools use an isolated menu without a gear swap. Added staff stats, chat, vanish, freeze, notes and report commands.
+- Open gaps include duty return after abnormal exit, session expiry after crashes, silent logins across servers, freeze enforcement across reconnects, full GUI/security testing and network staff presence. No live inventory safety claim.

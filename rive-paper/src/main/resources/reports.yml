@@ -1,0 +1,7 @@
+version: 1
+cooldown-seconds: 60
+categories:
+  general: 1
+  help: 1
+  chat: 2
+  cheating: 3

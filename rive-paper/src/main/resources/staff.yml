@@ -1,0 +1,12 @@
+version: 1
+indicator: true
+tools:
+  tp: COMPASS
+  inspect: BOOK
+  freeze: ICE
+  randomtp: ENDER_PEARL
+  invsee: CHEST
+  stafflist: CLOCK
+  reports: PAPER
+  vanish: LIME_DYE
+  staffmode: BARRIER

@@ -129,6 +129,7 @@ final class AccessModule implements Listener {
             var result = policy.check(key);
             if (result.value()!=PermissionService.Decision.UNSET) attachment.setPermission(key,result.allowed());
         }
+        if (app.staff!=null) app.staff.refresh(p);
         p.updateCommands();
     }
     @EventHandler(priority=EventPriority.LOWEST)
