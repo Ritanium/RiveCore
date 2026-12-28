@@ -55,3 +55,9 @@ The full acceptance checklist is [SPEC.md](SPEC.md). Each section remains open u
 
 - build succeeded, 13 tests passed or were up to date. Velocity 4.4.1 build 1, verified against the official SHA-256, loaded the plugin and signed transfer channel on loopback and shut down normally. This is startup coverage only.
 - Added opt-in displays, tags, cosmetic particles, nickname history, chat filters, local audience snapshots, global relay, public-message retention and PlaceholderAPI hook. Remaining includes live UI checks, reserved-name race handling across servers, full visual disguises, animations beyond scoreboard lines, skin integration and privacy review. See docs/Operations.md.
+
+### Phase 8a
+
+- All 16 JUnit cases passed or were up to date. Packaged Spring Boot 4.2.1 and React frontend and exercised the installed distribution with a disposable PKCS12 certificate. HTTPS returned 401 without auth, 200 on code exchange, 403 on reuse, 200 on authorized summary, audit and policy requests, and 401 after logout. Initial test trust-store setup required supplying the temporary password to the client.
+- Live Paper upgraded SQLite through version 8, with network and display enabled. Test client joined, received balance 123.45, saved and visited a home, submitted and read a ticket, toggled duty and vanish, and invoked player tools and settings. No plugin exceptions were observed. Client did not visually inspect inventory or display rendering.
+- Panel overview, read-only tables, write-enabled policy editor and optional Discord webhook implemented. See docs/Web.md. Remaining includes web management actions outside policy, bot integration, real webhook tests, advanced authentication controls, import tooling and production validation.

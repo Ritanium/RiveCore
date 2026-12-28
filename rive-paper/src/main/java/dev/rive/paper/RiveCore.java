@@ -22,6 +22,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Staff staff;
     Network network;
     Identity identity;
+    Integrations integrations;
     Displays displays;
     private Runnable unregisterHooks;
     final Map<UUID,Set<UUID>> nearby=new ConcurrentHashMap<>();
@@ -40,6 +41,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             profiles = new Profiles(db);
             routes = new Routes(this);
             menus = new Menus(this);
+            integrations=new Integrations(this);
             new CoreCommands(this).register();
             access = new Access(db,cfg.root.getStringList("protected"));
             if (cfg.enabled("permissions")) permissions = new AccessModule(this);
@@ -111,6 +113,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
         ready = false;
         if (displays!=null) displays.close();
         if (unregisterHooks!=null) unregisterHooks.run();
+        if (integrations!=null) integrations.close();
         if (network!=null) network.close();
         if (staff!=null) staff.close();
         if (permissions!=null) permissions.close();

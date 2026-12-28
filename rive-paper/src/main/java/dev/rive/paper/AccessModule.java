@@ -25,6 +25,7 @@ final class AccessModule implements Listener {
     private final Map<String,Integer> weights = new TreeMap<>();
     private final List<String> defaults;
     private volatile Graph graph;
+    private volatile long revision=-1;
     private static final List<String> OPERATIONS = List.of("create","delete","rename","list","info","editor","setprefix",
             "setsuffix","setcolor","setweight","inherit","uninherit");
     AccessModule(RiveCore app) {
@@ -63,6 +64,12 @@ final class AccessModule implements Listener {
                 if (policy!=null && policy.expires()<=now) apply(p);
             }
         },10,10);
+        if (app.integrations.enabled() || app.cfg.enabled("network"))
+            Bukkit.getScheduler().runTaskTimer(app,()->{
+                if (!app.ready) return;
+                app.db.read(tx->tx.first("SELECT revision FROM policy_revision WHERE id=1",r0->r0.getLong(1)).orElseThrow())
+                    .thenAccept(value->{if(value!=revision) {revision=value;refreshAll();}});
+            },100,100);
         app.db.subscribe(event -> {
             if (event.action().startsWith("grant.") || event.action().equals("permission.user")) {
                 app.main(() -> refresh(UUID.fromString(event.subject())));
@@ -170,6 +177,7 @@ final class AccessModule implements Listener {
     }
     private void permission(Routes.Call c) {
         switch (c.arg(0)) {
+            case "editor" -> app.integrations.editor(c);
             case "tree" -> c.line(graph.parents());
             case "search" -> c.await(store.search(node(c.arg(1))),c::line);
             case "verbose" -> {

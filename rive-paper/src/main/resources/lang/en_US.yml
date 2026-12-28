@@ -1,4 +1,5 @@
 version: 1
+editor: '<aqua><underlined>Open private editor</underlined> <gray>Link expires in 60 seconds.'
 filtered: '<yellow>Chat is restricted or your message was filtered.'
 broadcast: '<gold><value>'
 global: '<gray><value>'

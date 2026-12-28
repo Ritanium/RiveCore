@@ -1,0 +1,4 @@
+version: 1
+enabled: false
+# HTTPS origin without a path. Requires the web app to use the same remote SQL database.
+origin: https://localhost:8443

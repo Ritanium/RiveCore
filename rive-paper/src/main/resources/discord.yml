@@ -1,0 +1,5 @@
+version: 1
+# Set RIVE_DISCORD_WEBHOOK in the environment. Do not paste webhook URLs here.
+enabled: false
+events: [grant.create, grant.revoke, punish.ban, punish.mute, punish.unban, punish.unmute, report.create, report.resolve, staff.enter, staff.exit, maintenance]
+color: 2534299

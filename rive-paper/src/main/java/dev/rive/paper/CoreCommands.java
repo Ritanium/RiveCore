@@ -11,6 +11,7 @@ final class CoreCommands {
     void register() {
         app.routes.add("core","rivecore","","[help|version|status|modules|diagnostics|debug|reload]", c -> {
             switch (c.opt(0,"help")) {
+                case "editor" -> app.integrations.editor(c);
                 case "help" -> c.line(String.join(", ",app.routes.help(c.sender)));
                 case "version" -> c.line(app.getPluginMeta().getVersion());
                 case "modules" -> c.line(app.cfg.modules.getKeys(false).stream().filter(app.cfg::enabled).toList());
@@ -33,6 +34,7 @@ final class CoreCommands {
         }, c -> {
             var options = new ArrayList<>(List.of("help","version","modules"));
             if (c.can("rivecore.admin.status")) options.addAll(List.of("status","debug","diagnostics"));
+            if (app.integrations.enabled() && c.can("rivecore.admin.editor")) options.add("editor");
             if (c.can("rivecore.admin.reload")) options.add("reload");
             return options;
         });
