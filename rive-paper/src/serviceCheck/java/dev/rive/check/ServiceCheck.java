@@ -1,0 +1,63 @@
+package dev.rive.check;
+
+import dev.rive.api.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.event.*;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Private staging fixture. Requires all modules, a fresh database and the bootstrap described in DeveloperAPI.md. */
+public final class ServiceCheck extends JavaPlugin implements Listener {
+    private AutoCloseable subscription;
+    private volatile boolean grantObserved;
+    private <T> T require(Class<T> type) {
+        return Objects.requireNonNull(Bukkit.getServicesManager().load(type),type.getName());
+    }
+    @Override public void onEnable() {
+        Bukkit.getPluginManager().registerEvents(this,this);
+        Bukkit.getScheduler().runTaskTimer(this,task->{
+            var api=Bukkit.getServicesManager().load(RiveAPI.class);
+            if (api==null) return;
+            task.cancel();
+            for(var type:List.of(ProfileService.class,PermissionService.class,RankService.class,GrantService.class,
+                    PunishmentService.class,EconomyService.class,StaffService.class,ReportService.class,NetworkService.class,
+                    ChatService.class,TagService.class,AuditService.class)) require(type);
+            subscription=api.subscribe(change->{
+                if (change.action().equals("grant.create")) grantObserved=!Bukkit.isPrimaryThread();
+            });
+            getLogger().info("Discovered all 13 services");
+        },1,10);
+    }
+    private static void check(boolean state) {
+        if (!state) throw new IllegalStateException("Unexpected service result");
+    }
+    @EventHandler public void joined(PlayerJoinEvent event) {
+        if (!event.getPlayer().getName().equals("RiveTest")) return;
+        var id=event.getPlayer().getUniqueId();
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            check(grantObserved);
+            check(require(ChatService.class).appearance(id).orElseThrow().displayName().equals("RiveTest"));
+            check(require(TagService.class).tag(id).isEmpty());
+            check(!require(StaffService.class).vanished(id));
+            var context=Map.of("server","local");
+            var query=new AuditService.Query(AuditService.Field.SUBJECT,id.toString(),0,Long.MAX_VALUE,20);
+            var logger=getLogger();
+            CompletableFuture.allOf(
+                require(RiveAPI.class).profiles().find(id).thenAccept(p->check(p.orElseThrow().id().equals(id))).toCompletableFuture(),
+                require(RankService.class).primary(id,context).thenAccept(r->check(r.id().equals("vip"))).toCompletableFuture(),
+                require(GrantService.class).historyOfGrants(id).thenAccept(rows->check(rows.getFirst().rank().equals("vip"))).toCompletableFuture(),
+                require(AuditService.class).search(query).thenAccept(rows->check(rows.stream().anyMatch(r->r.action().equals("grant.create")))).toCompletableFuture()
+            ).whenComplete((ok,err)->{
+                if(err==null) logger.info("Service reads and callback passed");
+                else logger.log(Level.SEVERE,"Service reads failed",err);
+            });
+        },40);
+    }
+    @Override public void onDisable() {
+        if(subscription!=null) try {subscription.close();}
+        catch(Exception error) {getLogger().log(Level.WARNING,"Cannot unsubscribe",error);}
+    }
+}

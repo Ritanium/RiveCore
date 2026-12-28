@@ -78,8 +78,12 @@ public final class Database implements AutoCloseable {
     public <T> CompletableFuture<T> preview(Work<T> work) { return submit(Mode.PREVIEW, work); }
 
     private <T> CompletableFuture<T> submit(Mode mode, Work<T> work) {
+        return submit(mode,work,null);
+    }
+    private <T> CompletableFuture<T> submit(Mode mode, Work<T> work, Change event) {
         try {
             return CompletableFuture.supplyAsync(() -> {
+                T result;
                 try (var connection = source.getConnection()) {
                     connection.setAutoCommit(false);
                     var tx = new Sql(connection);
@@ -87,15 +91,22 @@ public final class Database implements AutoCloseable {
                         // Acquire before any reads. This also takes SQLite's reserved write lock.
                         if (mode != Mode.READ && tx.update("UPDATE rive_lock SET revision=revision+1 WHERE id=1") != 1)
                             throw new SQLException("Missing write guard");
-                        var result = work.run(tx);
+                        result = work.run(tx);
                         if (mode == Mode.PREVIEW) connection.rollback();
                         else connection.commit();
-                        return result;
                     } catch (Exception e) { connection.rollback(); throw e; }
                 } catch (SQLException e) {
                     logger.severe("SQL operation failed, state " + e.getSQLState() + ", code " + e.getErrorCode());
                     throw new CompletionException(e);
                 }
+                // Dispatch on this worker only after returning its connection to the pool.
+                if (event!=null) {
+                    for (var sub : subscribers) {
+                        try { sub.accept(event); }
+                        catch (RuntimeException ex) { logger.warning("Change listener failed: " + ex.getClass().getName()); }
+                    }
+                }
+                return result;
             }, pool);
         } catch (RejectedExecutionException e) { return CompletableFuture.failedFuture(e); }
     }
@@ -125,7 +136,7 @@ public final class Database implements AutoCloseable {
     }
     private <T> CompletableFuture<T> commit(String origin,Actor actor,String target,String action,String reason,Work<Delta<T>> work) {
         var event = new Change(UUID.randomUUID(), action, target, System.currentTimeMillis(), origin);
-        return write(tx -> {
+        return submit(Mode.WRITE,tx -> {
             var delta = work.run(tx);
             LiveChanges.record(tx,action,target);
             if (action.startsWith("permission.") || action.startsWith("rank."))
@@ -133,13 +144,7 @@ public final class Database implements AutoCloseable {
             tx.update("INSERT INTO audit_logs VALUES (?,?,?,?,?,?,?,?,?,?,?)", event.correlation(), actor.id(),
                     actor.name(), target, action, delta.before(), delta.after(), reason, origin, event.timestamp(), "ok");
             return delta.value();
-        }).thenApply(result -> {
-            for (var sub : subscribers) {
-                try { sub.accept(event); }
-                catch (RuntimeException ex) { logger.warning("Change listener failed: " + ex.getClass().getName()); }
-            }
-            return result;
-        });
+        },event);
     }
     @Override public void close() {
         pool.shutdown();

@@ -1,0 +1,37 @@
+# Developer API
+
+Compile against the thin `rive-api/build/libs/rive-api-0.1.0-dev.jar` with Java 25. Declare `depend: [RiveCore]` in plugin.yml. Do not shade a second copy of the API. Types live in `dev.rive.api`. This is a development contract. Recompile and test consumers when upgrading.
+
+## Discovery
+
+Storage starts asynchronously. On the primary thread look up `Bukkit.getServicesManager().load(RiveAPI.class)` when enabling your plugin and listen for `ServiceRegisterEvent` until it becomes available. The root service is published last. Load each service by its interface. A missing provider returns null. Release cached references on unregister and close subscriptions on disable. Verify the provider belongs to RiveCore before trusting a service from a shared registry.
+
+| Service | Contract |
+|---|---|
+| RiveAPI | Access profiles and subscribe to local commits. |
+| ProfileService | Find a UUID or look up the last recorded name. Ambiguous matches fail. Played time counts completed sessions in milliseconds. |
+| PermissionService | Check a node against a copied context map. Include the lower-case server and world. Only ALLOW permits access. Recheck after changes and expiry. |
+| RankService | List definitions with parents in descending weight order or resolve the primary contextual rank for a UUID. |
+| GrantService | Look up a grant ID or read the 50 most recent grants for a player. Evaluate activity at a time and server, including revocation. |
+| PunishmentService | Read the 50 latest cases or fetch one ID. Scope and time determine activity. |
+| EconomyService | Read balance and 20-row history pages. Values are integer hundredths. Pay using a unique request UUID and reuse it only for identical retries. |
+| StaffService | Read local duty, vanish and freeze state on the primary thread. |
+| ReportService | Request unresolved tickets by offset or look up one report. |
+| NetworkService | Read server heartbeat summaries. Network must be enabled. |
+| ChatService | Cached display name, channel and chat colour for visible local players. An empty colour means no override. |
+| TagService | Cached active tag as plain text. |
+| AuditService | Read up to 100 entries ordered by timestamp and correlation ID, newest first. Supports subject, actor, action or server plus an inclusive start and exclusive end. Does not return change payloads. |
+
+Use non-null arguments. All times are epoch milliseconds unless documented as durations. Missing records are represented by Optional, absent lists by empty collections. The chat and tag accessors read immutable snapshots, return Optional.empty for missing or vanished players and do no I/O. These services are for trusted code. A service call has no command sender. Authenticate your own callers and check permissions, privacy and visibility before exposing results or initiating a transfer.
+
+## Threads and changes
+
+Never block the game thread on a CompletionStage. Invalid input can fail synchronously or complete a stage exceptionally. Database errors and overload can also fail a stage. Handle the cause, avoid logging sensitive arguments and schedule any game interaction back onto the owning server thread. A non-async continuation may run immediately on the caller.
+
+`RiveAPI.subscribe` receives Change records on the local SQL worker after commit and connection release. The record includes a correlation UUID, action, subject, timestamp and server. Keep listeners short and never wait for another database call inside a callback. A listener exception is isolated. Concurrent workers may deliver events out of order. An independent web or remote process does not publish to this local stream.
+
+Examples include `rank.create`, `permission.user`, `grant.create`, `grant.revoke`, `punish.ban`, `punish.unban`, `balance.pay`, `report.create`, `staff.enter` and `staff.exit`. A command intent records a request, not a successful game-world change. The journal alone does not emit timer expiry, profile load, completed vanish transitions or network liveness events.
+
+## Loopback service test
+
+Run `./gradlew :rive-paper:serviceCheckJar :rive-paper:shadowJar`. Only for a disposable private Paper server, place `rive-paper/build/fixtures/RiveServiceCheck.jar` beside RiveCore.jar. Enable the network module with the default local server ID and keep optional remote connections off. Start with a fresh database. Wait for “Discovered all 13 services”. Grant the offline test UUID from the console with `ogrant bb5f4590-d8e9-3b38-a12f-0947cf4bc540 vip permanent scope=local test`. Run `node tests/client.mjs RiveTest` on the same host with the private loopback fixture described in Operations. Check for “Service reads and callback passed”. Exclude the check plugin from deployments.

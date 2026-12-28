@@ -9,7 +9,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import static dev.rive.common.Inputs.*;
 
-public final class Access implements PermissionService {
+public final class Access implements PermissionService, RankService, GrantService {
     private final Database db;
     private final Database.Journal journal;
     private final Set<String> protectedIds;
@@ -60,6 +60,30 @@ public final class Access implements PermissionService {
     @Override public CompletionStage<Result> check(UUID id,String key,Map<String,String> context) {
         var copy = Map.copyOf(context);
         return account(id).thenApply(a -> a.at(copy,System.currentTimeMillis()).check(key));
+    }
+    private static Definition definition(Graph graph,Rank rank) {
+        return new Definition(rank.id(),rank.weight(),rank.prefix(),rank.suffix(),rank.color(),graph.parents().get(rank.id()));
+    }
+    @Override public CompletableFuture<List<Definition>> ranks() {
+        return db.read(tx->{
+            var graph=graph(tx);
+            return graph.ranks().values().stream().sorted(Comparator.comparingInt(Rank::weight).reversed().thenComparing(Rank::id))
+                    .map(rank->definition(graph,rank)).toList();
+        });
+    }
+    @Override public CompletableFuture<Definition> primary(UUID player,Map<String,String> context) {
+        var copy=Map.copyOf(context);
+        return account(player).thenApply(a->definition(a.graph(),a.at(copy,System.currentTimeMillis()).primary()));
+    }
+    private static Assignment assignment(Grant grant) {
+        return new Assignment(grant.id(),grant.player(),grant.rank(),grant.issuer(),grant.reason(),grant.created(),
+                grant.starts(),grant.ends(),grant.scope(),grant.revokedBy(),grant.revokedAt());
+    }
+    @Override public CompletableFuture<List<Assignment>> historyOfGrants(UUID player) {
+        return grants(player,false).thenApply(items->items.stream().map(Access::assignment).toList());
+    }
+    @Override public CompletableFuture<Optional<Assignment>> grant(UUID id) {
+        return grants(id,true).thenApply(items->items.stream().findFirst().map(Access::assignment));
     }
     public Policy guard(Sql tx, Actor actor, UUID target, String permission) throws SQLException {
         if (actor.console()) return null;
@@ -183,7 +207,7 @@ public final class Access implements PermissionService {
         });
     }
     public CompletableFuture<List<Grant>> grants(UUID key,boolean byId) {
-        return db.read(tx -> tx.rows("SELECT * FROM rank_grants WHERE "+(byId?"id":"player")+"=? ORDER BY created DESC LIMIT 50",
+        return db.read(tx -> tx.rows("SELECT * FROM rank_grants WHERE "+(byId?"id":"player")+"=? ORDER BY created DESC,id DESC LIMIT 50",
                 Access::grant,key));
     }
     public CompletableFuture<List<Rule>> search(String node) {

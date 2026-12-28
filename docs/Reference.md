@@ -8,7 +8,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 175 e
 | `/afk` | `essentials` | — | Yes | `rivecore.command.afk` |
 | `/alerts` | `staff` | — | Yes | `rivecore.command.alerts` |
 | `/anvil` | `essentials` | — | Yes | `rivecore.command.anvil` |
-| `/audit [staff\|action\|server] [value]` | `core` | — | Yes | `rivecore.admin.audit` |
+| `/audit [player\|staff\|action\|server] [value] [from=instant] [until=instant]` | `core` | — | Yes | `rivecore.admin.audit` |
 | `/back` | `teleportation` | — | Yes | `rivecore.command.back` |
 | `/balance [player] [currency]` | `economy` | `bal` | Yes | `rivecore.command.balance` |
 | `/baltop [currency]` | `economy` | — | Yes | `rivecore.command.baltop` |

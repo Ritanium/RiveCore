@@ -23,6 +23,20 @@ tasks.shadowJar {
 }
 tasks.assemble { dependsOn(tasks.shadowJar) }
 
+// A separate consumer with only the public API and Paper on its compilation classpath.
+val serviceCheck by sourceSets.creating
+dependencies {
+    add(serviceCheck.compileOnlyConfigurationName,project(":rive-api"))
+    add(serviceCheck.compileOnlyConfigurationName,"io.papermc.paper:paper-api:26.4.1.build.93-beta")
+}
+tasks.register<Jar>("serviceCheckJar") {
+    group = "verification"
+    from(serviceCheck.output)
+    destinationDirectory = layout.buildDirectory.dir("fixtures")
+    archiveFileName = "RiveServiceCheck.jar"
+}
+tasks.check { dependsOn(serviceCheck.classesTaskName) }
+
 tasks.test { exclude("**/RedisIT.class") }
 tasks.register<Test>("redisTest") {
     group = "verification"

@@ -1,0 +1,5 @@
+name: RiveServiceCheck
+version: '1'
+main: dev.rive.check.ServiceCheck
+api-version: '26.4.1'
+depend: [RiveCore]

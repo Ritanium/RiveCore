@@ -57,24 +57,15 @@ final class CoreCommands {
                     });
                 });
             });
-        app.routes.add("core","audit","admin.audit","[staff|action|server] [value]",c -> {
-            String filter = c.opt(0, "");
-            String field = switch (filter) {
-                case "staff" -> "actor";
-                case "action" -> "action_name";
-                case "server" -> "server_name";
-                default -> "subject_id";
-            };
-            if (filter.isEmpty()) audit(c,field,"");
-            else if (field.equals("actor") || field.equals("subject_id"))
-                c.await(app.profiles.resolve(c.arg(field.equals("actor") ? 1 : 0)), id -> audit(c,field,id.toString()));
-            else audit(c,field,c.arg(1));
-        }, Routes.Call::names);
+        app.routes.add("core","audit","admin.audit","[player|staff|action|server] [value] [from=instant] [until=instant]",c -> {
+            var input=AuditInput.parse(c.args);
+            if (input.resolvePlayer()) c.await(app.profiles.resolve(input.value()),id->audit(c,input,id.toString()));
+            else audit(c,input,input.value());
+        },Routes.Call::names);
     }
-    private void audit(Routes.Call c, String field, String value) {
-        c.await(app.db.read(tx -> tx.rows("SELECT recorded,actor_name,action_name,subject_id,correlation FROM audit_logs "
-                + "WHERE (?='' OR " + field + "=?) ORDER BY recorded DESC LIMIT 20",
-                r -> java.time.Instant.ofEpochMilli(r.getLong(1)) + " " + r.getString(2) + " " + r.getString(3)
-                        + " " + r.getString(4) + " " + r.getString(5), value,value)), rows -> c.line(rows));
+    private void audit(Routes.Call c,AuditInput input,String value) {
+        c.await(app.audit.search(input.query(value)),rows->c.line(rows.stream().map(row->
+                java.time.Instant.ofEpochMilli(row.timestamp())+" "+row.actorName()+" "+row.action()+" "+
+                        row.target()+" "+row.server()+" "+row.outcome()+" "+row.correlation()).toList()));
     }
 }

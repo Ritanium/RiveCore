@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-28
 
-**Verified through Phase 9g. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9h. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9h — close API and placeholder gaps.** Expose rank, grant, audit, chat and tag reads via ServicesManager. Add time-bounded audit queries. Verify notification threading and live service discovery. Document methods, event coverage, placeholder visibility and limits. Then rehearse restore and complete release checks.
+**Phase 9i — finish viewer-aware placeholder support.** Add batched profile, economy and moderation snapshots, restrict private values to authorized viewer-aware requests, document every key and test the optional integration. Then rehearse backup recovery and complete release packaging and service checks.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9h** Added rank, grant, audit, chat and tag reads and ISO time filters for /audit. Notifications run after connection release on the SQL worker. All 57 default tests passed. The [independent fixture](docs/DeveloperAPI.md) discovered 13 services on Paper 93 and checked grant notifications plus profile, rank, grant and audit reads. Console audit filters included and excluded the test grant at the expected boundaries.
 - **9g** Paper writes REFERENCE.md with enabled commands, overrides, aliases and additional permission checks. 53 default tests passed. All 175 default labels matched /rivecore help on Paper 93. Saved the [generated sample](docs/Reference.md) with 210 indexed permission names and templates.
 - **9f** Canonicalized protected IDs, rejected malformed permission overrides, restricted operator fallback, invalidated old editor sessions on backend restart and enforced protected/root and hierarchy checks on targeted changes. 51 tests passed. Private Paper 93 denied four player actions despite wildcard and explicit root. Confirmed protected coordinates, balance and direct policy remained unchanged. External permissions and multi-plugin interactions still require staging.
 - **9e** [Measured policy evaluation](docs/Performance.md) and indexed snapshot rules. Same synthetic checksums, median 7,185 to 312 ns per lookup. 47 tests passed including 1,760 differential decisions. Paper build 93 confirmed wildcard grant, exact context deny/allow, removal and timed expiry on one connected client. No load or tick latency claim.
@@ -34,7 +35,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 | Phase | Implemented and saved | Remaining or unverified |
 |---|---|---|
-| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Config migrations, full API and event coverage, command-wide audit |
+| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Config migrations, expiry and lifecycle event coverage, command-wide audit |
 | 2 | Weighted graph, contexts, wildcards, grants, attachments, menus and inherited authority checks | Promotion tracks, richer metadata and attachment tests |
 | 3 | Login and chat sanctions, history, evidence and keyed IP association | Appeals, editing, escalation and menus |
 | 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |
@@ -42,7 +43,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, rehearse restore, complete API docs, licensing, notices, changelog and release gates |
+| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, rehearse restore, complete event coverage, licensing, notices, changelog and release gates |
 
 ## Architecture and known limitations
 

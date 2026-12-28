@@ -1,6 +1,7 @@
 package dev.rive.storage;
 
 import dev.rive.common.*;
+import dev.rive.api.AuditService.*;
 import java.util.*;
 import java.nio.file.Path;
 import java.util.concurrent.CompletionException;
@@ -61,6 +62,51 @@ class DatabaseTest {
         }).join());
         assertEquals(0,db.read(tx -> tx.first("SELECT revision FROM rive_lock",r -> r.getInt(1))).join().orElseThrow());
         assertTrue(events.isEmpty());
+    }
+    @Test void rankAndGrantReadModelsAreScopedAndImmutable() {
+        var access=new Access(db,List.of());
+        var id=UUID.randomUUID();
+        access.seed(Map.of("default",0,"vip",5),List.of()).join();
+        access.edit(Actor.CONSOLE,"inherit","vip","default").join();
+        var vip=access.ranks().join().getFirst();
+        assertEquals(Set.of("default"),vip.parents());
+        assertThrows(UnsupportedOperationException.class,()->vip.parents().clear());
+        assertTrue(access.grant(UUID.randomUUID()).join().isEmpty());
+        var grant=access.issue(Actor.CONSOLE,id,"vip",1,Long.MAX_VALUE,"test","membership").join();
+        var assignment=access.grant(grant).join().orElseThrow();
+        assertTrue(assignment.active(1,"test"));
+        assertFalse(assignment.active(1,"elsewhere"));
+        assertEquals(vip,access.primary(id,Map.of("server","test")).join());
+        assertEquals("default",access.primary(id,Map.of("server","elsewhere")).join().id());
+        access.revoke(Actor.CONSOLE,id,grant,"done").join();
+        assertFalse(access.historyOfGrants(id).join().getFirst().active(2,"test"));
+    }
+    @Test void auditBoundsAndWorkerNotifications() throws Exception {
+        var reader=new AuditTrail(db);
+        var ids=new ArrayList<UUID>();
+        var threads=new ArrayList<String>();
+        try (var listen=db.subscribe(change->{
+            ids.add(change.correlation());
+            threads.add(Thread.currentThread().getName());
+        })) {
+            db.change(Actor.CONSOLE,"alpha","save","reason",tx->new Database.Delta<>(1,"old","new")).join();
+            assertThrows(CompletionException.class,()->db.change(Actor.CONSOLE,"beta","reject","reason",tx->{
+                throw new IllegalArgumentException("invalid");
+            }).join());
+        }
+        db.change(Actor.CONSOLE,"beta","later","reason",tx->new Database.Delta<>(2,"","")).join();
+        assertEquals(1,ids.size());
+        assertTrue(threads.getFirst().startsWith("rive-sql-"));
+        var all=reader.search(new Query(Field.ALL,"",0,Long.MAX_VALUE,100)).join();
+        assertEquals(2,all.size());
+        var entry=reader.search(new Query(Field.SUBJECT,"alpha",0,Long.MAX_VALUE,10)).join().getFirst();
+        assertEquals(ids.getFirst(),entry.correlation());
+        long time=entry.timestamp();
+        assertEquals(List.of(entry),reader.search(new Query(Field.ACTION,"save",time,time+1,10)).join());
+        assertTrue(reader.search(new Query(Field.ACTION,"save",0,time,10)).join().isEmpty());
+        assertEquals(1,reader.search(new Query(Field.ACTOR,"console",0,Long.MAX_VALUE,1)).join().size());
+        assertEquals(all,reader.search(new Query(Field.SERVER,"test",0,Long.MAX_VALUE,10)).join());
+        assertThrows(IllegalArgumentException.class,()->new Query(Field.ALL,"",0,1,101));
     }
     @Test void permissionsAndGrants() {
         var a = new Access(db,List.of());

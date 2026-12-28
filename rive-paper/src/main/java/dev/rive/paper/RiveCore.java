@@ -16,6 +16,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Database db;
     Profiles profiles;
     Access access;
+    AuditTrail audit;
     Discipline discipline;
     EconomyCommands economy;
     KitDeliveries kits;
@@ -42,6 +43,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             cfg = new Config(this);
             db = new Database(cfg.settings, getLogger());
             profiles = new Profiles(db);
+            audit = new AuditTrail(db);
             staffLogin = new StaffLogin(this);
             routes = new Routes(this);
             menus = new Menus(this);
@@ -78,9 +80,17 @@ public final class RiveCore extends JavaPlugin implements Listener {
             db.open().thenCompose(v -> new Editor(db).invalidateServerSessions())
                     .thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
-                Bukkit.getServicesManager().register(RiveAPI.class, profiles, this, ServicePriority.Normal);
-                Bukkit.getServicesManager().register(ProfileService.class, profiles, this, ServicePriority.Normal);
+                var services=Bukkit.getServicesManager();
+                services.register(ProfileService.class,profiles,this,ServicePriority.Normal);
+                services.register(AuditService.class,audit,this,ServicePriority.Normal);
+                if (permissions!=null) {
+                    services.register(RankService.class,access,this,ServicePriority.Normal);
+                    services.register(GrantService.class,access,this,ServicePriority.Normal);
+                }
+                if (cfg.enabled("chat")) services.register(ChatService.class,identity,this,ServicePriority.Normal);
+                if (cfg.enabled("tags")) services.register(TagService.class,identity,this,ServicePriority.Normal);
                 ready = true;
+                services.register(RiveAPI.class,profiles,this,ServicePriority.Normal);
                 integrations.notify("server.start","");
                 getLogger().info("RiveCore ready on " + db.server());
             }));

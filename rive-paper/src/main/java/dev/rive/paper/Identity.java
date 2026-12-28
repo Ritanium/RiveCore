@@ -14,7 +14,7 @@ import net.kyori.adventure.text.*;
 import net.kyori.adventure.text.format.*;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 
-final class Identity implements Listener {
+final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api.TagService {
     record View(String name,Rank rank,Component prefix,Component suffix,Component display,Component tag,
                 TextColor chatColor,boolean bypass,String channel,String effect,boolean sidebar) {}
     private final Map<UUID,View> views=new ConcurrentHashMap<>();
@@ -102,6 +102,17 @@ final class Identity implements Listener {
     }
     void channel(Player p,String name) {channels.put(p.getUniqueId(),name);refresh(p);}
     View get(UUID id) {return views.get(id);}
+    private Optional<View> visible(UUID id) {
+        if (app.staff!=null && app.staff.vanished(id)) return Optional.empty();
+        return Optional.ofNullable(views.get(id));
+    }
+    @Override public Optional<Appearance> appearance(UUID id) {
+        return visible(id).map(v->new Appearance(v.name(),v.channel(),v.chatColor()==null?"":v.chatColor().asHexString()));
+    }
+    @Override public Optional<String> tag(UUID id) {
+        return visible(id).map(v->net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(v.tag())).filter(value->!value.isBlank());
+    }
     private TextColor color(String key) {
         return key.startsWith("#")?TextColor.fromHexString(key):NamedTextColor.NAMES.value(key);
     }

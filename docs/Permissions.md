@@ -16,6 +16,8 @@ Additional commands depend on configuration. These use their matching `rivecore.
 
 Use `/rivecore help` for the commands available to your account. Help only shows the entry check. A secondary check can still deny an operation. The public `/staffreturn` action is limited to the caller's pending return.
 
+With `rivecore.admin.audit`, use `/audit`, `/audit Alex`, `/audit staff Alex`, `/audit action grant.create` or `/audit server local`. Append ISO instants to narrow the most recent 20 rows, for example `from=2026-12-01T00:00:00Z until=2027-01-01T00:00:00Z`. Start is inclusive and end exclusive. Use `/audit player staff` when a player name is also a filter keyword.
+
 Use the server console to assign the first staff member. For a local operator with a known UUID grant only the nodes needed. For example:
 
 ```
