@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-28
 
-**Phase 8 active. Development build only.** [SPEC.md](SPEC.md) is the original request and acceptance checklist. Unlisted work remains open. See [architecture](docs/Architecture.md), [operations](docs/Operations.md), [access rules](docs/Permissions.md) and [panel setup](docs/Web.md). Git history contains a checkpoint for each phase.
+**Phase 9 active. Development build only.** [SPEC.md](SPEC.md) is the original request and acceptance checklist. Unlisted work remains open. See [architecture](docs/Architecture.md), [operations](docs/Operations.md), [access rules](docs/Permissions.md) and [panel setup](docs/Web.md). Git history contains a checkpoint for each phase.
 
 ## Resume here
 
-**Next task** — Add optional local VPN provider CIDR feed and staff source restrictions with strict validation, then move to Phase 9 provider tests, packaging and release review.
+**Next task** — Run isolated SQL provider migration, rollback and two-pool concurrency checks, beginning with PostgreSQL. Add repeatable CI, Compose and a Redis transport test. Continue release review, gap fixes, benchmarks, reference generation, licensing and packaging.
 
 ## Build and verification
 
@@ -34,7 +34,7 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 | 5 | Staff tools, visibility, duty, notes, tickets and claims | Crash/transfer recovery, staff presence and inventory safety tests |
 | 6 | Signed proxy transfer channel, SQL presence, optional Redis | Live transfers, Redis outage tests, durable synchronization, server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skin integration, complete cosmetics, privacy and visual verification |
-| 8 | HTTPS panel, scoped policy editor, rank, grant, report and sanction controls, Discord notifications and signed actions, reviewed import/export, staff TOTP | External Discord testing, optional VPN feeds, further source formats |
+| 8 | HTTPS panel, scoped policy editor, rank, grant, report and sanction controls, Discord notifications and signed actions, reviewed import/export, staff TOTP and offline CIDR feeds | External Discord testing, proxy address verification, further source formats |
 | 9 | Local builds and smoke tests | Remote SQL tests, benchmarking, security review, CI, Compose, generated references, license, notices, changelog and release gates |
 
 ## Architectural decisions and known risks
@@ -54,3 +54,4 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 - Phase 8g. Added server-scoped web management and audit, inherited delegation ceilings, schema 10 change tracking, Paper refresh and React forms. Storage, web and common suites passed (31 tests). Packaged HTTPS app on loopback denied a viewer change, rejected an unknown action, accepted an authorized ban and invalidated logout. Paper 26.4.1-93 on the same temporary SQLite file disconnected the online target within five seconds without Redis. Browser interactions and remote providers remain unverified.
 - Phase 8h. Added [Discord](docs/Discord.md) bot and webhook event destinations, staff presence, lifecycle, error and security notifications. Two offline route tests and Paper packaging passed. Delivery is best effort. No live Discord credentials were used. Panel commits are outside the local Paper relay.
 - Phase 8i. Added signed interactions, hashed pairing, one-to-one links, optional role reconciliation, status, UUID lookup, staff chat and confirmed staff actions (schema 11). All 35 tests passed and Paper and web distribution tasks succeeded. Repeated the packaged HTTPS smoke with Discord disabled. Only ran registration preview. Role synchronization is on demand, and real Discord requests, membership changes and in-game confirmation UI are unverified.
+- Phase 8j. Added optional offline VPN network list and allowlisted staff networks. All 37 tests passed. Paper 26.4.1-93 reached ready and refused the test client before join when loopback was in the temporary deny feed. Removed the feed, restored the local config and stopped Paper. Real provider coverage and authenticated forwarding remain unverified.

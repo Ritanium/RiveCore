@@ -22,6 +22,8 @@ final class StaffLogin implements Listener,AutoCloseable {
     private final RiveCore app;
     private final Map<UUID,Totp> accounts;
     private final LoginFactors attempts;
+    private final AddressRanges blocked,allowed;
+    private final Set<UUID> restricted;
     private final int timeout;
     private final long lifetime;
     private final Map<UUID,Long> admissions=new ConcurrentHashMap<>();
@@ -55,12 +57,42 @@ final class StaffLogin implements Listener,AutoCloseable {
             if (configured.isEmpty()) throw new IllegalArgumentException("security");
         }
         accounts=Map.copyOf(configured);
-        if (!accounts.isEmpty()) {
+        if (cfg.contains("vpn-file") && !cfg.isBoolean("vpn-file")) throw new IllegalArgumentException("vpn-file");
+        blocked=cfg.getBoolean("vpn-file") ? networks(app) : new AddressRanges(List.of());
+        if (cfg.contains("staff-networks") && (!cfg.isList("staff-networks") ||
+                cfg.getList("staff-networks",List.of()).stream().anyMatch(v->!(v instanceof String))))
+            throw new IllegalArgumentException("staff-networks");
+        allowed=new AddressRanges(cfg.getStringList("staff-networks"));
+        var ids=new HashSet<>(accounts.keySet());
+        app.cfg.root.getStringList("protected").forEach(value->ids.add(UUID.fromString(value)));
+        restricted=Set.copyOf(ids);
+        if (!allowed.empty() && restricted.isEmpty()) throw new IllegalArgumentException("staff-networks");
+        if (!accounts.isEmpty() || !blocked.empty() || !allowed.empty()) {
             Bukkit.getPluginManager().registerEvents(this,app);
-            Bukkit.getScheduler().runTaskTimer(app,this::expire,20,20);
+            if (!accounts.isEmpty()) Bukkit.getScheduler().runTaskTimer(app,this::expire,20,20);
         }
     }
 
+    private static AddressRanges networks(RiveCore app) {
+        var path=app.getDataFolder().toPath().resolve("vpn-networks.txt");
+        try {
+            if (!java.nio.file.Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || java.nio.file.Files.size(path)>5*1024*1024) throw new IllegalArgumentException("vpn-file");
+            var rows=java.nio.file.Files.readAllLines(path).stream().map(String::strip)
+                    .filter(s->!s.isEmpty() && !s.startsWith("#")).toList();
+            if (rows.isEmpty()) throw new IllegalArgumentException("vpn-file");
+            return new AddressRanges(rows);
+        } catch (java.io.IOException ex) {throw new IllegalStateException("vpn-file",ex);}
+    }
+    @EventHandler(priority=EventPriority.HIGH)
+    public void restrict(AsyncPlayerPreLoginEvent event) {
+        if (!app.ready || event.getLoginResult()!=AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        var id=event.getUniqueId();
+        if (blocked.contains(event.getAddress()) || !allowed.empty() && restricted.contains(id) && !allowed.contains(event.getAddress())) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,app.cfg.text("denied",""));
+            app.integrations.notify("security.alert",id.toString());
+        }
+    }
     private void expire() {
         long now=System.currentTimeMillis();
         admissions.values().removeIf(end->end<now);

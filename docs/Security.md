@@ -26,3 +26,12 @@ session-minutes: 240
 The disposable offline client in tests/client.mjs accepts RIVE_TEST_FACTOR for loopback dialog tests only. Use a fresh synthetic credential. Verify admission, then reconnect with the spent value and confirm the server rejects it before join.
 
 References include [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.html), [Paper dialogs](https://docs.papermc.io/paper/dev/dialogs/) and [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
+
+## Optional network restrictions
+
+These two security.yml settings apply independently of the second-factor switch. Confirm verified client address forwarding first. Otherwise a proxy address could be matched for all players.
+
+* To use an offline VPN provider list, install a trusted UTF-8 copy as plugins/RiveCore/vpn-networks.txt and set vpn-file to true. Put one IPv4 or IPv6 CIDR per line. Empty lines and full-line comments starting with # are supported. Use canonical network addresses. Limit the file to 5 MiB and 100,000 ranges. An absent, empty or invalid required feed fails startup. Update the list locally and restart. No IP lookup service is called. Coverage depends on the feed, with possible false positives and stale entries.
+* To restrict staff sign-ins, set staff-networks to a YAML list of allowed CIDR strings. The list applies to UUIDs in config.yml protected and to accounts enrolled for TOTP. Empty disables this restriction. A denied VPN range takes precedence over an allowed staff range.
+
+Test from an allowed and a denied network before enabling public connections. Use the local console for recovery. These rules use the connecting address in memory. See [operations](Operations.md) for separate optional address association.

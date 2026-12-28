@@ -11,3 +11,9 @@ attempts: 5
 lockout-seconds: 300
 prompt-seconds: 45
 session-minutes: 240
+
+# These rules operate separately from enabled above. Require verified client address forwarding.
+# Enable only after installing a trusted non-empty vpn-networks.txt file, one CIDR per line.
+vpn-file: false
+# Optional source allowlist for all protected and TOTP-enrolled UUIDs.
+staff-networks: []
