@@ -1,4 +1,11 @@
 version: 1
+migration-usage: '<yellow>/rivecore migrate luckperms filename then /rivecore import luckperms filename digest'
+migration-warning: '<yellow><value>'
+migration-error: '<red><value>'
+migration-summary: '<aqua>Migration preview <value>'
+migration-ready: '<green>Preview passed. Review warnings and back up before applying. Digest <value>'
+migration-committed: '<green>Committed import <value>'
+migration-offline: '<red>Run during maintenance with all players disconnected.'
 editor: '<aqua><underlined>Open private editor</underlined> <gray>Link expires in 60 seconds.'
 filtered: '<yellow>Chat is restricted or your message was filtered.'
 broadcast: '<gold><value>'

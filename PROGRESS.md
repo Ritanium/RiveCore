@@ -4,7 +4,7 @@
 
 ## Resume here
 
-**Next task** — Expose the verified staging path through console-only preview and digest-confirmed apply. Implement a commit-time recheck, audit record, invalidation and duplicate-source protection. Then extend §27 to the other formats. See [migration scope and rollback](docs/Migration.md).
+**Next task** — Extend the same preview and commit machinery to EssentialsX user and warp YAML and a documented JSON interchange format, then finish the remaining Phase 8 and 9 items. See [migration scope](docs/Migration.md).
 
 ## Build and verification
 
@@ -46,3 +46,4 @@ The machine's default Java is 8. The ignored local JDK above is a verified Temur
 ## Resumed development
 
 - Phase 8b, LuckPerms preview. Resumed from 76af958 using SPEC.md. No project AGENTS.md or SPECIFICATION.md is present. Four focused JUnit tests passed. Strict JSON and gzip fixtures exercise expiry conversion, scoped rules, grants, affixes, duplicates, cyclic inheritance and malformed files. Compared ten SQL tables including audit, lock and policy revision plus source bytes before and after. No live writes or command entry point in this checkpoint.
+- Phase 8c. Added digest-confirmed console import and audit with an expiring one-use review, pre-commit revalidation and policy invalidation. Gradle test and Paper packaging succeeded, 23 tests in current reports. A disposable Paper 26.4.1-93 server previewed and committed the fixture, showed the import audit, rejected the duplicate and returned DENY at spawn and ALLOW elsewhere on hub. No user database was modified.

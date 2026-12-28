@@ -23,6 +23,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Network network;
     Identity identity;
     Integrations integrations;
+    MigrationCommands transfers;
     Displays displays;
     private Runnable unregisterHooks;
     final Map<UUID,Set<UUID>> nearby=new ConcurrentHashMap<>();
@@ -42,6 +43,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             routes = new Routes(this);
             menus = new Menus(this);
             integrations=new Integrations(this);
+            transfers = new MigrationCommands(this);
             new CoreCommands(this).register();
             access = new Access(db,cfg.root.getStringList("protected"));
             if (cfg.enabled("permissions")) permissions = new AccessModule(this);
@@ -84,12 +86,12 @@ public final class RiveCore extends JavaPlugin implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void login(AsyncPlayerPreLoginEvent event) {
-        if (!ready) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+        if (!ready || transfers.busy()) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                 cfg == null ? net.kyori.adventure.text.Component.text("RiveCore") : cfg.text("unavailable", ""));
     }
     @EventHandler public void join(PlayerJoinEvent event) {
         var p = event.getPlayer();
-        if (!ready) { p.kick(cfg.text("unavailable","")); return; }
+        if (!ready || transfers.busy()) { p.kick(cfg.text("unavailable","")); return; }
         var id = p.getUniqueId();
         var session = UUID.randomUUID();
         var load = profiles.join(id, p.getName(), session, System.currentTimeMillis()).thenApply(profile -> session);
@@ -113,6 +115,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
         ready = false;
         if (displays!=null) displays.close();
         if (unregisterHooks!=null) unregisterHooks.run();
+        if (transfers!=null) transfers.close();
         if (integrations!=null) integrations.close();
         if (network!=null) network.close();
         if (staff!=null) staff.close();

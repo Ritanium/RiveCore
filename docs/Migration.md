@@ -18,3 +18,15 @@ A conflict aborts the batch. Matching player UUID/name pairs and the preexisting
 ## Roll back a committed import
 
 Keep other writers offline until verification finishes. If checks fail, stop the staging or destination instance, save its failure logs, then restore the pre-import snapshot into an empty database. For SQLite restore the closed database and matching sidecars together, never mix files from different snapshots. For remote databases restore to a separate empty database and switch the JDBC URL after validation. Restore the matching plugins and configuration, then compare counts, sample permission decisions and account totals before reopening. Restoring an old snapshot discards later writes. Never delete individual rows or edit version markers to simulate rollback.
+
+## Local console workflow
+
+Create plugins/RiveCore/imports and place only reviewed copies there. Use filenames made of letters, digits, underscores and hyphens plus .json or .json.gz. From the local server console use the following commands in order. Replace DIGEST with the 64 characters printed by the preview.
+
+```text
+rivecore migrate luckperms example.json.gz
+rivecore import luckperms example.json.gz DIGEST
+audit action permission.import
+```
+
+Only the latest successful preview can be used, once, within ten minutes on the same running server. Changes to the source content, expiry counts or policy revision require another review. File access is confined to regular files in imports. Both steps temporarily lock new logins and apply requires zero online players. Use a private instance with other writers off. The transaction rechecks conflicts and writes the import marker, audit record and policy revision together. No prior data is overwritten. Check effective decisions with permission user UUID check NODE server=NAME world=NAME.

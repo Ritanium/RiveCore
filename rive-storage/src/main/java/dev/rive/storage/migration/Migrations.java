@@ -1,6 +1,8 @@
 package dev.rive.storage.migration;
 
 import dev.rive.storage.*;
+import dev.rive.common.Actor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.io.*;
 import java.nio.file.*;
 import java.security.*;
@@ -20,6 +22,8 @@ public final class Migrations implements AutoCloseable {
     private record Source(String digest,Plan plan) {
         Report report() { return new Report(digest,plan.counts(),plan.warnings,plan.errors); }
     }
+    private record Approval(String file, String digest, long revision, long deadline, Map<String,Integer> counts) {}
+    private final AtomicReference<Approval> reviewed = new AtomicReference<>();
     private final Database db;
     private final Path directory;
     private final ExecutorService worker = new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,
@@ -53,13 +57,39 @@ public final class Migrations implements AutoCloseable {
         return new Source(hash,plan);
     }
 
+    private static long revision(Sql tx) throws SQLException {
+        return tx.first("SELECT revision FROM policy_revision WHERE id=1",r -> r.getLong(1)).orElseThrow();
+    }
     public CompletableFuture<Report> preview(String file) {
+        reviewed.set(null);
         return CompletableFuture.supplyAsync(() -> read(file),worker).thenCompose(source -> {
             if (!source.plan.errors.isEmpty()) return CompletableFuture.completedFuture(source.report());
             return db.preview(tx -> {
                 try { stage(tx,source); }
                 catch (IllegalArgumentException ex) { source.plan.problem("database",ex.getMessage()); }
-                return source.report();
+                return new Approval(file,source.digest,revision(tx),System.nanoTime()+TimeUnit.MINUTES.toNanos(10),source.plan.counts());
+            }).thenApply(ticket -> {
+                var report = source.report();
+                if (report.valid()) reviewed.set(ticket);
+                return report;
+            });
+        });
+    }
+
+    /** Reparse the source and recheck the reviewed state inside the audited transaction. */
+    public CompletableFuture<Report> apply(String file,String digest) {
+        var approval = reviewed.getAndSet(null);
+        if (approval == null || !approval.file.equals(file) || !approval.digest.equals(digest)
+                || System.nanoTime()-approval.deadline >= 0)
+            return CompletableFuture.failedFuture(new IllegalArgumentException("conflict"));
+        return CompletableFuture.supplyAsync(() -> read(file),worker).thenCompose(source -> {
+            if (!source.digest.equals(digest) || !source.plan.errors.isEmpty() || !approval.counts.equals(source.plan.counts()))
+                throw new IllegalArgumentException("conflict");
+            return db.change(Actor.CONSOLE,digest,"permission.import",file,tx -> {
+                if (revision(tx)!=approval.revision || System.nanoTime()-approval.deadline >= 0)
+                    throw new IllegalArgumentException("conflict");
+                stage(tx,source);
+                return new Database.Delta<>(source.report(),"",source.plan.counts().toString());
             });
         });
     }

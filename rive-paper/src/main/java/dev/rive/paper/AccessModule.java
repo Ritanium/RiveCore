@@ -73,7 +73,7 @@ final class AccessModule implements Listener {
         app.db.subscribe(event -> {
             if (event.action().startsWith("grant.") || event.action().equals("permission.user")) {
                 app.main(() -> refresh(UUID.fromString(event.subject())));
-            } else if (event.action().startsWith("rank.") || event.action().equals("permission.rank")) refreshAll();
+            } else if (event.action().startsWith("rank.") || event.action().startsWith("permission.")) refreshAll();
         });
     }
     Set<String> ranks() { return graph==null ? Set.of() : graph.ranks().keySet(); }
@@ -178,6 +178,7 @@ final class AccessModule implements Listener {
     private void permission(Routes.Call c) {
         switch (c.arg(0)) {
             case "editor" -> app.integrations.editor(c);
+            case "import","export" -> app.transfers.run(c);
             case "tree" -> c.line(graph.parents());
             case "search" -> c.await(store.search(node(c.arg(1))),c::line);
             case "verbose" -> {

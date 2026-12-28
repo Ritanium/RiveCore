@@ -59,6 +59,37 @@ class LuckPermsTest {
         assertArrayEquals(bytes,Files.readAllBytes(directory.resolve("test.json")));
         assertArrayEquals(compressed,Files.readAllBytes(directory.resolve("compressed.json.gz")));
     }
+    @Test void confirmedCommitIsAuditedAndCannotBeReplayed() {
+        var result = migrations.preview("test.json").join();
+        var events = new ArrayList<dev.rive.api.RiveAPI.Change>();
+        db.subscribe(events::add);
+        assertEquals(result,migrations.apply("test.json",result.digest()).join());
+        var user = UUID.fromString("229272dd-3f29-487a-9ea2-90a9865e4acd");
+        var account = new Access(db,List.of()).account(user).join();
+        long now = System.currentTimeMillis();
+        assertTrue(account.at(Map.of("server","hub"),now).check("example.place").allowed());
+        assertFalse(account.at(Map.of("server","hub","world","spawn"),now).check("example.place").allowed());
+        assertFalse(account.at(Map.of("server","other"),now).check("example.place").allowed());
+        assertEquals(1,events.size());
+        var after = snapshot();
+        assertEquals(2,after.get("audit_logs").size());
+        assertEquals(1,after.get("imports").size());
+        assertThrows(java.util.concurrent.CompletionException.class,()->migrations.apply("test.json",result.digest()).join());
+        assertFalse(migrations.preview("test.json").join().valid());
+        assertEquals(after,snapshot());
+    }
+    @Test void changedSourceOrPolicyForcesFreshReview() throws IOException {
+        var result=migrations.preview("test.json").join();
+        var before=snapshot();
+        Files.writeString(directory.resolve("test.json"),fixture.replace("example.place","example.other"));
+        assertThrows(java.util.concurrent.CompletionException.class,()->migrations.apply("test.json",result.digest()).join());
+        assertEquals(before,snapshot());
+        var changed=migrations.preview("test.json").join();
+        new Access(db,List.of()).edit(Actor.CONSOLE,"create","later","").join();
+        var next=snapshot();
+        assertThrows(java.util.concurrent.CompletionException.class,()->migrations.apply("test.json",changed.digest()).join());
+        assertEquals(next,snapshot());
+    }
     @Test void preservesScopesAndExpiry() throws IOException {
         var plan = new Plan();
         new LuckPermsReader(plan,2000000).read(SourceJson.parse(fixture.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
