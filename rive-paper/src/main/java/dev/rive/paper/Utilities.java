@@ -32,6 +32,8 @@ final class Utilities implements Listener {
         config=app.cfg.load("essentials");
         Bukkit.getPluginManager().registerEvents(this,app);
         var r=app.routes;
+        for (var mode:MODES.values())
+            r.secondary("rivecore.command.gamemode."+mode.name().toLowerCase(Locale.ROOT),"Choose this game mode");
         for (String key:List.of("fly","god","feed","heal","extinguish","repair","repairall","hat","clearinventory",
                 "enderchest","invsee","gamemode","gmc","gms","gma","gmsp","speed","walkspeed","flyspeed","ping","give","effect")) {
             String usage=switch (key) {
@@ -41,6 +43,7 @@ final class Utilities implements Listener {
                 case "speed","walkspeed","flyspeed" -> "<0-10> [player]";
                 default -> "[player]";
             };
+            r.secondary("rivecore.command."+key+".others","/"+key+" for another player");
             r.add("essentials",key,"command."+key,usage,this::target,c -> {
                 if (key.equals("gamemode") && c.args.length<=1)
                     return MODES.values().stream().map(v->v.name().toLowerCase(Locale.ROOT)).filter(v->c.can("rivecore.command.gamemode."+v)).toList();

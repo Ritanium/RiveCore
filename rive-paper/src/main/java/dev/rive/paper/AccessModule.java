@@ -38,7 +38,7 @@ final class AccessModule implements Listener {
         var r = app.routes;
         r.add("permissions","rank","rank.manage","<action> [name] [value]",this::rank,
                 c -> c.args.length<=1 ? OPERATIONS : ranks());
-        r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree> [target] [operation] [node] [value] [duration] [key=value...]",
+        r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree|editor|import|export> [target] [operation] [node] [value] [duration] [key=value...]",
                 this::permission,c -> switch (c.args.length) {
                     case 0,1 -> List.of("user","group","search","tree","verbose");
                     case 2 -> c.args[0].equals("group") ? ranks() : c.names();

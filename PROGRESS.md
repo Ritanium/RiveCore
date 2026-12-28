@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-28
 
-**Verified through Phase 9f. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9g. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9g — generate command and permission references.** Use effective command registrations, aliases and usage plus secondary and dynamic permission checks. Include operator documentation, then developer API, placeholders and the backup and release checks.
+**Phase 9h — close API and placeholder gaps.** Expose rank, grant, audit, chat and tag reads via ServicesManager. Add time-bounded audit queries. Verify notification threading and live service discovery. Document methods, event coverage, placeholder visibility and limits. Then rehearse restore and complete release checks.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9g** Paper writes REFERENCE.md with enabled commands, overrides, aliases and additional permission checks. 53 default tests passed. All 175 default labels matched /rivecore help on Paper 93. Saved the [generated sample](docs/Reference.md) with 210 indexed permission names and templates.
 - **9f** Canonicalized protected IDs, rejected malformed permission overrides, restricted operator fallback, invalidated old editor sessions on backend restart and enforced protected/root and hierarchy checks on targeted changes. 51 tests passed. Private Paper 93 denied four player actions despite wildcard and explicit root. Confirmed protected coordinates, balance and direct policy remained unchanged. External permissions and multi-plugin interactions still require staging.
 - **9e** [Measured policy evaluation](docs/Performance.md) and indexed snapshot rules. Same synthetic checksums, median 7,185 to 312 ns per lookup. 47 tests passed including 1,760 differential decisions. Paper build 93 confirmed wildcard grant, exact context deny/allow, removal and timed expiry on one connected client. No load or tick latency claim.
 - **9d** Schema 13 preserves pending staff returns by session and backend. 45 default tests passed including crash-state and stale-callback fixtures. Paper 26.4.1-93 kept the two stone and restored the original position after logout, permission removal, restart and reconnect, and separately after death/respawn and mid-duty permission revocation. The restored player could not reopen staff mode without authority. The three-provider task has new duty assertions to run with the next integration pass.
@@ -41,7 +42,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, rehearse restore, generate command and permission references, complete API docs, licensing, notices, changelog and release gates |
+| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, rehearse restore, complete API docs, licensing, notices, changelog and release gates |
 
 ## Architecture and known limitations
 

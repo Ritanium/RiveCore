@@ -16,7 +16,9 @@ final class Routes {
                  Handler action, Function<Call,Collection<String>> options) {}
     final RiveCore app;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
+    private final Map<String,String> secondary = new TreeMap<>();
     Routes(RiveCore app) { this.app = app; }
+    void secondary(String node,String purpose) { secondary.put(node,purpose); }
 
     void add(String module, String label, String permission, String args, Handler handler,
              Function<Call, Collection<String>> options) {
@@ -40,7 +42,7 @@ final class Routes {
         return entries.values().stream().filter(e -> allowed(sender,e.node())).map(Entry::label).sorted().toList();
     }
     Set<String> nodes() {
-        var result = new TreeSet<String>();
+        var result = new TreeSet<>(secondary.keySet());
         for (var cmd : entries.values()) if (!cmd.node().isBlank()) result.add(cmd.node());
         return result;
     }
@@ -58,6 +60,8 @@ final class Routes {
     }
     void register() {
         app.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            var reference = new CommandReference();
+            secondary.forEach(reference::permission);
             for (var e : entries.values()) {
                 var names = event.registrar().register(e.label(), e.usage(), e.aliases(), new BasicCommand() {
                     @Override public boolean canUse(CommandSender sender) { return allowed(sender, e.node()); }
@@ -77,8 +81,15 @@ final class Routes {
                         });
                     }
                 });
+                reference.add(new CommandReference.Command(e.module(),e.label(),e.usage(),e.aliases(),e.node(),names));
                 if (!names.contains(e.label())) app.getLogger().warning("Command conflict: " + e.label());
             }
+            var directory=app.getDataFolder().toPath();
+            var logger=app.getLogger();
+            Bukkit.getScheduler().runTaskAsynchronously(app,()->{
+                try { CommandReference.publish(directory,reference.render()); }
+                catch (java.io.IOException failure) { logger.log(java.util.logging.Level.WARNING,"Cannot write REFERENCE.md",failure); }
+            });
         });
     }
     final class Call {

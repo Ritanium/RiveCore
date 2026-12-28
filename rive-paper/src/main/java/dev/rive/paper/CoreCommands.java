@@ -9,7 +9,7 @@ final class CoreCommands {
     CoreCommands(RiveCore app) { this.app = app; }
 
     void register() {
-        app.routes.add("core","rivecore","","[help|version|status|modules|diagnostics|debug|reload]", c -> {
+        app.routes.add("core","rivecore","","[help|version|status|modules|diagnostics|debug|reload|editor|migrate|import|export]", c -> {
             switch (c.opt(0,"help")) {
                 case "migrate","import","export" -> app.transfers.run(c);
                 case "editor" -> app.integrations.editor(c);
