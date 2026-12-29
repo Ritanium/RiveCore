@@ -19,6 +19,7 @@ final class Network implements Listener,NetworkService {
     private final RiveCore app;
     private final String server;
     private final RedisBus redis;
+    private final RemoteActions remote;
     private final Envelope channel;
     private final ServerGroups destinations;
     final NetworkPresence presence;
@@ -36,6 +37,11 @@ final class Network implements Listener,NetworkService {
         channel=cfg.getBoolean("velocity")?new Envelope(System.getenv("RIVE_TRANSFER_KEY")):null;
         redis=sync.getBoolean("enabled")?new RedisBus(server,sync.getString("channel"),app.getLogger(),
                 msg->app.main(()->receive(msg))):null;
+        try {remote=RemoteActions.configure(app,cfg,redis);}
+        catch (RuntimeException error) {
+            if (redis!=null) redis.close();
+            throw error;
+        }
         app.db.subscribe(event->{
             if (redis==null) return;
             var action=event.action();
@@ -118,6 +124,7 @@ final class Network implements Listener,NetworkService {
     private void receive(Envelope.Message msg) {
         if (!app.ready) return;
         switch(msg.type()) {
+            case "operation","operation-result" -> {if (remote!=null) remote.receive(msg);}
             case "policy" -> {if(app.permissions!=null) app.permissions.refreshAll();}
             case "sanction" -> {if(app.discipline!=null) app.discipline.refresh(UUID.fromString(msg.body()));}
             case "staffjoin","staffquit","staffswitch" -> {

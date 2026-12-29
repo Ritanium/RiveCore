@@ -8,3 +8,11 @@ servers: [lobby, survival]
 groups: {}
 # groups:
 #   games: [lobby, survival]
+
+# Both backends must enable the same named actions and allow each other.
+# Requires internal permissions, shared SQL and signed Redis. No free-form commands.
+remote:
+  enabled: false
+  peers: []
+  actions: [tps, mspt, serverinfo]
+  # Optional write action: clearchat

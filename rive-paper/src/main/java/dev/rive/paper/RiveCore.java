@@ -135,6 +135,11 @@ public final class RiveCore extends JavaPlugin implements Listener {
             });
         });
     }
+    CompletableFuture<UUID> session(UUID id) {
+        var current=sessions.get(id);
+        if (current==null) throw new IllegalArgumentException("unavailable");
+        return current;
+    }
     // Preserve the order of visibility changes and logout, even while login SQL is still completing.
     void visibility(org.bukkit.entity.Player player,boolean hidden) {
         if (network==null || !ready) return;

@@ -51,7 +51,7 @@ final class Chat implements Listener {
             cooldown=c.arg(0).equals("off")?0:Inputs.until(c.arg(0),0);
             c.line(cooldown);
         }));
-        r.add("chat","clearchat","",c->c.intent(null,()->Bukkit.getOnlinePlayers().forEach(p->p.sendMessage(Component.text("\n".repeat(100))))));
+        r.add("chat","clearchat","",c->c.intent(null,Chat::clear));
         r.add("chat","chatfilter","",c->c.line(filters));
         if (retention>0) {
             r.add("chat","chatlog","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->c.sensitive(id,app.db.read(tx->
@@ -60,6 +60,10 @@ final class Chat implements Listener {
                 if (app.ready) app.db.write(tx->tx.update("DELETE FROM chat_snapshots WHERE recorded<?",System.currentTimeMillis()-retention));
             },200,72000);
         }
+    }
+    static void clear() {
+        var lines=Component.text("\n".repeat(100));
+        Bukkit.getOnlinePlayers().forEach(p->p.sendMessage(lines));
     }
     private Component render(String template,Identity.View view,Component msg) {
         return MiniMessage.miniMessage().deserialize(template,

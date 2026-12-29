@@ -101,6 +101,21 @@ groups:
 
 `/rivecore:server` shows configured destinations. Use `/rivecore:server #games` or `/rivecore:send <player> #games` to route to the least occupied available member by percentage, with ties broken by server ID. Group routing skips the current backend, expired hosts and full or zero-capacity servers. Capacity is an estimate based on visible players and the latest heartbeat. The destination makes the final admission decision. Direct names still work for configured backends without RiveCore. `/servers`, `/network` and `/serverstatus` accept an optional server or group filter.
 
+### Remote administration
+
+`/rivecore:remote <peer> <action>` is optional and player-only. It requires the internal permission module, shared SQL, synchronized clocks, and signed Redis on both servers. Upgrade all writers to schema 20 together. Configure each server separately. Example for a lobby whose peer is survival follows.
+
+```yaml
+remote:
+  enabled: true
+  peers: [survival]
+  actions: [tps, mspt, serverinfo]
+```
+
+On survival set `peers: [lobby]`. The peer list is independent of player routing. Both backends must allow the action and enable its local command. For example, `/rivecore:remote survival tps` needs `rivecore.command.remote`, `rivecore.command.tps` and `rivecore.network.remote.tps` for the player on both backends. The first two nodes follow command permission overrides. Use global or server permissions. The same pattern applies to `mspt` and `serverinfo`. Adding `clearchat` to both allowlists explicitly enables a write action that clears the receiving server's chat window for online players. No action accepts arguments or a console command string.
+
+Redis carries a peer name and request UUID. A live originating session may have one outstanding request. The destination checks both permission scopes and claims it once in SQL before running the action on the Paper thread. Requests expire after 15 seconds. Older result rows are pruned on new submissions after a one-minute grace period. The sender checks SQL for a result if a reply is lost. A timeout can mean an action ran before a crash. Check `network.request`, `network.claim` and `network.finish` in the audit log by request UUID before retrying. Claimed operations are never executed a second time.
+
 ### Private transfer test
 
 `node tests/proxy-test.mjs` expects an isolated test network with fresh storage. Bind only to loopback. Use the same two allowlisted test clients on both disposable Paper servers, a shared PostgreSQL database and private Redis. Set the registered backend names to `lobby` and `survival`, enable transfers to both, and use lobby as the first connection. Run the disposable Velocity fixture on 127.0.0.1 port 25585 with modern forwarding, matching independent keys, compression disabled, and offline test identities on both sides. Never expose this fixture publicly. The client speaks protocol 779. Allow at least four seconds between logins from the same address.

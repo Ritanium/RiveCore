@@ -108,6 +108,22 @@ class ProviderIT {
             assertEquals(List.of(new NetworkPresence.Online(visitor,"Visitor","game")),hubPresence.online("VISITOR",0).join());
             assertTrue(gamePresence.visibility(visitor,transfer,"Visitor",true).join());
             assertTrue(hubPresence.online("Visitor",0).join().isEmpty());
+            for (String node:List.of("rivecore.command.remote","rivecore.network.remote.tps","rivecore.command.tps"))
+                access.set(Actor.CONSOLE,"user",visitor.toString(),node,true,Map.of(),Long.MAX_VALUE).join();
+            var issuer=new RemoteRequests(other,java.time.Clock.systemUTC(),Map.of());
+            var receiver=new RemoteRequests(primary,java.time.Clock.systemUTC(),Map.of());
+            var task=issuer.issue(new Actor(visitor.toString(),"Visitor"),transfer,"hub",RemoteRequests.Action.TPS).join();
+            var actions=Set.of(RemoteRequests.Action.TPS);
+            var claimOne=receiver.claim("game",task.id(),actions);
+            var claimTwo=receiver.claim("game",task.id(),actions);
+            int handled=0;
+            for (var stage:List.of(claimOne,claimTwo)) {
+                try {assertEquals(task,stage.join());handled++;}
+                catch (CompletionException error) {assertEquals("conflict",error.getCause().getMessage());}
+            }
+            assertEquals(1,handled);
+            receiver.finish(task,"ok",true).join();
+            assertEquals("ok",issuer.result(task).join().orElseThrow());
             arriving.leave(visitor,transfer,login+3).join();
             gamePresence.reset().join();
             hubPresence.reset().join();
