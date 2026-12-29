@@ -20,7 +20,7 @@ final class Network implements Listener,NetworkService {
     private final String server;
     private final RedisBus redis;
     private final Envelope channel;
-    private final List<String> destinations;
+    private final ServerGroups destinations;
     final NetworkPresence presence;
     private final int interval;
     private volatile int total;
@@ -32,7 +32,7 @@ final class Network implements Listener,NetworkService {
         var sync=app.cfg.load("redis");
         interval=cfg.getInt("heartbeat-seconds");
         presence=new NetworkPresence(app.db,Clock.systemUTC(),interval);
-        destinations=cfg.getStringList("servers").stream().map(Inputs::name).toList();
+        destinations=new ServerGroups(cfg);
         channel=cfg.getBoolean("velocity")?new Envelope(System.getenv("RIVE_TRANSFER_KEY")):null;
         redis=sync.getBoolean("enabled")?new RedisBus(server,sync.getString("channel"),app.getLogger(),
                 msg->app.main(()->receive(msg))):null;
@@ -49,21 +49,19 @@ final class Network implements Listener,NetworkService {
         if (channel!=null) {
             Bukkit.getMessenger().registerOutgoingPluginChannel(app,CHANNEL);
             for (String label:List.of("server","send"))
-                routes.add("network",label,"command."+label,label.equals("send")?"<player> <server>":"<server>",c->{
-                    boolean send=label.equals("send");
-                    Player p=send ? c.online(c.arg(0)):c.player();
-                    String dest=Inputs.name(c.arg(send?1:0));
-                    if (!destinations.contains(dest)) throw new IllegalArgumentException("unknown");
-                    c.intent(p,()->{
-                        if (app.staff!=null && app.staff.frozen(p.getUniqueId())) throw new IllegalArgumentException("denied");
-                        String data=channel.sign(new Envelope.Message(UUID.randomUUID(),System.currentTimeMillis(),server,
-                                "transfer",p.getUniqueId()+" "+dest));
-                        p.sendPluginMessage(app,CHANNEL,data.getBytes(StandardCharsets.UTF_8));
-                    });
-                },c->label.equals("send") && c.args.length<=1?c.names():destinations);
+                routes.add("network",label,"command."+label,label.equals("send")?"<player> <server|#group>":"[server|#group]",
+                        this::transfer,c->label.equals("send") && c.args.length<=1?c.names():destinations.choices(server));
         }
         for (String label:List.of("network","servers","serverstatus"))
-            routes.add("network",label,"",c->c.await(servers(),rows->rows.forEach(c::line)));
+            routes.add("network",label,"command."+label,"[server|#group]",c->{
+                var selected=c.args.length==0?null:destinations.members(c.arg(0));
+                c.await(servers(),rows->{
+                    var matches=rows.stream().filter(s->selected==null || selected.contains(s.id())).toList();
+                    if (matches.isEmpty()) c.say("server-unavailable","");
+                    else for (var host:matches) c.say("server-status",host.id()+" • "+host.online()+"/"+host.capacity()
+                            +" • "+String.format(Locale.ROOT,"%.1f TPS",host.tps()));
+                });
+            },c->destinations.choices(""));
         if (redis!=null) routes.add("network","globalbroadcast","<message>",c->{
             var msg=Inputs.text(c.tail(0));
             c.intent(null,()->{
@@ -91,6 +89,25 @@ final class Network implements Listener,NetworkService {
                 if (op.equals("on") || op.equals("add")) tx.update("INSERT INTO network_flags VALUES (?,'true')",flag);
                 return new Delta<>(true,"",op);
             }),ok->c.done());
+        });
+    }
+    private void transfer(Routes.Call c) {
+        boolean send=c.label().equals("send");
+        if (!send && c.args.length==0) {c.line(destinations.choices(server));return;}
+        var player=send?c.online(c.arg(0)):c.player();
+        String selector=c.arg(send?1:0);
+        if (selector.startsWith("#")) {
+            destinations.members(selector);
+            c.await(servers(),rows->transfer(c,player,destinations.select(selector,server,rows)));
+        } else transfer(c,player,destinations.select(selector,server,List.of()));
+    }
+    private void transfer(Routes.Call c,Player player,String destination) {
+        c.intent(player,()->{
+            if (app.staff!=null && app.staff.frozen(player.getUniqueId())) throw new IllegalArgumentException("denied");
+            var frame=new Envelope.Message(UUID.randomUUID(),System.currentTimeMillis(),server,
+                    "transfer",player.getUniqueId()+" "+destination);
+            player.sendPluginMessage(app,CHANNEL,channel.sign(frame).getBytes(StandardCharsets.UTF_8));
+            c.say("transfer-requested",destination);
         });
     }
     CompletableFuture<Void> initialize() {return presence.reset();}

@@ -3,3 +3,8 @@ version: 1
 velocity: false
 heartbeat-seconds: 15
 servers: [lobby, survival]
+# Use /rivecore:server #games for the least occupied available member.
+# Only names in servers are accepted. Groups are optional.
+groups: {}
+# groups:
+#   games: [lobby, survival]

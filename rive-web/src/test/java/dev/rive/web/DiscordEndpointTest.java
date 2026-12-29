@@ -73,6 +73,14 @@ class DiscordEndpointTest {
         assertTrue(db.read(tx->tx.rows("SELECT new_value FROM audit_logs",r->r.getString(1))).join()
                 .stream().noneMatch(s->s.contains(secret)));
     }
+    @Test void statusUsesTheExpiryPublishedByTheBackend() throws Exception {
+        post(command("link",accounts.begin(player,user).join(),1),0,false);
+        var older=java.time.Clock.fixed(Instant.now().minusSeconds(80),java.time.ZoneOffset.UTC);
+        new NetworkPresence(db,older,60).heartbeat(100,20,Set.of()).join();
+        assertTrue(post(command("status","",2),0,false).getContentAsString().contains("hub 0/100"));
+        new NetworkPresence(db,older,5).heartbeat(100,20,Set.of()).join();
+        assertTrue(post(command("status","",3),0,false).getContentAsString().contains("No fresh"));
+    }
     @Test void requiresConfirmationAndInvalidatesOnUnlink() throws Exception {
         post(command("link",accounts.begin(player,user).join(),1),0,false);
         assertTrue(post(command("warn",UUID.randomUUID()+" test",2),0,false).getContentAsString().contains("denied"));

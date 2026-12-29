@@ -15,13 +15,14 @@ function client(name,commands) {
   })
 }
 
+const grouped=process.env.RIVE_TEST_GROUPS==='1'
 const [staff,member]=await Promise.all([
-  client('RiveTest',['list','glist','ping','list','list','ping','send SecondTest survival','ping','list',
+  client('RiveTest',['list','glist','ping','list','list','ping',grouped?'send SecondTest #games':'send SecondTest survival','ping','list',
     'glist','staffchat StaffCheck','vanish','glist','find RiveTest','globalbroadcast BroadcastCheck',
     'glist','vanish','glist','list']),
   // Velocity limits repeated logins from the same address.
   delay(3800).then(()=>client('SecondTest',['list','ping','ping','ping','list','ping',
-    'glist','request Transfer check','staffchat MemberCheck','glist','glist','glist','glist','glist','server lobby','list','glist']))
+    'glist','request Transfer check','staffchat MemberCheck','glist','glist','glist','glist','glist',grouped?'server #games':'server lobby','list','glist']))
 ])
 for (const log of [staff,member]) {
   for (const row of log.split('\n')) for (const name of ['RiveTest','SecondTest'])

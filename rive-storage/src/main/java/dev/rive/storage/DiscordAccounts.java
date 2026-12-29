@@ -97,8 +97,8 @@ public final class DiscordAccounts {
                     }
                     case "status" -> {
                         require(policy,"command.serverstatus");
-                        var servers=tx.rows("SELECT id,online_count,capacity FROM servers WHERE heartbeat>? ORDER BY id LIMIT 20",
-                                r->r.getString(1)+" "+r.getInt(2)+"/"+r.getInt(3),now-60000);
+                        var servers=tx.rows("SELECT id,online_count,capacity FROM servers WHERE valid_until>? ORDER BY id LIMIT 20",
+                                r->r.getString(1)+" "+r.getInt(2)+"/"+r.getInt(3),now);
                         reply=new Reply(servers.isEmpty()?"No fresh server data.":String.join("\n",servers));
                     }
                     case "lookup" -> {

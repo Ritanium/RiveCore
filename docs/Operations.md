@@ -89,11 +89,23 @@ Network mode is off by default. Use a shared remote SQL database, unique lowerca
 
 Install rive-velocity/build/libs/RiveCore-Velocity.jar in Velocity plugins. Configure secure modern forwarding separately and firewall backend ports. Match each Paper server ID to the registered Velocity name. Enable velocity and configure destinations in network.yml. Set the same independent random RIVE_TRANSFER_KEY of at least 32 characters on proxy and backends. /server name requests a transfer and /send player name transfers a local player. The proxy consumes the channel, accepts only origin-bound signed requests for the attached player and permits no executable command payload. See [PaperMC plugin messaging](https://docs.papermc.io/velocity/dev/plugin-messaging/).
 
+### Server groups
+
+Configure `servers` and optional `groups` in each backend's `network.yml`. Use distinct lowercase IDs. A group must be nonempty and may contain only allowlisted servers. The settings take effect after restart.
+
+```yaml
+servers: [lobby, east, west]
+groups:
+  games: [east, west]
+```
+
+`/rivecore:server` shows configured destinations. Use `/rivecore:server #games` or `/rivecore:send <player> #games` to route to the least occupied available member by percentage, with ties broken by server ID. Group routing skips the current backend, expired hosts and full or zero-capacity servers. Capacity is an estimate based on visible players and the latest heartbeat. The destination makes the final admission decision. Direct names still work for configured backends without RiveCore. `/servers`, `/network` and `/serverstatus` accept an optional server or group filter.
+
 ### Private transfer test
 
 `node tests/proxy-test.mjs` expects an isolated test network with fresh storage. Bind only to loopback. Use the same two allowlisted test clients on both disposable Paper servers, a shared PostgreSQL database and private Redis. Set the registered backend names to `lobby` and `survival`, enable transfers to both, and use lobby as the first connection. Run the disposable Velocity fixture on 127.0.0.1 port 25585 with modern forwarding, matching independent keys, compression disabled, and offline test identities on both sides. Never expose this fixture publicly. The client speaks protocol 779. Allow at least four seconds between logins from the same address.
 
-Grant RiveTest a higher staff rank than SecondTest. Both need `rivecore.staff.chat` and the command nodes for `list`, `ping` and `glist`. RiveTest also needs `rivecore.staff.vanish` and the command nodes for `send`, `find`, `reports` and `globalbroadcast`. SecondTest needs the command nodes for `server` and `request`. Use global grants for the test. It creates one help ticket. Resolve it and wait out the cooldown or use fresh data for a repeat. The test expects a staff transfer and a player return on the same proxy connection, private visibility, unique listings, staff chat in both directions, a broadcast and matching remote ticket ID.
+Grant RiveTest a higher staff rank than SecondTest. Both need `rivecore.staff.chat` and the command nodes for `list`, `ping` and `glist`. RiveTest also needs `rivecore.staff.vanish` and the command nodes for `send`, `find`, `reports` and `globalbroadcast`. SecondTest needs the command nodes for `server` and `request`. Use global grants for the test. For the grouped variant, configure the group `games` with both server IDs on both backends and set `RIVE_TEST_GROUPS=1` in the client environment. It creates one help ticket. Resolve it and wait out the cooldown or use fresh data for a repeat. The test expects a staff transfer and a player return on the same proxy connection, private visibility, unique listings, staff chat in both directions, a broadcast and matching remote ticket ID.
 
 ## Presentation
 

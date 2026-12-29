@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 6 follow-up · network presence. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 6 follow-up · server groups. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 6 follow-up — server groups.** Add validated destination groups, capacity-aware transfer selection and scoped server lists. Recheck with multiple backends. Keep signed requests bound to the sending server and player. Then address the remaining network administration gaps before Phase 7.
+**Phase 6 follow-up — authorized network administration.** Implement opt-in, named remote RiveCore operations with peer allowlists, short-lived one-use SQL requests, signed transport, per-operation permission checks on both servers and audit. Avoid arbitrary console dispatch. Verify revoked grants and duplicate delivery, then proceed to Phase 7.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **6 follow-up · server groups** [Groups](docs/Operations.md) restrict transfers to configured members and route by occupancy among live available servers. Added filtered status views and aligned Discord status with host expiry. 106 tests, package verification and packaged HTTPS passed. Verified unknown group refusal and two signed group transfers in the private two-backend proxy test. Direct names remain usable without a network heartbeat. Capacity is a snapshot, not a slot reservation.
 - **6 follow-up · network presence** Schema 19 binds one visible location per player to the login session, handles stale callbacks, and expires hosts on their own schedule. Fixed duplicate locations and stale vanish results found on two private Paper 93 backends and Velocity 4.4.1 build 1 using modern forwarding, PostgreSQL and Redis. [Proxy regression](docs/Operations.md) verified signed send and return, unique listings, remote vanish, staff chat both ways, broadcast and remote ticket ID. Staff switched twice while on duty and returned from 35.5 to the saved 10.5 coordinates on the original backend. 102 tests, three SQL providers, rebuilt archive checks and packaged HTTPS smoke passed. Upgrade all shared writers together.
 - **5 follow-up · tickets** [Ticket handling](docs/Operations.md) and the web panel share scoped claim, assignment and resolution checks. New audit records omit private content. All 100 tests, clean build, archive and packaged HTTPS checks passed. Two pools produced one claimant on PostgreSQL, MariaDB and MySQL. Paper 93 clients verified matching notification ID, open and resolved menus, denied self-review and reassignment to the reporter, assignment, resolution in player history and rejected closed claim. Saved the default 184-command reference. Menu clicks and real remote delivery remain to test.
 - **5 follow-up · staff privacy** Added silent UUIDs, local and Redis staff presence alerts, freeze enforcement, hidden public chat protection and safe random inspection. 96 tests passed. Two Paper 93 clients verified inspection, hidden lists, refused TPA, vanilla and RiveCore teleport denial during freeze, successful unfreeze, duty return, private alerts with and without visibility rights, and alert muting. Live server-switch and third-party event interactions are still open.
@@ -57,7 +58,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals, scoped template escalation and keyed IP association | Full click sequences and additional live interaction tests |
 | 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
-| 6 | Live signed proxy transfers, session-bound SQL presence, cache refresh, optional Redis | Server groups, restricted administration, prolonged outages and remote TLS |
+| 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis | Restricted administration, prolonged outages and remote TLS |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
 | 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
