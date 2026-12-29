@@ -7,6 +7,10 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.block.*;
+import org.bukkit.event.inventory.*;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.*;
@@ -16,15 +20,19 @@ import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 final class Staff implements Listener, StaffService {
     private final RiveCore app;
     private final Set<UUID> hidden=ConcurrentHashMap.newKeySet(), frozen=ConcurrentHashMap.newKeySet();
-    private final Set<UUID> mutedAlerts=new HashSet<>();
+    final StaffAlerts alerts;
+    private final Set<UUID> connected=new HashSet<>();
+    private final Set<String> unsafe;
     private final Map<UUID,Boolean> collision=new HashMap<>();
     private final StaffDuty duty;
     private final Map<String,Material> tools=new LinkedHashMap<>();
     private final boolean indicator;
     Staff(RiveCore app) {
         this.app=app;
-        duty=new StaffDuty(app,this::announce);
+        unsafe=Set.copyOf(app.cfg.load("teleportation").getStringList("unsafe"));
+        duty=new StaffDuty(app,this::announce,unsafe);
         var cfg=app.cfg.load("staff");
+        alerts=new StaffAlerts(cfg);
         indicator=cfg.getBoolean("indicator");
         var items=Objects.requireNonNull(cfg.getConfigurationSection("tools"));
         for (var key:items.getKeys(false)) tools.put(key,Material.valueOf(items.getString(key,"")));
@@ -64,16 +72,16 @@ final class Staff implements Listener, StaffService {
         }
         r.add("staff","stafflist","",c->c.line(Bukkit.getOnlinePlayers().stream().filter(p->onDuty(p.getUniqueId()) && c.visible(p))
                 .map(Player::getName).toList()));
-        r.add("staff","alerts","",c->{
-            var id=c.player().getUniqueId();
-            if (!mutedAlerts.add(id)) mutedAlerts.remove(id);
-            c.line(!mutedAlerts.contains(id));
-        });
+        r.add("staff","alerts","",c->c.line(alerts.toggle(c.player().getUniqueId())));
         r.add("staff","randomtp","",c->{
             var players=Bukkit.getOnlinePlayers().stream().filter(p->p!=c.sender && c.visible(p) && !onDuty(p.getUniqueId())).toList();
             if (players.isEmpty()) throw new IllegalArgumentException("empty");
             var target=players.get(ThreadLocalRandom.current().nextInt(players.size()));
-            c.intent(c.player(),()->c.await(c.player().teleportAsync(target.getLocation()),c::line));
+            var player=c.player();
+            c.intent(target,()->{
+                if (app.travel!=null) app.travel.toPlayer(c,player,target);
+                else inspectLocation(c,player,target);
+            });
         });
         r.add("staff","inspect","<player>",c->{
             var p=c.online(c.arg(0));
@@ -94,6 +102,16 @@ final class Staff implements Listener, StaffService {
     @Override public boolean onDuty(UUID id) {return duty.active(id);}
     @Override public boolean vanished(UUID id) {return hidden.contains(id);}
     @Override public boolean frozen(UUID id) {return frozen.contains(id);}
+    // A standalone staff module still needs a safe destination when travel is disabled.
+    private void inspectLocation(Routes.Call c,Player player,Player target) {
+        var at=target.getLocation();
+        c.await(Landing.load(at,false),ignored->{
+            if (!target.isOnline() || !player.canSee(target) || onDuty(target.getUniqueId())) throw new IllegalArgumentException("unknown");
+            if (player.isDead() || frozen(player.getUniqueId())) throw new IllegalArgumentException("denied");
+            if (!Landing.safe(at,unsafe)) throw new IllegalArgumentException("unsafe");
+            c.await(player.teleportAsync(at),ok->{if (ok) c.done(); else c.say("unsafe","");});
+        });
+    }
     private void info(Routes.Call c,UUID id) {
         if (c.label().endsWith("notes")) {
             if (c.args.length==1) c.sensitive(id,app.db.read(tx->tx.rows("SELECT issuer,body FROM staff_notes WHERE target=? ORDER BY recorded DESC LIMIT 50",
@@ -115,12 +133,9 @@ final class Staff implements Listener, StaffService {
     private void menu(Routes.Call c,Player p) {
         var buttons=new ArrayList<Menus.Button>();
         tools.forEach((cmd,icon)->{
-            String node=switch(cmd) {
-                case "staffmode"->"rivecore.staff.mode";
-                case "freeze","vanish"->"rivecore.staff."+cmd;
-                default->"rivecore.command."+cmd;
-            };
-            if (c.can(node)) buttons.add(new Menus.Button(cmd,icon,()->{
+            if (app.routes.available(p,cmd)) buttons.add(new Menus.Button(cmd,icon,()->{
+                if (!onDuty(p.getUniqueId()) || !app.routes.allowed(p,"rivecore.staff.mode") || !app.routes.available(p,cmd))
+                    throw new IllegalArgumentException("denied");
                 if (List.of("freeze","invsee","inspect","tp").contains(cmd))
                     app.menus.select(p,cmd,c.names(),name->p.performCommand("rivecore:"+cmd+" "+name));
                 else p.performCommand("rivecore:"+cmd);
@@ -128,9 +143,29 @@ final class Staff implements Listener, StaffService {
         });
         app.menus.show(p,"staff",buttons,0);
     }
-    private void announce(Player staff,String key) {
-        for (var p:Bukkit.getOnlinePlayers()) if (app.routes.allowed(p,"rivecore.staff.chat") && !mutedAlerts.contains(p.getUniqueId()))
-            p.sendMessage(app.cfg.text(key,staff.getName()));
+    void connected(Player player) {
+        if (connected.add(player.getUniqueId())) presence(player,"staffjoin",player.getName());
+    }
+    void switched(Player player,String from) {
+        if (connected.contains(player.getUniqueId())) presence(player,"staffswitch",player.getName()+" • "+from+" → "+app.db.server());
+    }
+    private void presence(Player player,String key,String body) {
+        announce(player,key,body);
+        var id=player.getUniqueId();
+        if (app.network!=null && !vanished(id) && !alerts.silent(id)) app.network.chat(key,body);
+    }
+    void remote(String key,String body) {
+        for (var p:Bukkit.getOnlinePlayers())
+            if (alerts.enabled(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.chat"))
+                p.sendMessage(app.cfg.text(key,body));
+    }
+    private void announce(Player staff,String key) {announce(staff,key,staff.getName());}
+    private void announce(Player staff,String key,String body) {
+        var id=staff.getUniqueId();
+        for (var p:Bukkit.getOnlinePlayers())
+            if (app.routes.allowed(p,"rivecore.staff.chat") && (p==staff || p.canSee(staff))
+                    && alerts.receives(p.getUniqueId(),id,vanished(id),app.routes.allowed(p,"rivecore.staff.vanish.see")))
+                p.sendMessage(app.cfg.text(key,body));
     }
     void refresh(Player viewer) {
         for (UUID id:hidden) {
@@ -156,11 +191,17 @@ final class Staff implements Listener, StaffService {
         app.profiles.observations().visibility(id,hide);
     }
     @EventHandler(priority=EventPriority.LOWEST) public void join(PlayerJoinEvent e) {
-        refresh(e.getPlayer());
-        if (app.ready) duty.recover(e.getPlayer(),false);
+        var player=e.getPlayer();
+        if (alerts.silent(player.getUniqueId())) e.joinMessage(null);
+        refresh(player);
+        if (app.ready) duty.recover(player,false);
+        if (app.permissions==null) app.main(()->{
+            if (player.isOnline() && app.routes.allowed(player,"rivecore.staff.mode")) app.integrations.staffJoin(player);
+        });
     }
     @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void death(PlayerDeathEvent e) {
         var player=e.getEntity();
+        if (vanished(player.getUniqueId())) e.deathMessage(null);
         if (onDuty(player.getUniqueId())) {
             e.setKeepInventory(true);
             e.getDrops().clear();
@@ -174,30 +215,72 @@ final class Staff implements Listener, StaffService {
     @EventHandler public void quit(PlayerQuitEvent e) {
         var p=e.getPlayer();
         var id=p.getUniqueId();
+        if (alerts.silent(id)) e.quitMessage(null);
+        if (connected.remove(id)) presence(p,"staffquit",p.getName());
+        if (app.permissions==null) app.integrations.staffLeave(id);
+        duty.interrupt(p);
         if (hidden.remove(id)) {
             app.profiles.observations().visibility(id,false);
             e.quitMessage(null);
             p.setCollidable(collision.getOrDefault(id,true));
             collision.remove(id);
         }
-        duty.interrupt(p);
-        frozen.remove(id); mutedAlerts.remove(id);
+        frozen.remove(id); alerts.leave(id);
     }
     @EventHandler public void move(PlayerMoveEvent e) {
         if (frozen(e.getPlayer().getUniqueId()) && e.hasChangedPosition()) e.setCancelled(true);
     }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void teleport(PlayerTeleportEvent e) {
+        if (frozen(e.getPlayer().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void portal(PlayerPortalEvent e) {
+        if (frozen(e.getPlayer().getUniqueId())) e.setCancelled(true);
+    }
+    private boolean restricted(UUID id) {return vanished(id) || frozen(id);}
     @EventHandler public void interact(PlayerInteractEvent e) {
-        if (vanished(e.getPlayer().getUniqueId()) || frozen(e.getPlayer().getUniqueId())) e.setCancelled(true);
+        if (restricted(e.getPlayer().getUniqueId())) e.setCancelled(true);
     }
     @EventHandler public void entity(PlayerInteractEntityEvent e) {
-        if (vanished(e.getPlayer().getUniqueId()) || frozen(e.getPlayer().getUniqueId())) e.setCancelled(true);
+        if (restricted(e.getPlayer().getUniqueId()) || vanished(e.getRightClicked().getUniqueId())) e.setCancelled(true);
     }
-    @EventHandler public void pickup(EntityPickupItemEvent e) { if (vanished(e.getEntity().getUniqueId())) e.setCancelled(true); }
+    @EventHandler public void entityAt(PlayerInteractAtEntityEvent e) {entity(e);}
+    @EventHandler public void pickup(EntityPickupItemEvent e) {
+        if (restricted(e.getEntity().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler public void drop(PlayerDropItemEvent e) {
+        if (restricted(e.getPlayer().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler public void swap(PlayerSwapHandItemsEvent e) {
+        if (frozen(e.getPlayer().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler public void click(InventoryClickEvent e) {
+        if (frozen(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler public void drag(InventoryDragEvent e) {
+        if (frozen(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler public void breakBlock(BlockBreakEvent e) {
+        if (restricted(e.getPlayer().getUniqueId())) e.setCancelled(true);
+    }
+    @EventHandler public void placeBlock(BlockPlaceEvent e) {
+        if (restricted(e.getPlayer().getUniqueId())) e.setCancelled(true);
+    }
     @EventHandler public void target(EntityTargetLivingEntityEvent e) {
         if (e.getTarget()!=null && vanished(e.getTarget().getUniqueId())) e.setCancelled(true);
     }
+    @EventHandler public void launch(ProjectileLaunchEvent e) {
+        if (e.getEntity().getShooter() instanceof Player p && restricted(p.getUniqueId())) e.setCancelled(true);
+    }
     @EventHandler public void attack(EntityDamageByEntityEvent e) {
-        if (vanished(e.getDamager().getUniqueId()) || frozen(e.getDamager().getUniqueId()) || vanished(e.getEntity().getUniqueId())) e.setCancelled(true);
+        if (restricted(e.getDamager().getUniqueId()) || vanished(e.getEntity().getUniqueId())
+                || e.getDamager() instanceof Projectile shot && shot.getShooter() instanceof Player p && restricted(p.getUniqueId()))
+            e.setCancelled(true);
+    }
+    @EventHandler(priority=EventPriority.LOW,ignoreCancelled=true) public void chat(AsyncChatEvent e) {
+        var player=e.getPlayer();
+        if (!vanished(player.getUniqueId())) return;
+        e.setCancelled(true);
+        app.main(()->{if (player.isOnline()) player.sendMessage(app.cfg.text("hidden-chat",""));});
     }
     @EventHandler public void ping(PaperServerListPingEvent e) {
         e.getListedPlayers().removeIf(info->vanished(info.id()));

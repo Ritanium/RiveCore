@@ -47,7 +47,7 @@ final class Reports {
         c.await(tickets.submit(c.actor(),target,category,c.tail(pos),cfg.getInt("categories."+category),link),id->{
             c.say("done",id);
             for (var p:Bukkit.getOnlinePlayers())
-                if (app.routes.allowed(p,"rivecore.command.reports")) p.sendMessage(app.cfg.text("ticket",id));
+                if (app.routes.available(p,"reports") && (app.staff==null || app.staff.alerts.enabled(p.getUniqueId()))) p.sendMessage(app.cfg.text("ticket",id));
         });
     }
 }

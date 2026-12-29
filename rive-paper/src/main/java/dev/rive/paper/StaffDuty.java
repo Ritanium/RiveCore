@@ -17,11 +17,11 @@ final class StaffDuty {
     private final Map<UUID,UUID> changing=new HashMap<>();
     private final BiConsumer<Player,String> announce;
 
-    StaffDuty(RiveCore app,BiConsumer<Player,String> announce) {
+    StaffDuty(RiveCore app,BiConsumer<Player,String> announce,Set<String> unsafe) {
         this.app=app;
         this.announce=announce;
         sessions=new DutySessions(app.db);
-        unsafe=Set.copyOf(app.cfg.load("teleportation").getStringList("unsafe"));
+        this.unsafe=unsafe;
     }
     boolean active(UUID id) {return active.containsKey(id);}
     private Actor actor(Player p) {return new Actor(p.getUniqueId().toString(),p.getName());}

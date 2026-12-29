@@ -1,5 +1,7 @@
 version: 1
 indicator: true
+# Player UUIDs whose public join and quit messages should be suppressed.
+silent-players: []
 tools:
   tp: COMPASS
   inspect: BOOK

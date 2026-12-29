@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 4 follow-up · travel. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 5 follow-up · staff privacy. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 5 follow-up — staff visibility and freeze.** Route random inspections through safe travel, close visibility and freeze gaps and check staff alerts with two clients. Then secure ticket assignment and resolution, including the menu and web path.
+**Phase 5 follow-up — tickets.** Guard ticket changes inside the database transaction, add deliberate assignment and resolution with menu confirmation, fix notification IDs, and verify the shared web path and cross-pool claims. Then exercise private proxy transfers for Phase 6.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **5 follow-up · staff privacy** Added silent UUIDs, local and Redis staff presence alerts, freeze enforcement, hidden public chat protection and safe random inspection. 96 tests passed. Two Paper 93 clients verified inspection, hidden lists, refused TPA, vanilla and RiveCore teleport denial during freeze, successful unfreeze, duty return, private alerts with and without visibility rights, and alert muting. Live server-switch and third-party event interactions are still open.
 - **4 follow-up · travel** Shared landing checks load all touched chunks, bound waiting and test fractional headroom. Rechecked permission, freeze and visibility during warmups. Preserved combat and cooldown across reconnects on the same process. 94 tests passed. Two Paper 93 clients verified four-chunk landing, unsafe destination rejection, overlap, home, reconnect, TPA success and cooldown despite the recipient's bypass. The client fixture can respawn on reconnect. Third-party cancellations and restarts during transit remain untested.
 - **4 follow-up · Vault** [Vault](docs/UtilityCosts.md) can charge utility fees through a named external economy provider. The core ledger stays asynchronous and does not register a synchronous Vault provider. Tested on Paper 93 with Vault 1.7.3 and a separate service fixture. Verified withdrawal, failed action refund, incorrect provider, insufficient funds, an independent internal balance, and denial after removing Vault. Live third-party economy plugins remain unverified. Rebuilt stale local distributions. All 92 tests, archive checks and packaged HTTPS smoke passed.
 - **4 follow-up · utility costs** Schema 18 adds [utility costs and cooldowns](docs/UtilityCosts.md) with token-bound settlement, cancellation refunds, protected credit capacity and shutdown handling. 88 tests passed. Three SQL providers passed cross-pool reservation checks. Paper 93 upgraded an existing fixture and verified a 2.50 heal, cooldown across reconnect, insufficient funds, invalid item refund, 3.25 item and 1.00 workbench with 3.25 remaining of 10.00. A crash between action and settlement needs operator reconciliation.
@@ -53,7 +54,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
 | 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals, scoped template escalation and keyed IP association | Full click sequences and additional live interaction tests |
 | 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
-| 5 | Staff tools, visibility, duty, notes and ticket claims | Live transfers, third-party inventory and teleport hooks, privacy tests |
+| 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket claims | Assignment and resolution, live transfers, third-party inventory and teleport hooks |
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |

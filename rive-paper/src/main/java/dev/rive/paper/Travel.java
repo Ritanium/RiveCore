@@ -93,6 +93,8 @@ final class Travel implements Listener {
         c.require(c.entry.node());
         if (destination!=null && (!destination.isOnline() || !p.canSee(destination)))
             throw new IllegalArgumentException("unknown");
+        if (c.label().equals("randomtp") && destination!=null && app.staff!=null && app.staff.onDuty(destination.getUniqueId()))
+            throw new IllegalArgumentException("unknown");
         if (c.label().equals("tpaccept") && !app.routes.available(p,"tpa")) throw new IllegalArgumentException("denied");
         UUID id=p.getUniqueId();
         if (app.staff!=null && app.staff.frozen(id)) throw new IllegalArgumentException("denied");

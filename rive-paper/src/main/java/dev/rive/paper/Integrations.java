@@ -32,14 +32,20 @@ final class Integrations implements AutoCloseable {
     void staffChat(String name,String message) {
         if (bridge) notify("staffchat",name+" • "+message);
     }
-    void staffJoin(UUID id) {
-        if (discord==null || !staff.add(id)) return;
+    void staffJoin(org.bukkit.entity.Player player) {
+        var id=player.getUniqueId();
+        if ((discord==null && app.staff==null) || !staff.add(id)) return;
+        if (app.staff!=null) app.staff.connected(player);
         notify("staff.join",id.toString());
-        if (!discord.accepts("staff.switch")) return;
+        if (app.staff==null && !discord.accepts("staff.switch")) return;
         long cutoff=System.currentTimeMillis()-30000;
         app.db.read(tx->tx.first("SELECT server_name FROM player_sessions WHERE player=? AND server_name<>? AND ended>=? ORDER BY ended DESC LIMIT 1",
                 r->r.getString(1),id,app.db.server(),cutoff)).thenAccept(previous->{
-                    if(previous.isPresent()) notify("staff.switch",id.toString());
+                    previous.ifPresent(from->app.main(()->{
+                        if (!player.isOnline() || !staff.contains(id) || !app.routes.allowed(player,"rivecore.staff.mode")) return;
+                        notify("staff.switch",id.toString());
+                        if (app.staff!=null) app.staff.switched(player,from);
+                    }));
                 }).exceptionally(error->{app.getLogger().warning("Staff transfer lookup unavailable");return null;});
     }
     void staffLeave(UUID id) {

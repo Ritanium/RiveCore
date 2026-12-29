@@ -94,6 +94,7 @@ final class Menus implements Listener {
         if (!(e.getView().getTopInventory().getHolder() instanceof View view)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p) || !view.owner.equals(p.getUniqueId()) || view.used
+                || app.staff!=null && app.staff.frozen(p.getUniqueId())
                 || e.getClick()!=ClickType.LEFT || !view.actions.containsKey(e.getRawSlot())) return;
         view.used = true;
         var action = view.actions.get(e.getRawSlot());

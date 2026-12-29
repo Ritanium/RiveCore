@@ -53,6 +53,7 @@ final class Network implements Listener,NetworkService,AutoCloseable {
                     String dest=Inputs.name(c.arg(send?1:0));
                     if (!destinations.contains(dest)) throw new IllegalArgumentException("unknown");
                     c.intent(p,()->{
+                        if (app.staff!=null && app.staff.frozen(p.getUniqueId())) throw new IllegalArgumentException("denied");
                         String data=channel.sign(new Envelope.Message(UUID.randomUUID(),System.currentTimeMillis(),server,
                                 "transfer",p.getUniqueId()+" "+dest));
                         p.sendPluginMessage(app,CHANNEL,data.getBytes(StandardCharsets.UTF_8));
@@ -100,6 +101,9 @@ final class Network implements Listener,NetworkService,AutoCloseable {
         switch(msg.type()) {
             case "policy" -> {if(app.permissions!=null) app.permissions.refreshAll();}
             case "sanction" -> {if(app.discipline!=null) app.discipline.refresh(UUID.fromString(msg.body()));}
+            case "staffjoin","staffquit","staffswitch" -> {
+                if (app.staff!=null) app.staff.remote(msg.type(),msg.source()+" • "+msg.body());
+            }
             case "ticket","broadcast","staffchat","adminchat","managementchat","builderchat","global" -> {
                 String node=switch(msg.type()) {
                     case "ticket" -> "rivecore.command.reports";
@@ -108,7 +112,8 @@ final class Network implements Listener,NetworkService,AutoCloseable {
                     default -> "rivecore.staff."+msg.type();
                 };
                 String key=msg.type().endsWith("chat")?"staffchat":msg.type();
-                for(var p:Bukkit.getOnlinePlayers()) if(app.routes.allowed(p,node))
+                for(var p:Bukkit.getOnlinePlayers()) if(app.routes.allowed(p,node)
+                        && (!key.equals("ticket") || app.staff==null || app.staff.alerts.enabled(p.getUniqueId())))
                     p.sendMessage(app.cfg.text(key,msg.source()+" • "+msg.body()));
             }
             default -> app.getLogger().warning("Unknown signed network event");

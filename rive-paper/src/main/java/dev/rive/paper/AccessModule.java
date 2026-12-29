@@ -131,7 +131,7 @@ final class AccessModule implements Listener {
         if (account==null) return;
         var policy = account.at(context(p),System.currentTimeMillis());
         boolean joined=active.put(id,policy)==null;
-        if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(id);
+        if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(p);
         var desired = new LinkedHashMap<String,Boolean>();
         var keys = policy.exactNodes();
         if (policy.hasWildcards()) {
