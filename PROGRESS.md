@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 3 follow-up · escalation. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 4 follow-up · utility costs. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 4 follow-up — command costs and cooldowns.** Implement configurable utility charges and cooldowns with audited, race-safe SQL reservations and protected main-thread execution. Test failures and reconnects. Then address Vault compatibility and gameplay validation before the remaining phase gaps.
+**Phase 4 follow-up — Vault integration and gameplay verification.** Add optional compatibility using the published Vault API while keeping RiveCore SQL off the game thread. Test provider absence, charge and refund failures and inventory interactions. Then cover travel safety and Phase 5 remaining tasks.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **4 follow-up · utility costs** Schema 18 adds [utility costs and cooldowns](docs/UtilityCosts.md) with token-bound settlement, cancellation refunds, protected credit capacity and shutdown handling. 88 tests passed. Three SQL providers passed cross-pool reservation checks. Paper 93 upgraded an existing fixture and verified a 2.50 heal, cooldown across reconnect, insufficient funds, invalid item refund, 3.25 item and 1.00 workbench with 3.25 remaining of 10.00. A crash between action and settlement needs operator reconciliation.
 - **3 follow-up · escalation** Schema 17 adds [opt-in template escalation](docs/Moderation.md). The SQL write guard serializes rolling counts and issuance, with scope, step and hierarchy checks. 84 tests passed. All three SQL providers produced a warning and mute across two pools. Paper 93 applied warn, silent ten-minute mute and two-hour mute, refused unknown templates and loaded the old configuration with escalation off. Refreshed the default reference. The v1 interchange omits private appeals and escalation associations.
 - **3 follow-up · appeals** Schema 16 adds [appeals](docs/Moderation.md) with an owner-only status view, console relay, scoped queue, review menus and atomic approval/revocation. 80 tests passed plus PostgreSQL, MariaDB and MySQL races with one winning reviewer across two pools. Paper 93 upgraded the previous SQLite fixture. A restricted client submitted an appeal, saw pending, had a duplicate refused and saw approval and restored command access on reconnect. Cross-account submission failed. Saved the 183-command reference.
 - **3 follow-up · case management** [Moderation](docs/Moderation.md) adds single-case edits and revocations, scoped statistics and evidence menus. Stale confirmations fail. Audit new evidence IDs without copying URLs. Passed all 77 tests and Paper 93 command checks for an edit, revoke, rejected reactivation and statistics. A client received history, case and evidence inventories using older YAML files. Full click sequences still need live testing. Refreshed the 180-command sample.
@@ -49,7 +50,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, final game-action outcomes and coverage review |
 | 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
 | 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals, scoped template escalation and keyed IP association | Full click sequences and additional live interaction tests |
-| 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |
+| 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy | Vault, extended gameplay tests and crash reconciliation |
 | 5 | Staff tools, visibility, duty, notes and ticket claims | Live transfers, third-party inventory and teleport hooks, privacy tests |
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |

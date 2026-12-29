@@ -5,3 +5,8 @@ near-range: 100
 # Only these built-in read-only commands may be delegated.
 sudo: [ping, playtime, profile]
 mob-radius: 32
+# Optional per-player utility charges and shared cooldowns. Quote decimal costs.
+# command-rules:
+#   heal: {cost: '2.50', currency: coins, cooldown: 30s}
+#   workbench: {cooldown: 5s}
+command-rules: {}

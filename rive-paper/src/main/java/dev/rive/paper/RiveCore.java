@@ -20,6 +20,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Discipline discipline;
     EconomyCommands economy;
     KitDeliveries kits;
+    UtilityActions utilities;
     Travel travel;
     Staff staff;
     Network network;
@@ -56,6 +57,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (cfg.enabled("economy")) economy = new EconomyCommands(this);
             if (cfg.enabled("essentials")) {
                 kits=new KitDeliveries(new KitClaims(db,java.time.Clock.systemUTC()),this::main);
+                utilities=new UtilityActions(new CommandUses(db,access,economy==null?null:economy.ledger,
+                        java.time.Clock.systemUTC()),this::main,getLogger());
                 new Utilities(this);
                 new Messages(this);
             }
@@ -139,7 +142,9 @@ public final class RiveCore extends JavaPlugin implements Listener {
     @Override public void onDisable() {
         stopping = true;
         ready = false;
-        var drained=kits==null?CompletableFuture.completedFuture(null):kits.stop();
+        var drained=CompletableFuture.allOf(
+                kits==null?CompletableFuture.completedFuture(null):kits.stop(),
+                utilities==null?CompletableFuture.completedFuture(null):utilities.stop());
         if (displays!=null) displays.close();
         if (unregisterHooks!=null) unregisterHooks.run();
         if (staffLogin!=null) staffLogin.close();
@@ -154,7 +159,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
         if (db!=null) Thread.ofPlatform().name("rive-shutdown").start(()->{
             try {drained.get(15,TimeUnit.SECONDS);}
             catch (InterruptedException ex) {Thread.currentThread().interrupt();}
-            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Unsettled kit claims at shutdown");}
+            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Unsettled kit or command claims at shutdown");}
             finally {db.close();}
         });
     }

@@ -29,6 +29,7 @@ public final class Ledger implements EconomyService {
         return new BigDecimal(amount).movePointRight(2).longValueExact();
     }
     public static String format(long amount) { return BigDecimal.valueOf(amount,2).toPlainString(); }
+    public boolean supports(String key) { return units.containsKey(key); }
     private Currency unit(String key) {
         if (!units.containsKey(key)) throw new IllegalArgumentException("currency");
         return units.get(key);
@@ -41,6 +42,21 @@ public final class Ledger implements EconomyService {
         if (amount<0) throw new IllegalArgumentException("funds");
         tx.update("DELETE FROM balances WHERE player=? AND currency=?",id,currency);
         tx.update("INSERT INTO balances VALUES (?,?,?)",id,currency,amount);
+    }
+    // A later refund must fit even if somebody pays or resets this account while the action is pending.
+    private static void ensureRefundRoom(Sql tx,UUID player,String currency,long balance) throws SQLException {
+        long room=Long.MAX_VALUE-balance;
+        for (long held:tx.rows("SELECT cost FROM command_uses WHERE player=? AND currency=? AND pending=1",
+                r->r.getLong(1),player,currency)) {
+            if (held>room) throw new IllegalArgumentException("limit");
+            room-=held;
+        }
+    }
+    void command(Sql tx,UUID player,UUID id,String currency,long delta) throws SQLException {
+        if (delta==0) throw new IllegalArgumentException("invalid");
+        long next=Math.addExact(amount(tx,player,currency),delta);
+        put(tx,player,currency,next);
+        append(tx,new Transfer(id,player,player,delta,currency,delta<0?"command":"refund",System.currentTimeMillis()));
     }
     @Override public CompletableFuture<Long> balance(UUID player,String currency) {
         return db.read(tx -> amount(tx,player,currency));
@@ -71,7 +87,9 @@ public final class Ledger implements EconomyService {
             var transfer=new Transfer(request,from,to,amount,currency,"pay",System.currentTimeMillis());
             long a=amount(tx,from,currency), b=amount(tx,to,currency);
             put(tx,from,currency,Math.subtractExact(a,amount));
-            put(tx,to,currency,Math.addExact(b,amount));
+            long credit=Math.addExact(b,amount);
+            ensureRefundRoom(tx,to,currency,credit);
+            put(tx,to,currency,credit);
             append(tx,transfer);
             return new Delta<>(transfer,currency+" "+a+" "+b,currency+" "+(a-amount)+" "+(b+amount));
         });
@@ -83,6 +101,9 @@ public final class Ledger implements EconomyService {
                 if (access==null) throw new IllegalArgumentException("denied");
                 access.guard(tx,actor,player,"rivecore.economy.admin");
             }
+            if ((op.equals("set") || op.equals("reset")) && tx.first(
+                    "SELECT 1 FROM command_uses WHERE player=? AND currency=? AND pending=1 AND cost>0",
+                    row->true,player,currency).isPresent()) throw new IllegalArgumentException("limit");
             long current=amount(tx,player,currency);
             long next=switch(op) {
                 case "give" -> Math.addExact(current,amount);
@@ -91,6 +112,7 @@ public final class Ledger implements EconomyService {
                 case "reset" -> unit(currency).initial();
                 default -> throw new IllegalArgumentException("usage");
             };
+            if (next>current) ensureRefundRoom(tx,player,currency,next);
             put(tx,player,currency,next);
             append(tx,new Transfer(UUID.randomUUID(),actor.console()?new UUID(0,0):UUID.fromString(actor.id()),
                     player,next-current,currency,op,System.currentTimeMillis()));

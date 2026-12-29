@@ -108,6 +108,16 @@ class ProviderIT {
             var currency=Map.of("coins",new Ledger.Currency(1000,1000));
             var left=new Ledger(primary,currency);
             var right=new Ledger(other,currency);
+            var useRule=new CommandUses.Rule(125,"coins",60000);
+            var use=new CommandUses(primary,access,left,java.time.Clock.systemUTC());
+            var otherUse=new CommandUses(other,new Access(other,List.of()),right,java.time.Clock.systemUTC());
+            var currentUse=use.reserve(helper,alice,"heal","rivecore.command.heal",useRule,false).join();
+            assertEquals(875,right.balance(alice,"coins").join());
+            assertThrows(CompletionException.class,()->otherUse.reserve(helper,alice,"heal","rivecore.command.heal",useRule,true).join());
+            assertThrows(CompletionException.class,()->otherUse.settle(currentUse,false).join());
+            use.settle(currentUse,false).join();
+            assertEquals(1000,right.balance(alice,"coins").join());
+
             var jobs=new ArrayList<CompletableFuture<?>>();
             for (int i=0;i<40;i++) {
                 var id=UUID.randomUUID();
@@ -117,7 +127,7 @@ class ProviderIT {
             CompletableFuture.allOf(jobs.toArray(CompletableFuture[]::new)).orTimeout(60,TimeUnit.SECONDS).join();
             assertEquals(0,left.balance(alice,"coins").join());
             assertEquals(2000,right.balance(bob,"coins").join());
-            assertEquals(40,other.read(tx->tx.first("SELECT COUNT(*) FROM transactions WHERE sender=?",r->r.getInt(1),alice).orElseThrow()).join());
+            assertEquals(40,other.read(tx->tx.first("SELECT COUNT(*) FROM transactions WHERE sender=? AND operation='pay'",r->r.getInt(1),alice).orElseThrow()).join());
             assertThrows(CompletionException.class,()->right.pay(UUID.randomUUID(),alice,bob,1,"coins").join());
             assertEquals(2000,left.balance(bob,"coins").join());
         }

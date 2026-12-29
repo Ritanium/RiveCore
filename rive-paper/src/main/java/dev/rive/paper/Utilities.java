@@ -2,6 +2,8 @@ package dev.rive.paper;
 
 import static dev.rive.common.Inputs.*;
 import dev.rive.storage.Database.Delta;
+import dev.rive.storage.CommandUses.Rule;
+import dev.rive.storage.Ledger;
 import java.util.*;
 import java.util.concurrent.*;
 import net.kyori.adventure.text.Component;
@@ -20,6 +22,7 @@ import io.papermc.paper.registry.RegistryKey;
 
 final class Utilities implements Listener {
     private final RiveCore app;
+    private final Map<String,Rule> rules;
     private final YamlConfiguration config;
     private final Set<UUID> god=new HashSet<>(), afk=new HashSet<>();
     private static final Map<String,GameMode> MODES=Map.of("gmc",GameMode.CREATIVE,"gms",GameMode.SURVIVAL,
@@ -32,6 +35,8 @@ final class Utilities implements Listener {
         config=app.cfg.load("essentials");
         Bukkit.getPluginManager().registerEvents(this,app);
         var r=app.routes;
+        var eligible=new HashSet<>(BENCH.keySet());
+        r.secondary("rivecore.bypass.cooldown","Bypass configured utility cooldowns");
         for (var mode:MODES.values())
             r.secondary("rivecore.command.gamemode."+mode.name().toLowerCase(Locale.ROOT),"Choose this game mode");
         for (String key:List.of("fly","god","feed","heal","extinguish","repair","repairall","hat","clearinventory",
@@ -43,6 +48,7 @@ final class Utilities implements Listener {
                 case "speed","walkspeed","flyspeed" -> "<0-10> [player]";
                 default -> "[player]";
             };
+            if (!key.equals("ping")) eligible.add(key);
             r.secondary("rivecore.command."+key+".others","/"+key+" for another player");
             r.add("essentials",key,"command."+key,usage,this::target,c -> {
                 if (key.equals("gamemode") && c.args.length<=1)
@@ -51,12 +57,16 @@ final class Utilities implements Listener {
                 return c.can("rivecore.command."+key+".others") ? c.names() : List.of();
             });
         }
-        for (String key:BENCH.keySet()) r.add("essentials",key,"",c -> {
+        for (String key:BENCH.keySet()) r.add("essentials",key,"command."+key,"",c -> {
             var p=c.player();
-            var builder=BENCH.get(key).builder();
-            builder.validator(who -> who==p);
-            p.openInventory(builder.build(p));
-        });
+            perform(c,p,false,() -> {
+                var builder=BENCH.get(key).builder();
+                builder.validator(who -> who==p);
+                var view=builder.build(p);
+                p.openInventory(view);
+                if (p.getOpenInventory()!=view) throw new IllegalArgumentException("conflict");
+            });
+        },c -> List.of());
         for (String key:List.of("suicide","near","enchant","item","more","skull","itemname","itemlore","potion",
                 "time","day","night","weather","sun","rain","thunder","difficulty","gamerule","setworldspawn","mobkill",
                 "lightning","fireball","tree","tps","mspt","ram","uptime","serverinfo","list","afk","gc","restart","shutdown",
@@ -71,6 +81,8 @@ final class Utilities implements Listener {
                 case "enchant" -> "<enchantment> [level]";
                 default -> "";
             };
+            if (!Set.of("tps","mspt","uptime","ram","serverinfo","list","gc","restart","shutdown","whitelist",
+                    "sudo","kit","kits","createkit","deletekit").contains(key)) eligible.add(key);
             r.add("essentials",key,"command."+key,usage,this::other,c -> switch(key) {
                 case "item" -> materials();
                 case "weather" -> List.of("sun","rain","thunder");
@@ -79,7 +91,30 @@ final class Utilities implements Listener {
                 default -> List.of();
             });
         }
+        rules=UtilityActions.rules(config,eligible,app.economy==null?null:app.economy.ledger,
+                app.economy==null?"":app.economy.base);
     }
+
+    private void perform(Routes.Call c,Player target,boolean audit,Runnable action) {
+        var rule=rules.get(c.label());
+        if (rule==null || !(c.sender instanceof Player sender)) {
+            if (audit) c.intent(target,action);
+            else action.run();
+            return;
+        }
+        boolean bypass=c.can("rivecore.bypass.cooldown");
+        c.await(app.utilities.run(c.actor(),target.getUniqueId(),c.label(),c.entry.node(),rule,bypass,() -> {
+            if (!app.ready || !sender.isOnline() || !target.isOnline() || target.isDead() || !c.visible(target)
+                    || Bukkit.getPlayer(sender.getUniqueId())!=sender || Bukkit.getPlayer(target.getUniqueId())!=target)
+                throw new IllegalArgumentException("unavailable");
+            c.require(c.entry.node());
+            if (bypass) c.require("rivecore.bypass.cooldown");
+            action.run();
+        }),ignored -> {
+            if (rule.cost()>0) c.say("command-paid",Ledger.format(rule.cost())+" "+rule.currency());
+        });
+    }
+
     private static List<String> materials() {
         return Arrays.stream(Material.values()).filter(Material::isItem).map(Material::name).toList();
     }
@@ -88,6 +123,7 @@ final class Utilities implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent e) {
         app.kits.quit(e.getPlayer().getUniqueId());
+        app.utilities.quit(e.getPlayer().getUniqueId());
         god.remove(e.getPlayer().getUniqueId());
         afk.remove(e.getPlayer().getUniqueId());
     }
@@ -97,7 +133,7 @@ final class Utilities implements Listener {
         Player p=c.args.length>i ? c.online(c.arg(i)) : c.player();
         if (p!=c.sender) c.require("rivecore.command."+key+".others");
         if (key.equals("ping")) { c.line(p.getPing()); return; }
-        c.intent(p,()->{
+        perform(c,p,true,()->{
             if (p!=c.sender) c.require("rivecore.command."+key+".others");
             var inv=p.getInventory();
             switch(key) {
@@ -110,6 +146,7 @@ final class Utilities implements Listener {
                     var gm=key.equals("gamemode") ? GameMode.valueOf(c.arg(0).toUpperCase(Locale.ROOT)):MODES.get(key);
                     c.require("rivecore.command.gamemode."+gm.name().toLowerCase(Locale.ROOT));
                     p.setGameMode(gm);
+                    if (p.getGameMode()!=gm) throw new IllegalArgumentException("conflict");
                 }
                 case "speed","flyspeed","walkspeed" -> {
                     float speed=number(c.arg(0),0,10)/10f;
@@ -117,25 +154,36 @@ final class Utilities implements Listener {
                     else p.setWalkSpeed(speed);
                 }
                 case "clearinventory" -> inv.clear();
-                case "enderchest" -> c.player().openInventory(p.getEnderChest());
-                case "invsee" -> c.player().openInventory(inv);
-                case "repair" -> repair(inv.getItemInMainHand());
-                case "repairall" -> {for(var item:inv.getContents()) repair(item);}
+                case "enderchest","invsee" -> {
+                    if (c.player().openInventory(key.equals("invsee")?inv:p.getEnderChest())==null)
+                        throw new IllegalArgumentException("conflict");
+                }
+                case "repair" -> {
+                    if (!repair(inv.getItemInMainHand())) throw new IllegalArgumentException("invalid");
+                }
+                case "repairall" -> {
+                    boolean repaired=false;
+                    for (var item:inv.getContents()) repaired|=repair(item);
+                    if (!repaired) throw new IllegalArgumentException("invalid");
+                }
                 case "hat" -> {
                     var item=inv.getItemInMainHand().clone();
                     inv.setItemInMainHand(inv.getHelmet());
                     inv.setHelmet(item);
                 }
                 case "give" -> give(p,item(c,1));
-                case "effect" -> p.addPotionEffect(effect(c,1));
+                case "effect" -> { if (!p.addPotionEffect(effect(c,1))) throw new IllegalArgumentException("conflict"); }
                 default -> throw new IllegalArgumentException("usage");
             }
             c.done();
         });
     }
     private static void toggle(Set<UUID> set,Player p) { if (!set.add(p.getUniqueId())) set.remove(p.getUniqueId()); }
-    private static void repair(ItemStack stack) {
-        if (stack!=null && stack.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable meta) {meta.setDamage(0); stack.setItemMeta(meta);}
+    private static boolean repair(ItemStack stack) {
+        if (stack==null || !(stack.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable meta)
+                || !meta.hasDamage()) return false;
+        meta.setDamage(0);
+        return stack.setItemMeta(meta);
     }
     static int number(String s,int min,int max) {
         int n=Integer.parseInt(s);
@@ -165,12 +213,12 @@ final class Utilities implements Listener {
             case "ram" -> c.line((runtime.totalMemory()-runtime.freeMemory())/1048576+" / "+runtime.maxMemory()/1048576+" MiB");
             case "serverinfo" -> c.line(Bukkit.getVersion());
             case "list" -> c.line(c.names());
-            case "near" -> c.line(c.player().getWorld().getNearbyPlayers(c.player().getLocation(),config.getInt("near-range"))
-                    .stream().filter(p->p!=c.sender && c.visible(p)).map(Player::getName).toList());
+            case "near" -> perform(c,c.player(),false,() -> c.line(c.player().getWorld().getNearbyPlayers(c.player().getLocation(),config.getInt("near-range"))
+                    .stream().filter(p->p!=c.sender && c.visible(p)).map(Player::getName).toList()));
             case "kit","kits","createkit","deletekit" -> kit(c);
-            case "afk" -> {toggle(afk,c.player()); c.line(afk.contains(c.player().getUniqueId()));}
+            case "afk" -> perform(c,c.player(),false,() -> {toggle(afk,c.player()); c.line(afk.contains(c.player().getUniqueId()));});
             case "gc","restart","shutdown","whitelist","sudo" -> c.intent(null,()->server(c));
-            default -> c.intent(c.player(),()->utility(c,c.player()));
+            default -> perform(c,c.player(),true,()->utility(c,c.player()));
         }
     }
     private void server(Routes.Call c) {
@@ -205,10 +253,15 @@ final class Utilities implements Listener {
         String k=c.label();
         var w=p.getWorld();
         var held=p.getInventory().getItemInMainHand();
+        if (held.isEmpty() && Set.of("more","enchant","itemname","itemlore").contains(k))
+            throw new IllegalArgumentException("invalid");
         switch(k) {
             case "suicide" -> p.setHealth(0);
             case "item" -> give(p,item(c,0));
-            case "more" -> held.setAmount(held.getMaxStackSize());
+            case "more" -> {
+                if (held.getAmount()>=held.getMaxStackSize()) throw new IllegalArgumentException("invalid");
+                held.setAmount(held.getMaxStackSize());
+            }
             case "enchant" -> held.addEnchantment(Optional.ofNullable(RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)
                     .get(NamespacedKey.minecraft(name(c.arg(0))))).orElseThrow(),number(c.opt(1,"1"),1,255));
             case "skull" -> {
@@ -240,7 +293,7 @@ final class Utilities implements Listener {
             }
             case "lightning" -> w.strikeLightning(Optional.ofNullable(p.getTargetBlockExact(75)).orElseThrow().getLocation());
             case "fireball" -> p.launchProjectile(Fireball.class);
-            case "tree" -> w.generateTree(p.getLocation(),ThreadLocalRandom.current(),TreeType.TREE);
+            case "tree" -> { if (!w.generateTree(p.getLocation(),ThreadLocalRandom.current(),TreeType.TREE)) throw new IllegalArgumentException("unsafe"); }
             default -> throw new IllegalArgumentException("usage");
         }
         c.done();

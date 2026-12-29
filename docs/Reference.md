@@ -199,6 +199,7 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.admin.reload` | `/rivecore reload` |
 | `rivecore.admin.status` | `/rivecore status, diagnostics, debug` |
 | `rivecore.bypass.chatfilter` | `Skip configured chat filtering` |
+| `rivecore.bypass.cooldown` | `Bypass configured utility cooldowns` |
 | `rivecore.bypass.teleport` | `Skip teleport wait, cooldown and combat lock` |
 | `rivecore.command.afk` | `/afk` |
 | `rivecore.command.alerts` | `/alerts` |
