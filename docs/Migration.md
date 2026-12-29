@@ -37,6 +37,37 @@ Use a single UUID-named copy from userdata with format `essentials`, or a single
 
 Supported user fields are last-account-name, nonnegative money with at most two decimal places and named homes. Money goes to the configured default currency with an import ledger entry. The world field must be a UUID. Locations require x, y and z. Yaw and pitch are optional. Homes and warps are bound to the receiving server, so confirm that world UUIDs match. A warp uses its name field or the filename stem. Inventory, password, IP, third-party metadata, name-only world references and EssentialsX kit syntax are excluded. The supported shapes are covered by synthetic fixtures in EssentialsTest. See the upstream [user fields](https://github.com/EssentialsX/Essentials/blob/2.x/Essentials/src/main/java/com/earth2me/essentials/config/holders/UserConfigHolder.java) and [locations](https://github.com/EssentialsX/Essentials/blob/2.x/Essentials/src/main/java/com/earth2me/essentials/config/entities/LazyLocation.java).
 
+## AdvancedBan active account sanctions
+
+Use a reviewed JSON copy of selected rows from the active `Punishments` table. The adapter follows the upstream [SQL definitions](https://github.com/DevLeoko/AdvancedBan/blob/master/core/src/main/java/me/leoko/advancedban/utils/SQLQuery.java), [punishment writer](https://github.com/DevLeoko/AdvancedBan/blob/master/core/src/main/java/me/leoko/advancedban/utils/Punishment.java) and [TimeDiff handling](https://github.com/DevLeoko/AdvancedBan/blob/master/core/src/main/java/me/leoko/advancedban/manager/TimeManager.java). Only the documented JSON projection has been tested with synthetic data. **Never supply PunishmentHistory rows.** Historical removals cannot be inferred from individual rows.
+
+```json
+{
+  "format": "advancedban-active-v1",
+  "source": "old-network",
+  "scope": "hub",
+  "timeDiffHours": 0,
+  "operators": {"Console": "console"},
+  "Punishments": [
+    {
+      "id": 27,
+      "uuid": "229272dd3f29487a9ea290a9865e4acd",
+      "reason": "Example only",
+      "operator": "Console",
+      "punishmentType": "TEMP_MUTE",
+      "start": 1700000000000,
+      "end": 1700003600000
+    }
+  ]
+}
+```
+
+This example is expired. Supply at least one active row in the reviewed copy. Use the same lowercase source ID for every batch from the same original database. The case UUID derives from that ID and the original row ID. Choose the receiving server ID or explicitly use `*` for network scope. Set the source's whole-hour offset in `timeDiffHours` between −24 and 24. The adapter subtracts it from epoch millisecond values. Map exact operator names to verified UUIDs or `console` for a console issuer. No lookup by display name is performed.
+
+Accepts BAN and MUTE with end −1, and TEMP_BAN and TEMP_MUTE with a later end. Supply UUIDs with or without hyphens. Name and calculation columns are optional and ignored. Filter out IP punishments, warnings, notes and unsupported rows before preview. Duplicate IDs, overlapping active cases, unmapped operators, malformed records and future starts fail validation. Expired temporary rows are counted and skipped. The limit is 20,000 rows with the same JSON and gzip bounds as LuckPerms.
+
+Run `rivecore migrate advancedban active.json` on the local console. Check the counts, scope, mappings and file contents before using `rivecore import advancedban active.json DIGEST` under the same offline precautions as above. Use a full backup for rollback.
+
 ## RiveCore JSON interchange
 
 Schema 15 adds the optional `rank_metadata` array with `rank_id`, `meta_key` and `meta_value` strings. Back up before applying a snapshot. Older RiveCore builds reject unknown tables. Upgrade the destination before transferring metadata.
@@ -45,4 +76,4 @@ On the local console use `rivecore export backup.json`. Copy the resulting file 
 
 This is a data transfer format. Take a full SQL backup to recover sessions, audit, transactions and settings. Exports omit IP bans and their evidence, address history, root assignments, live credentials and web sessions. All other transferred records may be sensitive. Apply only administrator-controlled files. Native kit bytes are for the same Paper version. Validation checks array framing and size but does not decode the embedded Minecraft item data. Never accept kits or rich text from untrusted sources.
 
-For normalized SQL or punishment data, export rows to one JSON object with `"format":"rivecore-v1"` and one or more named table arrays. Every column is a JSON string, even numbers. Use epoch milliseconds, integer minor currency units, UUIDs, 1/0 flags and the exact column lists in [Interchange.Table](../rive-storage/src/main/java/dev/rive/storage/migration/Interchange.java). Omit unused tables. The supported non-IP punishment kinds are ban, blacklist, mute, shadowmute, kick, warn and restrict. Use 0 for revoked_at and empty strings for revoked_by and revoke_reason when active. No raw SQL is executed from files. No third-party punishment vendor dump is claimed. Limit one file to 20,000 total rows and 16 MiB. Only exactly matching rank, permission and inheritance rows may already exist.
+For normalized SQL or punishment data, export rows to one JSON object with `"format":"rivecore-v1"` and one or more named table arrays. Every column is a JSON string, even numbers. Use epoch milliseconds, integer minor currency units, UUIDs, 1/0 flags and the exact column lists in [Interchange.Table](../rive-storage/src/main/java/dev/rive/storage/migration/Interchange.java). Omit unused tables. The supported non-IP punishment kinds are ban, blacklist, mute, shadowmute, kick, warn and restrict. Use 0 for revoked_at and empty strings for revoked_by and revoke_reason when active. No raw SQL is executed from files. For the separate AdvancedBan projection use the workflow above. Limit one file to 20,000 total rows and 16 MiB. Only exactly matching rank, permission and inheritance rows may already exist.

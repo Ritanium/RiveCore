@@ -39,6 +39,8 @@ final class Plan {
             throw new IllegalArgumentException("duplicate location");
     }
     final List<Interchange.Row> rows = new ArrayList<>();
+    record Sanction(UUID player,String kind,String scope) {}
+    final Set<Sanction> activeSanctions=new HashSet<>();
     int expired;
 
     void problem(String path, String message) {
@@ -76,6 +78,10 @@ final class Plan {
     Map<String,Integer> counts() {
         var map = new LinkedHashMap<String,Integer>();
         if (!rows.isEmpty()) {
+            if (!activeSanctions.isEmpty()) {
+                for (var sanction:activeSanctions) map.merge(sanction.kind(),1,Integer::sum);
+                map.put("expired",expired);
+            }
             for (var row:rows) map.merge(row.table().table,1,Integer::sum);
             return Collections.unmodifiableMap(map);
         }

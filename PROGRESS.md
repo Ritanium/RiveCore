@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 8 follow-up · forwarded staff login. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 8 follow-up · AdvancedBan imports. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 8 follow-up — migration coverage.** Inspect a documented open-source punishment export schema, support a validated subset through the existing reviewed import pipeline and test duplicate detection, preview rollback and original preservation. Then run the Phase 9 verification and release review.
+**Paused at user request. Next implementation task — Phase 9 migration verification.** Start by reading AGENTS.md, SPEC.md and this file, then inspect the last commit. Extend ProviderIT to verify AdvancedBan preview, commit and overlapping-scope refusal against the three isolated SQL providers. Follow with a private Paper console dry run using a synthetic export. Continue the remaining Phase 9 release checks without repeating the Phase 7 and 8 work below.
 
 ## Build and verification
 
@@ -16,6 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
+- Latest checkpoint `./gradlew.bat build :rive-web:installDist` passed with 139 tests, zero failures, errors or skips. No live servers left running. The clean build below predates Phase 8 follow-ups.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 21, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -24,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **8 follow-up · AdvancedBan imports** [AdvancedBan imports](docs/Migration.md) support a reviewed JSON projection of active UUID bans and mutes with explicit scope, operator mapping, stable case IDs and clock offset. Uses the existing console-only one-use approval and transactional staging. Gradle build and :rive-web:installDist passed in 18 s, all 139 default tests passed. Synthetic SQLite fixtures verified rollback, import, input preservation, stale review, duplicate and overlapping scope rejection. No live source database, IP cases, history, warnings or notes supported by this adapter. Remote provider and live console checks pending.
 - **8 follow-up · forwarded staff login** [Proxy login test](docs/Security.md) passed on two private Paper 93 backends with Velocity 4.4.1 build 1, PostgreSQL and Redis. A synthetic TOTP admitted RiveTest on lobby. A new dialog and recovery code admitted the transfer. Reusing it on lobby failed before entry. A second loopback address was rejected before any dialog. Fixed the client's assumption about compound field order. Node syntax checks passed. No JVM sources changed since the 136-test build. Offline test identities only, no real authenticator or remote deployment.
 - **8 follow-up · Discord role delivery** [Discord role delivery](docs/Discord.md) now binds queued operations to the original account link for 30 seconds and verifies both permissions and grant scope again before each change. Build and 136 tests passed. Local tests covered stale mappings, expiry, revocations, other backends, new grants, unlink and relink. No live Discord requests. Changes in flight can still finish. Reconciliation remains on demand.
 - **8 follow-up · panel** [Web panel](docs/Web.md) now clears expired sessions even with unsaved edits. Added mobile section selection, labeled mobile records, state comparisons and conflict review. 134 tests and the build passed. Packaged HTTPS and three isolated Chrome contexts verified viewer controls, edit removal, canceled navigation, a 409 and reviewed retry, simulated client expiry, audit, theme and sign-out. Checked widths from 320 to 1360 pixels. The optional browser runner requires Chrome or RIVE_CHROME. No deployment or real operator credentials.
@@ -69,12 +71,12 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
 | 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
-| 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Further browser coverage, live Discord and authenticator testing, remote forwarding and additional source formats |
+| 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations including AdvancedBan](docs/Migration.md) | AdvancedBan provider and console tests, live Discord and authenticator testing, remote forwarding and additional source formats |
 | 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
 
-- [Architecture](docs/Architecture.md) separates API contracts, pure policy and SQL services. Paper owns game state. Bounded workers run SQL. The shared write guard serializes mutations and limits throughput. Migration previews roll back DML only. Native kit files require trusted, same-version sources. Third-party punishment data needs normalization.
+- [Architecture](docs/Architecture.md) separates API contracts, pure policy and SQL services. Paper owns game state. Bounded workers run SQL. The shared write guard serializes mutations and limits throughput. Migration previews roll back DML only. Native kit files require trusted, same-version sources. AdvancedBan supports a reviewed active-case JSON projection. Other third-party punishment data needs normalization.
 - [Console bootstrap](docs/Permissions.md) controls root authority. Web writes recheck privileges in SQL. Discord staff requests require in-game confirmation. Role reconciliation is on demand and unlinking does not remove existing roles. Paper webhooks do not reflect independent web commits.
 - With web or network enabled, SQL change tracking backs up best-effort Redis every five seconds. Updates can lag. A failed poll disconnects players. Unknown third-party permission checks can differ from Paper attachment results.
 - Interrupted kit settlement or a failed inventory rollback may retain a conservative cooldown. See [operations](docs/Operations.md). Duty tools use an isolated menu. A blocked origin requires repair and /staffreturn. Crash intervals without a recorded end credit zero time. Vanish is connection-local. Nicknames are visual. Perform remaining validation in private staging before any release.
