@@ -27,7 +27,7 @@ final class EconomyCommands {
         Bukkit.getServicesManager().register(EconomyService.class,ledger,app,ServicePriority.Normal);
         var r=app.routes;
         r.add("economy","balance","[player] [currency]",c -> target(c,0,id ->
-                c.await(ledger.balance(id,c.opt(1,base)),n->c.line(Ledger.format(n)+" "+c.opt(1,base)))));
+                c.account(id,ledger.balance(id,c.opt(1,base)),n->c.line(Ledger.format(n)+" "+c.opt(1,base)))));
         r.add("economy","pay","<player> <amount> [currency]",c -> {
             var actor=c.actor();
             long amount=Ledger.parse(c.arg(1));
@@ -36,7 +36,7 @@ final class EconomyCommands {
         });
         r.add("economy","paytoggle","",c -> c.await(ledger.toggle(c.player().getUniqueId()),c::line));
         r.add("economy","baltop","command.baltop","[currency]",c -> c.await(ledger.top(c.opt(0,base)),c::line),c->units.keySet());
-        r.add("economy","transactions","[player]",c -> target(c,0,id -> c.await(ledger.history(id,0),rows->rows.forEach(c::line))));
+        r.add("economy","transactions","[player]",c -> target(c,0,id -> c.account(id,ledger.history(id,0),rows->rows.forEach(c::line))));
         r.add("economy","eco","economy.admin","<give|take|set|reset> <player> [amount] [currency]",c -> {
             boolean reset=c.arg(0).equals("reset");
             c.await(app.profiles.resolve(c.arg(1)),id->c.await(ledger.adjust(c.actor(),id,c.arg(0),

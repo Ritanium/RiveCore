@@ -23,8 +23,10 @@ final class Messages implements Listener {
         });
         r.add("essentials","socialspy","",c->{
             var id=c.player().getUniqueId();
-            if (!spies.add(id)) spies.remove(id);
-            c.line(spies.contains(id));
+            c.intent(c.player(),()->{
+                if (!spies.add(id)) spies.remove(id);
+                c.line(spies.contains(id));
+            });
         });
         r.add("essentials","ignore","<player>",c->{
             UUID id=c.player().getUniqueId();

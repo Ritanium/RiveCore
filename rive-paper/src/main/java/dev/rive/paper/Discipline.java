@@ -122,20 +122,20 @@ final class Discipline implements Listener {
         String label=c.label();
         if (label.equals("punishmentinfo") || label.equals("evidence")) {
             var id=UUID.fromString(c.arg(0));
-            if (label.equals("punishmentinfo")) c.await(store.details(id),item -> c.line(item.orElseThrow()));
+            if (label.equals("punishmentinfo")) c.sensitive(id,store.details(id),item -> c.line(item.orElseThrow()));
             else if (c.args.length>1) c.await(store.evidence(c.actor(),id,c.arg(1)),c::line);
-            else c.await(store.evidence(id),c::line);
+            else c.sensitive(id,store.evidence(id),c::line);
             return;
         }
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (label) {
-                case "history","staffhistory","punishments" -> c.await(store.history(id,label.equals("staffhistory")),rows -> {
+                case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),rows -> {
                     if (label.equals("punishments") && c.sender instanceof org.bukkit.entity.Player p)
                         app.menus.select(p,"history",rows.stream().map(this::detail).toList(),s ->
                                 p.performCommand("punishmentinfo "+s.substring(s.length()-36)));
                     else c.line(rows);
                 });
-                case "alts" -> c.await(store.associations(id),c::line);
+                case "alts" -> c.sensitive(id,store.associations(id),c::line);
                 case "unban","unmute","unblacklist","unrestrict" ->
                     c.await(store.revoke(c.actor(),id,label.substring(2),c.tail(1)),c::line);
                 case "punish" -> {

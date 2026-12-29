@@ -122,7 +122,10 @@ public final class Database implements AutoCloseable {
         } catch (RejectedExecutionException e) { return CompletableFuture.failedFuture(e); }
     }
 
-    public record Delta<T>(T value, String before, String after) {}
+    public record Delta<T>(T value, String before, String after,String outcome) {
+        public Delta(T value,String before,String after) {this(value,before,after,"ok");}
+        public static Delta<Boolean> request() {return new Delta<>(true,"","","requested");}
+    }
     public <T> CompletableFuture<T> change(Actor actor, String target, String action, String reason, Work<Delta<T>> work) {
         return journal().change(actor,target,action,reason,work);
     }
@@ -152,8 +155,9 @@ public final class Database implements AutoCloseable {
             LiveChanges.record(tx,action,target);
             if (action.startsWith("permission.") || action.startsWith("rank."))
                 tx.update("UPDATE policy_revision SET revision=revision+1 WHERE id=1");
-            tx.update("INSERT INTO audit_logs VALUES (?,?,?,?,?,?,?,?,?,?,?)", event.correlation(), actor.id(),
-                    actor.name(), target, action, delta.before(), delta.after(), reason, origin, event.timestamp(), "ok");
+            if (tx.update("INSERT INTO audit_logs VALUES (?,?,?,?,?,?,?,?,?,?,?)", event.correlation(), actor.id(),
+                    actor.name(), target, action, delta.before(), delta.after(), reason, origin, event.timestamp(), delta.outcome())!=1)
+                throw new SQLException("Missing audit entry");
             return delta.value();
         },event);
     }

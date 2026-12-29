@@ -78,10 +78,13 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
             var entry=nicks.entrySet().stream().filter(e->e.getValue().equalsIgnoreCase(c.arg(0))).findFirst().orElseThrow();
             var target=Bukkit.getPlayer(entry.getKey());
             if (target==null || !c.visible(target)) throw new IllegalArgumentException("unknown");
-            c.line(target.getName());
+            c.sensitive(entry.getKey(),CompletableFuture.completedFuture(target.getName()),name->{
+                if (!target.isOnline() || !c.visible(target)) throw new IllegalArgumentException("unknown");
+                c.line(name);
+            });
         });
         routes.add("disguise","disguisehistory","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->
-                c.await(app.db.read(tx->tx.rows("SELECT recorded,nickname FROM disguises WHERE player=? ORDER BY recorded DESC LIMIT 50",
+                c.sensitive(id,app.db.read(tx->tx.rows("SELECT recorded,nickname FROM disguises WHERE player=? ORDER BY recorded DESC LIMIT 50",
                         r->r.getLong(1)+" "+r.getString(2),id)),c::line)));
     }
     private void choose(Routes.Call c,String field,String menu,Collection<String> choices) {

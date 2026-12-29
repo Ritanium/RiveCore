@@ -191,7 +191,7 @@ final class AccessModule implements Listener {
             case "editor" -> app.integrations.editor(c);
             case "import","export" -> app.transfers.run(c);
             case "tree" -> c.line(graph.parents());
-            case "search" -> c.await(store.search(node(c.arg(1))),c::line);
+            case "search" -> c.sensitive(null,store.search(node(c.arg(1))),c::line);
             case "verbose" -> {
                 var id = c.player().getUniqueId();
                 if (!verbose.add(id)) verbose.remove(id);
@@ -206,7 +206,10 @@ final class AccessModule implements Listener {
         String op = c.arg(2);
         if (op.equals("info")) {
             if (kind.equals("rank")) c.line(graph.rules().stream().filter(r -> r.owner().equals(id)).toList());
-            else c.await(store.account(UUID.fromString(id)),a -> c.line(a.direct()+" "+a.grants()));
+            else {
+                var uid=UUID.fromString(id);
+                c.sensitive(uid,store.account(uid),a->c.line(a.direct()+" "+a.grants()));
+            }
             return;
         }
         String key = node(c.arg(3));
@@ -215,7 +218,7 @@ final class AccessModule implements Listener {
             var p = Bukkit.getPlayer(uid);
             var ctx = new HashMap<>(p==null ? Map.of("server",app.db.server()) : context(p));
             ctx.putAll(contexts(Arrays.copyOfRange(c.args,4,c.args.length)));
-            c.await(store.check(uid,key,ctx),c::line);
+            c.sensitive(uid,store.check(uid,key,ctx),c::line);
             return;
         }
         Boolean value = switch (op) {
@@ -229,10 +232,14 @@ final class AccessModule implements Listener {
                 result -> c.say("done",result));
     }
     private void grant(Routes.Call c) {
-        if (c.label().equals("grantinfo")) { c.await(store.grants(UUID.fromString(c.arg(0)),true),c::line); return; }
+        if (c.label().equals("grantinfo")) {
+            var grantId=UUID.fromString(c.arg(0));
+            c.sensitive(grantId,store.grants(grantId,true),c::line);
+            return;
+        }
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (c.label()) {
-                case "grants" -> c.await(store.grants(id,false),rows -> rows.forEach(g -> c.line(g+" "+g.status(System.currentTimeMillis()))));
+                case "grants" -> c.sensitive(id,store.grants(id,false),rows -> rows.forEach(g -> c.line(g+" "+g.status(System.currentTimeMillis()))));
                 case "ungrant" -> c.await(store.revoke(c.actor(),id,UUID.fromString(c.arg(1)),c.args.length>2?c.tail(2):"ungrant"),c::line);
                 default -> {
                     if (c.args.length==1 && c.label().equals("grant")) {

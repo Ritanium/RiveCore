@@ -54,7 +54,7 @@ final class Chat implements Listener {
         r.add("chat","clearchat","",c->c.intent(null,()->Bukkit.getOnlinePlayers().forEach(p->p.sendMessage(Component.text("\n".repeat(100))))));
         r.add("chat","chatfilter","",c->c.line(filters));
         if (retention>0) {
-            r.add("chat","chatlog","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->c.await(app.db.read(tx->
+            r.add("chat","chatlog","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->c.sensitive(id,app.db.read(tx->
                     tx.rows("SELECT message FROM chat_snapshots WHERE player=? ORDER BY recorded DESC LIMIT 30",rs->rs.getString(1),id)),c::line)));
             Bukkit.getScheduler().runTaskTimer(app,()->{
                 if (app.ready) app.db.write(tx->tx.update("DELETE FROM chat_snapshots WHERE recorded<?",System.currentTimeMillis()-retention));

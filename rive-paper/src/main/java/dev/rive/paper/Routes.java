@@ -97,6 +97,7 @@ final class Routes {
         final CommandSender sender;
         final Entry entry;
         final String[] args;
+        private UUID auditSubject;
         Call(CommandSender sender, Entry entry, String[] args) {
             this.sender = sender;
             this.entry = entry;
@@ -131,13 +132,28 @@ final class Routes {
         }
         void say(String key, Object value) { sender.sendMessage(app.cfg.text(key, value)); }
         void line(Object value) { say("line", value); }
+        <T> void sensitive(UUID subject,CompletionStage<T> result,Consumer<T> show) {
+            auditSubject=subject;
+            await(app.audit.read(actor(),subject,label(),result),show);
+        }
+        <T> void account(UUID subject,CompletionStage<T> result,Consumer<T> show) {
+            if (sender instanceof Player p && p.getUniqueId().equals(subject)) {
+                await(result,show);
+                return;
+            }
+            auditSubject=subject;
+            String permission=entry.node()+".others";
+            require(permission);
+            sensitive(subject,result,value->{require(permission);show.accept(value);});
+        }
         void intent(Player target,Runnable perform) {
+            if (target!=null) auditSubject=target.getUniqueId();
             var actor=actor();
             String subject=target==null?app.db.server():target.getUniqueId().toString();
             boolean other=target!=null && target!=sender;
             await(app.db.change(actor,subject,"command."+label(),"request",tx -> {
                 if (other) app.access.guard(tx,actor,UUID.fromString(subject),entry.node());
-                return new dev.rive.storage.Database.Delta<>(true,"","requested");
+                return dev.rive.storage.Database.Delta.request();
             }), ok -> {
                 if (target!=null && (!target.isOnline() || !visible(target))) throw new IllegalArgumentException("unknown");
                 perform.run();
@@ -151,6 +167,12 @@ final class Routes {
         void error(Throwable ex) {
             while (ex instanceof CompletionException && ex.getCause() != null) ex = ex.getCause();
             String key = ex.getMessage();
+            if (app.ready && ex instanceof IllegalArgumentException && "denied".equals(key)
+                    && (sender instanceof Player || sender instanceof ConsoleCommandSender)) {
+                app.audit.denied(actor(),auditSubject,label()).exceptionally(failure->{
+                    app.getLogger().warning("Unable to record denied command "+label());return null;
+                });
+            }
             if (ex instanceof IllegalArgumentException && key != null && key.matches("[a-z-]{1,30}"))
                 say(key, entry.usage());
             else if (ex instanceof IllegalArgumentException || ex instanceof NoSuchElementException

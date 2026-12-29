@@ -23,7 +23,7 @@ final class Reports {
                 c.await(app.profiles.resolve(c.arg(0)),id->submit(c,id.toString(),1)));
         routes.add("reports","request","<message>",c->submit(c,"",0));
         routes.add("reports","tickets","",c->c.await(tickets.history(c.actor()),rows->rows.forEach(c::line)));
-        routes.add("reports","reports","[page]",c->c.await(tickets.open(90*Utilities.number(c.opt(0,"1"),1,10000)-90),rows->{
+        routes.add("reports","reports","[page]",c->c.sensitive(null,tickets.open(90*Utilities.number(c.opt(0,"1"),1,10000)-90),rows->{
             if (c.sender instanceof Player p) {
                 var buttons=rows.stream().map(t->new Menus.Button(t.category()+" • "+t.reason(),org.bukkit.Material.PAPER,
                         ()->app.menus.select(p,"reports",List.of("reportinfo","claimreport","closereport")
@@ -31,7 +31,10 @@ final class Reports {
                 app.menus.show(p,"reports",buttons,0);
             } else rows.forEach(c::line);
         }));
-        routes.add("reports","reportinfo","<id>",c->c.await(tickets.report(UUID.fromString(c.arg(0))),t->c.line(t.orElseThrow())));
+        routes.add("reports","reportinfo","<id>",c->{
+            var id=UUID.fromString(c.arg(0));
+            c.sensitive(id,tickets.report(id),t->c.line(t.orElseThrow()));
+        });
         for(String label:List.of("claimreport","closereport")) routes.add("reports",label,"<id> [resolution]",c->
                 c.await(tickets.process(c.actor(),UUID.fromString(c.arg(0)),label.equals("closereport"),
                         c.args.length>1?Inputs.text(c.tail(1)):""),c::line));

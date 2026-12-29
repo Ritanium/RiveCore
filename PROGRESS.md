@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 9k + lifecycle events. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9k + command audit. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Foundation follow-up — audit sensitive command reads.** Ensure a metadata-only record commits before staff can view history, evidence, private account or ticket details. Record rejected privileged actions without command arguments, distinguish intent from success and test rollback. Then implement promotion and demotion tracks.
+**Phase 2 follow-up — implement configured rank tracks.** Add /promote and /demote using ranks.yml. Validate track definitions, use one guarded transaction, preserve temporary expiry and scope, reject ambiguous or scheduled membership, audit and refresh. Verify command and audit behavior on local Paper and test delegated authority.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9k + command audit** [Command audit](docs/Security.md) now gates sensitive reads on committed metadata, distinguishes requested actions from committed changes and records handler denials without arguments. 67 tests passed, including refused audit inserts, private result suppression and rollback. Brigadier-hidden attempts, non-command lookups and final game-world outcomes are separate limits.
 - **9k + lifecycle events** Schema 14 indexes expiry time and ID. Added [local lifecycle notifications](docs/DeveloperAPI.md). 66 tests passed with tied expiry pages, revocation, observation and rollback checks. All three SQL providers passed schema 14. Paper 93 with the independent fixture observed a loaded profile, server discovery, grant and mute expiry and actual vanish/unvanish. Delivery is best effort and scoped to active subscribers.
 - **9k + configuration** Migrates config.yml v1 to v2 with original backup, value checks, atomic replacement and optional reference generation. Language reloads read on a worker and swap only after authorization. All 64 tests passed. Paper 93 migrated the old file with an identical backup, displayed a custom prefix, rejected a malformed translation while retaining that prefix, then reloaded the original.
 - **9k** Added [release instructions](docs/Release.md), troubleshooting, license status, changelog, SHA-256 input inventories, notices and a CI archive check. Removed the older transitive Gson from Jedis. Verified Redis reconnect and private Paper 93 login, permissions, uptime and profile. Clean build, all 60 tests, java tests/CheckPackages.java and packaged HTTPS smoke passed. No publishing or licensing decision was made.
@@ -40,7 +41,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 | Phase | Implemented and saved | Remaining or unverified |
 |---|---|---|
-| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, command-wide audit |
+| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, final game-action outcomes and coverage review |
 | 2 | Weighted graph, contexts, wildcards, grants, attachments, menus and inherited authority checks | Promotion tracks, richer metadata and attachment tests |
 | 3 | Login and chat sanctions, history, evidence and keyed IP association | Appeals, editing, escalation and menus |
 | 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |

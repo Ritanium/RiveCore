@@ -129,6 +129,30 @@ class DatabaseTest {
         assertEquals(Map.of(ids.getFirst(),new PlaceholderMetrics.Stats(10,20,30,0,0)),restricted.players());
         assertEquals(0,restricted.openReports());
     }
+    @Test void privateReadsRecordOnlyMetadataAndRefuseResultsWhenAuditCannotCommit() {
+        var audit=new AuditTrail(db);
+        var id=UUID.randomUUID();
+        var value=java.util.concurrent.CompletableFuture.completedFuture("private evidence URL");
+        var reading=audit.read(Actor.CONSOLE,id,"evidence",value).toCompletableFuture();
+        assertEquals(value.join(),reading.join());
+        assertEquals("ok",audit.search(new Query(Field.SUBJECT,id.toString(),0,Long.MAX_VALUE,10))
+                .join().getFirst().outcome());
+        assertEquals(List.of(""),db.read(tx->tx.rows("SELECT old_value||new_value||reason FROM audit_logs",r->r.getString(1))).join());
+        assertThrows(CompletionException.class,()->audit.read(Actor.CONSOLE,id,"history",
+                java.util.concurrent.CompletableFuture.failedFuture(new IllegalArgumentException("denied"))).toCompletableFuture().join());
+        assertEquals(1,audit.denied(Actor.CONSOLE,id,"history").join());
+        db.change(Actor.CONSOLE,id.toString(),"command.inspect","",tx->Database.Delta.request()).join();
+        assertEquals(Set.of("ok","requested","denied"),new HashSet<>(audit.search(
+                new Query(Field.ALL,"",0,Long.MAX_VALUE,10)).join().stream().map(Entry::outcome).toList()));
+        db.write(tx->tx.update("CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(IGNORE); END")).join();
+        assertThrows(CompletionException.class,()->audit.read(Actor.CONSOLE,id,"history",value).toCompletableFuture().join());
+        assertThrows(CompletionException.class,()->db.change(Actor.CONSOLE,"test","change","",tx->{
+            tx.update("INSERT INTO imports VALUES ('test',0,'console')");
+            return new Database.Delta<>(true,"","changed");
+        }).join());
+        assertEquals(0,db.read(tx->tx.first("SELECT COUNT(*) FROM imports",r->r.getInt(1)).orElseThrow()).join());
+        assertEquals(3,audit.search(new Query(Field.ALL,"",0,Long.MAX_VALUE,10)).join().size());
+    }
     @Test void permissionsAndGrants() {
         var a = new Access(db,List.of());
         var id = UUID.randomUUID();

@@ -1,5 +1,11 @@
 # Access and second factors
 
+## Command audit
+
+`read.<label>` marks a completed sensitive lookup. The lookup result is released only after the metadata row commits. This covers another account's profile or finances, user rules, grant history, cases and evidence, IP-derived associations, staff notes and statistics, report details and queues, chat and disguise history, real-name lookup and audit searches. The subject is the known player, grant, case or ticket UUID, or the backend ID for a general query. No result text or raw arguments are stored by this read path.
+
+A guarded game action can record `requested` before Paper applies it. This is not evidence that a teleport or other world change finished. A rejected handler check records `denied` on a best-effort basis without arguments. Some commands are hidden entirely by Brigadier or blocked before RiveCore receives them. There is no audit of those attempts. Service and web reads outside the command layer have separate authorization boundaries. Committed journal writes retain their own before and after values. Restrict SQL access and plan retention accordingly.
+
 Use authenticated player identities. Require online mode or a private, firewalled backend with authenticated proxy forwarding. Never use an offline test configuration on a public network. Limit console, filesystem, logs, heap dumps, backups, SQL access and environment secrets to trusted operators. Keep hosts synchronized to a reliable time source. Protect the editor with HTTPS and a private network. See [access](Permissions.md) and [web](Web.md).
 
 ## Staff sign-in

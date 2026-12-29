@@ -28,7 +28,7 @@ final class CoreCommands {
                     c.await(app.cfg.prepareMessages(),next->{
                         c.require("rivecore.admin.reload");
                         c.await(app.db.change(c.actor(),app.db.server(),"reload","messages",tx->
-                                new dev.rive.storage.Database.Delta<>(true,"","requested")),ok->{
+                                dev.rive.storage.Database.Delta.request()),ok->{
                             c.require("rivecore.admin.reload");
                             app.cfg.activateMessages(next);
                             c.say("reload","");
@@ -54,12 +54,14 @@ final class CoreCommands {
                     c.require(c.entry.node() + ".others");
                 c.await(app.profiles.lookup(key), result -> {
                     var profile = result.orElseThrow(() -> new IllegalArgumentException("unknown"));
-                    var online = Bukkit.getPlayer(profile.id());
-                    if (online != null && !c.visible(online)) throw new IllegalArgumentException("unknown");
-                    c.say("profile", switch (name) {
-                        case "seen" -> java.time.Instant.ofEpochMilli(profile.lastSeen());
-                        case "playtime" -> java.time.Duration.ofMillis(profile.playedMillis());
-                        default -> profile;
+                    c.account(profile.id(),java.util.concurrent.CompletableFuture.completedFuture(profile),record->{
+                        var online=Bukkit.getPlayer(record.id());
+                        if (online!=null && !c.visible(online)) throw new IllegalArgumentException("unknown");
+                        c.say("profile",switch(name) {
+                            case "seen" -> java.time.Instant.ofEpochMilli(record.lastSeen());
+                            case "playtime" -> java.time.Duration.ofMillis(record.playedMillis());
+                            default -> record;
+                        });
                     });
                 });
             });
@@ -70,7 +72,7 @@ final class CoreCommands {
         },Routes.Call::names);
     }
     private void audit(Routes.Call c,AuditInput input,String value) {
-        c.await(app.audit.search(input.query(value)),rows->c.line(rows.stream().map(row->
+        c.sensitive(input.resolvePlayer()?UUID.fromString(value):null,app.audit.search(input.query(value)),rows->c.line(rows.stream().map(row->
                 java.time.Instant.ofEpochMilli(row.timestamp())+" "+row.actorName()+" "+row.action()+" "+
                         row.target()+" "+row.server()+" "+row.outcome()+" "+row.correlation()).toList()));
     }
