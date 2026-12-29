@@ -19,7 +19,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 184 e
 | `/blacklist <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.blacklist` |
 | `/builderchat <message>` | `staff` | — | Yes | `rivecore.staff.builderchat` |
 | `/cartographytable` | `essentials` | — | Yes | `rivecore.command.cartographytable` |
-| `/chat <server\|global\|local>` | `chat` | — | Yes | `rivecore.command.chat` |
+| `/chat [server\|global\|local]` | `chat` | — | Yes | `rivecore.command.chat` |
 | `/chatcolor <#rrggbb\|off>` | `chat` | — | Yes | `rivecore.command.chatcolor` |
 | `/chatfilter` | `chat` | — | Yes | `rivecore.command.chatfilter` |
 | `/claimreport <id>` | `reports` | — | Yes | `rivecore.command.claimreport` |

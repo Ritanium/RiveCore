@@ -100,6 +100,12 @@ final class Discipline implements Listener {
             for (var item:list) if (item.disconnect()) { p.kick(app.cfg.text("disconnect",detail(item))); break; }
         }));
     }
+    boolean shadowed(UUID id) {
+        var list=cases.get(id);
+        if (list==null) return true;
+        long now=System.currentTimeMillis();
+        return list.stream().anyMatch(item->item.kind().equals("shadowmute") && item.active(now,app.db.server()));
+    }
     @EventHandler(priority=EventPriority.LOW,ignoreCancelled=true)
     public void chat(AsyncChatEvent e) {
         var p=e.getPlayer();

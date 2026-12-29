@@ -3,6 +3,14 @@ version: 1
 format: '<prefix><name><suffix> <tag><dark_gray>›</dark_gray> <message>'
 join: '<green>+ <name>'
 quit: '<red>- <name>'
+# Rank-specific overrides use the same trusted placeholders as format.
+rank-formats: {}
+click-to-message: true
+mention-sounds: true
+# Only these command labels can be shown to /commandspy. Arguments are always omitted.
+spy-commands: []
+burst-limit: 5
+burst-window-ms: 5000
 cooldown-ms: 1000
 duplicates-ms: 15000
 max-length: 240

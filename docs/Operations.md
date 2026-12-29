@@ -44,7 +44,7 @@ If the ready line does not appear, leave the server private and inspect YAML ver
 
 ## Test client
 
-Only for an isolated disposable local instance. Use Paper 26.4.1 build 93 with a separately accepted Minecraft EULA, server-ip=127.0.0.1, server-port=25584, online-mode=false, enforce-secure-profile=false and network-compression-threshold=-1. Never expose that setup externally. Run `node tests/client.mjs RiveTest "rivecore version"` after startup and adding RiveTest to the local whitelist. The test client does a protocol 779 handshake, accepts configuration and stays connected briefly. Check the server log and console profile lookup. No client libraries or game assets ship in the plugin.
+Only for an isolated disposable local instance. Use Paper 26.4.1 build 93 with a separately accepted Minecraft EULA, server-ip=127.0.0.1, server-port=25584, online-mode=false, enforce-secure-profile=false and network-compression-threshold=-1. Never expose that setup externally. Run `node tests/client.mjs RiveTest "rivecore version"` after startup and adding RiveTest to the local whitelist. Prefix an argument with `chat>` to send a plain test chat message instead of a command. The test client does a protocol 779 handshake, accepts configuration and stays connected briefly. Check the server log and console profile lookup. No client libraries or game assets ship in the plugin.
 
 ## Moderation
 
@@ -121,6 +121,14 @@ Redis carries a peer name and request UUID. A live originating session may have 
 `node tests/proxy-test.mjs` expects an isolated test network with fresh storage. Bind only to loopback. Use the same two allowlisted test clients on both disposable Paper servers, a shared PostgreSQL database and private Redis. Set the registered backend names to `lobby` and `survival`, enable transfers to both, and use lobby as the first connection. Run the disposable Velocity fixture on 127.0.0.1 port 25585 with modern forwarding, matching independent keys, compression disabled, and offline test identities on both sides. Never expose this fixture publicly. The client speaks protocol 779. Allow at least four seconds between logins from the same address.
 
 Grant RiveTest a higher staff rank than SecondTest. Both need `rivecore.staff.chat` and the command nodes for `list`, `ping` and `glist`. RiveTest also needs `rivecore.staff.vanish` and the command nodes for `send`, `find`, `reports` and `globalbroadcast`. SecondTest needs the command nodes for `server` and `request`. Use global grants for the test. For the grouped variant, configure the group `games` with both server IDs on both backends and set `RIVE_TEST_GROUPS=1` in the client environment. It creates one help ticket. Resolve it and wait out the cooldown or use fresh data for a repeat. The test expects a staff transfer and a player return on the same proxy connection, private visibility, unique listings, staff chat in both directions, a broadcast and matching remote ticket ID.
+
+## Chat controls
+
+Each Paper backend reads its own `chat.yml`. Use `format` for the fallback and `rank-formats` for visual rank overrides. A rank template must include `<message>`. The hover label uses the rank's display name. With `click-to-message` enabled, clicking an undisguised name suggests a private message. `/chat` opens channel selection. Whole-name mentions are case-insensitive. Set `mention-sounds: false` to suppress the sound.
+
+A per-connection window tracks up to 64 accepted messages for duplicate and burst checks. The default `burst-limit` is 5 messages per `burst-window-ms` of 5000. Set the limit to 0 to disable that check. Duplicate matching ignores case, repeated whitespace, format controls and compatibility forms. Caps checks apply above eight letters. These checks leave displayed text unchanged. Test administrator-supplied regular expressions against worst-case input before deployment.
+
+`spy-commands` defaults to an empty list. Set a list of RiveCore labels such as `[spawn, home, warp]` to register `/commandspy`. Grant `rivecore.command.commandspy` only to authorized staff. Monitoring is opt-in for the current connection and reports visible players' matching labels, omitting all arguments. Paper or other plugins can log command content independently.
 
 ## Presentation
 

@@ -67,7 +67,7 @@ socket.on('data', chunk => {
       if (id === 74) { const i=read(body)[1]; send(0,body.subarray(0,i+24),body.subarray(i+48,i+56)); send(44) }
       // A Velocity backend switch re-enters configuration on the same connection.
       if (id === 121 && proxy) { send(16); stage='config' }
-      if (id === 125) console.log(body.toString('utf8').replace(/[^ -~]+/g,' '))
+      if (id === 125 || id === 34 || id === 67) console.log(body.toString('utf8').replace(/[^ -~]+/g,' '))
       if (id === 51) {
         console.log('joined', name)
         // Reconnecting on the death screen may not send another death packet.
@@ -78,7 +78,13 @@ socket.on('data', chunk => {
         function next() {
           if (!commands.length || socket.destroyed) return
           if (stage !== 'play') { setTimeout(next,100); return }
-          send(7,string(commands.shift()))
+          const cmd=commands.shift()
+          if (cmd.startsWith('chat>')) {
+            // Unsigned message and an empty acknowledgment window on disposable offline servers.
+            const fields=Buffer.alloc(22)
+            fields.writeBigInt64BE(BigInt(Date.now()),0)
+            send(9,string(cmd.slice(5)),fields)
+          } else send(7,string(cmd))
           setTimeout(next,1000)
         }
         setTimeout(next,1500)
