@@ -36,6 +36,7 @@ final class Discipline implements Listener {
         Bukkit.getPluginManager().registerEvents(this,app);
         Bukkit.getServicesManager().register(PunishmentService.class,store,app,ServicePriority.Normal);
         new CaseCommands(app,store);
+        new AppealCommands(app);
         for (String label:List.of("ban","tempban","mute","tempmute","blacklist","ipban","kick","warn","shadowmute",
                 "unban","unmute","unblacklist","restrict","unrestrict","punish","history","punishments","staffhistory",
                 "alts")) {
@@ -111,6 +112,7 @@ final class Discipline implements Listener {
         String name=e.getMessage().substring(1).stripLeading().split("\\s+",2)[0].toLowerCase(Locale.ROOT);
         String key=name.substring(name.lastIndexOf(':')+1);
         var list=cases.get(e.getPlayer().getUniqueId());
+        if (list!=null && name.equals("rivecore:appeal") && app.routes.available(e.getPlayer(),"appeal")) return;
         if (list==null || list.stream().anyMatch(item -> item.active(System.currentTimeMillis(),app.db.server())
                 && (item.kind().equals("restrict") || item.mute() && blocked.contains(key)))) {
             e.setCancelled(true);

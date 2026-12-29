@@ -65,6 +65,27 @@ class ProviderIT {
             assertEquals(dutySession,duty.pending(alice).join().orElseThrow());
             assertTrue(duty.returned(helper,dutySession.id()).join());
 
+            var moderation=new Moderation(primary,access);
+            var sanction=moderation.issue(Actor.CONSOLE,bob,"mute",Long.MAX_VALUE,"*",false,"sample").join();
+            var edited=moderation.edit(Actor.CONSOLE,sanction,"1d","edited").join();
+            var applicant=new Actor(bob.toString(),"Bob");
+            var appeals=new Appeals(primary,access);
+            var secondDesk=new Appeals(other,new Access(other,List.of()));
+            appeals.submit(applicant,edited.id(),"review").join();
+            var review=secondDesk.pending(Actor.CONSOLE,1).join().stream()
+                    .filter(entry->entry.item().id().equals(edited.id())).findFirst().orElseThrow();
+            var approve=appeals.decide(Actor.CONSOLE,review,true,"accepted");
+            var deny=secondDesk.decide(Actor.CONSOLE,review,false,"declined");
+            int successes=0;
+            for (var result:List.of(approve,deny)) {
+                try { result.join(); successes++; }
+                catch (CompletionException error) { assertEquals("conflict",error.getCause().getMessage()); }
+            }
+            assertEquals(1,successes);
+            boolean accepted=secondDesk.status(applicant,edited.id()).join().state()==Appeals.State.APPROVED;
+            assertEquals(accepted,moderation.details(edited.id()).join().orElseThrow().revokedAt()!=0);
+            assertTrue(moderation.statistics(null).join().stream().anyMatch(row->row.kind().equals("mute") && row.total()>0));
+
             var source=new KitClaims(primary,java.time.Clock.systemUTC());
             var remote=new KitClaims(other,java.time.Clock.systemUTC());
             String kit="kit-"+UUID.randomUUID();

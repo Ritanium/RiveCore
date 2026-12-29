@@ -1,0 +1,87 @@
+package dev.rive.paper;
+
+import dev.rive.common.Inputs;
+import dev.rive.storage.Appeals;
+import dev.rive.storage.Appeals.Review;
+import java.util.*;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+final class AppealCommands {
+    private final RiveCore app;
+    private final Appeals appeals;
+
+    AppealCommands(RiveCore app) {
+        this.app = app;
+        appeals = new Appeals(app.db,app.access);
+        app.routes.add("moderation","appeal","","<case-id> [message]",this::appeal,c -> List.of());
+        app.routes.add("moderation","appeals","punishment.appeal.review","[page]",this::pending,c -> List.of());
+        app.routes.add("moderation","reviewappeal","punishment.appeal.review","<case-id> [approve|deny <response>]",
+                this::review,c -> c.args.length==2 ? List.of("approve","deny") : List.of());
+    }
+
+    private void appeal(Routes.Call c) {
+        UUID id = UUID.fromString(Inputs.accountId(c.arg(0)));
+        if (c.args.length>1) {
+            c.await(appeals.submit(c.actor(),id,c.tail(1)),value -> c.say("appeal-submitted",value));
+        } else {
+            c.sensitive(id,appeals.status(c.actor(),id),status ->
+                    c.say(key(status.state()),status.resolution()));
+        }
+    }
+
+    private static String key(Appeals.State state) {
+        return "appeal-"+state.name().toLowerCase(Locale.ROOT);
+    }
+
+    private void pending(Routes.Call c) {
+        if (c.args.length>1) throw new IllegalArgumentException("usage");
+        int page = Utilities.number(c.opt(0,"1"),1,10000);
+        c.sensitive(null,appeals.pending(c.actor(),page),rows -> {
+            if (rows.isEmpty()) { c.say("empty",""); return; }
+            if (c.sender instanceof Player player && app.routes.available(player,"reviewappeal")) {
+                var buttons = rows.stream().map(row -> new Menus.Button(
+                        row.item().kind()+" · "+row.item().id(),Material.BOOK,
+                        () -> player.performCommand("rivecore:reviewappeal "+row.item().id()))).toList();
+                app.menus.show(player,"appeals",buttons,0);
+            } else rows.forEach(row -> c.line(row.item().id()+" · "+row.item().kind()+" · "+row.item().player()));
+        });
+    }
+
+    private void review(Routes.Call c) {
+        UUID id = UUID.fromString(Inputs.accountId(c.arg(0)));
+        if (c.args.length==1) {
+            c.sensitive(id,appeals.find(c.actor(),id),row -> {
+                c.line(row.item());
+                c.say("appeal-message",row.message());
+                if (c.sender instanceof Player player) {
+                    var menus = app.menus;
+                    menus.show(player,"appeal-review",List.of(
+                            new Menus.Button(menus.label("appeal-approve"),Material.LIME_DYE,() -> prompt(c,player,row,true)),
+                            new Menus.Button(menus.label("appeal-deny"),Material.RED_DYE,() -> prompt(c,player,row,false))),0);
+                }
+            });
+            return;
+        }
+        boolean approve = switch (c.arg(1)) {
+            case "approve" -> true;
+            case "deny" -> false;
+            default -> throw new IllegalArgumentException("usage");
+        };
+        String response = c.tail(2);
+        c.await(appeals.find(c.actor(),id),row -> decide(c,row,approve,response));
+    }
+
+    private void prompt(Routes.Call c,Player player,Review row,boolean approve) {
+        var menus = app.menus;
+        String action = menus.label(approve ? "appeal-approve" : "appeal-deny");
+        menus.input(player,"appeal-response",response ->
+            menus.confirm(player,action+" "+row.item().id()+" "+Inputs.text(response),
+                    () -> c.safe(() -> decide(c,row,approve,response))));
+    }
+
+    private void decide(Routes.Call c,Review row,boolean approve,String response) {
+        c.require(c.entry.node());
+        c.await(appeals.decide(c.actor(),row,approve,response),state -> c.say("appeal-reviewed",row.item().id()));
+    }
+}

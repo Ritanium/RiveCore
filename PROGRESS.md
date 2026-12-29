@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 3 follow-up · case management. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 3 follow-up · appeals. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 3 follow-up — appeals.** Implement case-owner submissions, status and a guarded review queue with transactional decisions. Follow with configurable template escalation, then Phase 4 gaps.
+**Phase 3 follow-up — configurable escalation.** Implement opt-in, bounded template steps with same-scope counts and transaction-time policy checks. Test thresholds, revocation, races and startup validation. Then address Phase 4 costs, cooldowns and economy compatibility.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **3 follow-up · appeals** Schema 16 adds [appeals](docs/Moderation.md) with an owner-only status view, console relay, scoped queue, review menus and atomic approval/revocation. 80 tests passed plus PostgreSQL, MariaDB and MySQL races with one winning reviewer across two pools. Paper 93 upgraded the previous SQLite fixture. A restricted client submitted an appeal, saw pending, had a duplicate refused and saw approval and restored command access on reconnect. Cross-account submission failed. Saved the 183-command reference.
 - **3 follow-up · case management** [Moderation](docs/Moderation.md) adds single-case edits and revocations, scoped statistics and evidence menus. Stale confirmations fail. Audit new evidence IDs without copying URLs. Passed all 77 tests and Paper 93 command checks for an edit, revoke, rejected reactivation and statistics. A client received history, case and evidence inventories using older YAML files. Full click sequences still need live testing. Refreshed the 180-command sample.
 - **9k + rank metadata** Schema 15 adds rank flags, display name and custom metadata, privileged service reads and web and command editing. Native export/import retains metadata. 73 tests and all three SQL providers passed. Paper 93 with PlaceholderAPI 2.12.3 showed the visible VIP name and weight below a hidden moderator. An independent plugin observed actual permission transitions 00, 10, 11, 10, 00 on one client. See [fixture instructions](docs/DeveloperAPI.md).
 - **9k + rank tracks** [Promotion and demotion](docs/Permissions.md) move one step in a serialized transaction. Validate track, scope, both delegated ranks and immunity. Preserve expiry and reject conflicts. 72 tests passed including rollback. On Paper 93 a connected player alternated denied/allowed as expected across default, vip, mvp, vip and default. Verified read.grants metadata. Regenerated 177-command default sample.
@@ -46,7 +47,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 |---|---|---|
 | 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, final game-action outcomes and coverage review |
 | 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
-| 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus and keyed IP association | Appeals, escalation and additional live interaction tests |
+| 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals and keyed IP association | Escalation and additional live interaction tests |
 | 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |
 | 5 | Staff tools, visibility, duty, notes and ticket claims | Live transfers, third-party inventory and teleport hooks, privacy tests |
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |

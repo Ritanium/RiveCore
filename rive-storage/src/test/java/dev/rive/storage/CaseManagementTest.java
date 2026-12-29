@@ -94,6 +94,67 @@ class CaseManagementTest {
         assertTrue(service.statistics(staff).join().isEmpty());
     }
 
+    @Test void appealSubmissionIsBoundToOwnerAndOneDecision() {
+        var owner = new Actor(player.toString(),"Owner");
+        var appeals = new Appeals(db,access);
+        var item = service.issue(Actor.CONSOLE,player,"mute",Long.MAX_VALUE,"hub",false,"spam").join();
+        var id = item.id();
+        assertThrows(CompletionException.class,() -> appeals.submit(reviewer,id,"other account").join());
+        assertEquals(id,appeals.submit(owner,id,"context").join());
+        assertThrows(CompletionException.class,() -> appeals.submit(owner,id,"duplicate").join());
+        assertThrows(CompletionException.class,() -> appeals.status(reviewer,id).join());
+        assertEquals(Appeals.State.PENDING,appeals.status(owner,id).join().state());
+        var pending = appeals.pending(reviewer,1).join().getFirst();
+        assertEquals("context",pending.message());
+        assertThrows(CompletionException.class,() -> appeals.decide(owner,pending,true,"self").join());
+        allow("unmute",false);
+        assertThrows(CompletionException.class,() -> appeals.decide(reviewer,pending,true,"no access").join());
+        assertEquals(pending,appeals.find(reviewer,id).join());
+        assertEquals(item,service.details(id).join().orElseThrow());
+        allow("unmute",true);
+        var version = LiveChanges.after(db,0).join().revision();
+        assertEquals(Appeals.State.APPROVED,appeals.decide(reviewer,pending,true,"accepted").join());
+        assertEquals(Set.of(player),LiveChanges.after(db,version).join().sanctions());
+        assertEquals(new Appeals.Status(Appeals.State.APPROVED,"accepted"),appeals.status(owner,id).join());
+        assertTrue(service.active(player,"").join().isEmpty());
+        assertTrue(appeals.pending(reviewer,1).join().isEmpty());
+        assertThrows(CompletionException.class,() -> appeals.decide(Actor.CONSOLE,pending,false,"late").join());
+    }
+
+    @Test void appealScopeStaleSnapshotsAndIndependentReview() {
+        var appeals = new Appeals(db,access);
+        var local = service.issue(reviewer,player,"ban",Long.MAX_VALUE,"hub",false,"reason").join();
+        var global = service.issue(Actor.CONSOLE,player,"ban",Long.MAX_VALUE,"*",false,"global").join();
+        for (var item : List.of(local,global)) appeals.submit(Actor.CONSOLE,item.id(),"relayed").join();
+        assertEquals(1,appeals.pending(reviewer,1).join().size());
+        assertEquals(2,appeals.pending(Actor.CONSOLE,1).join().size());
+        var other = appeals.find(Actor.CONSOLE,global.id()).join();
+        assertThrows(CompletionException.class,() -> appeals.decide(reviewer,other,false,"other scope").join());
+        var original = appeals.find(reviewer,local.id()).join();
+        assertThrows(CompletionException.class,() -> appeals.decide(reviewer,original,false,"issuer").join());
+        service.edit(Actor.CONSOLE,local,"keep","changed").join();
+        assertThrows(CompletionException.class,() -> appeals.decide(Actor.CONSOLE,original,true,"stale").join());
+        var updated = appeals.find(Actor.CONSOLE,local.id()).join();
+        assertEquals(Appeals.State.DENIED,appeals.decide(Actor.CONSOLE,updated,false,"confirmed").join());
+        assertEquals(2,service.active(player,"").join().size());
+        service.revoke(Actor.CONSOLE,player,"ban","internal notes").join();
+        assertTrue(appeals.pending(Actor.CONSOLE,1).join().isEmpty());
+        assertEquals(new Appeals.Status(Appeals.State.REVOKED,""),appeals.status(Actor.CONSOLE,global.id()).join());
+        assertEquals(new Appeals.Status(Appeals.State.DENIED,"confirmed"),appeals.status(Actor.CONSOLE,local.id()).join());
+    }
+
+    @Test void decisionFailureRollsBackRevocation() {
+        var appeals = new Appeals(db,access);
+        var item = service.issue(Actor.CONSOLE,player,"mute",Long.MAX_VALUE,"hub",false,"review").join();
+        appeals.submit(Actor.CONSOLE,item.id(),"relay").join();
+        var pending = appeals.find(reviewer,item.id()).join();
+        db.write(tx -> tx.update("CREATE TRIGGER refuse_decision BEFORE UPDATE ON punishment_appeals "
+                +"BEGIN SELECT RAISE(ABORT,'rejected'); END")).join();
+        assertThrows(CompletionException.class,() -> appeals.decide(reviewer,pending,true,"test").join());
+        assertEquals(item,service.details(item.id()).join().orElseThrow());
+        assertEquals(pending,appeals.find(reviewer,item.id()).join());
+    }
+
     @Test void evidenceIsValidatedAndAuditedWithoutTheLink() {
         var item = service.issue(reviewer,player,"warn",0,"hub",false,"spam").join();
         for (String link : List.of("http://example.com/","https://a:b@example.com/","https:/example.com/"))

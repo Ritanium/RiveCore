@@ -17,6 +17,11 @@ punish: Apply punishment
 reports: Reports
 history: History
 case-info: Punishment details
+appeals: Pending appeals
+appeal-review: Review appeal
+appeal-approve: Approve and revoke
+appeal-deny: Deny appeal
+appeal-response: Enter a response for the player in chat, or type cancel
 case-edit: Edit case
 case-revoke: Revoke case
 case-keep: Keep current expiry

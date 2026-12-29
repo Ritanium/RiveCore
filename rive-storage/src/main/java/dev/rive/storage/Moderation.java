@@ -14,7 +14,7 @@ public final class Moderation implements PunishmentService {
     public Moderation(Database db,Access access) {this(db,access,db.journal());}
     Moderation(Database db,Access access,Database.Journal journal) {
         this.journal=journal; this.db=db; this.access=access; }
-    private static Case row(ResultSet r) throws SQLException {
+    static Case row(ResultSet r) throws SQLException {
         return new Case(UUID.fromString(r.getString(1)),UUID.fromString(r.getString(2)),r.getString(3),r.getString(4),
                 r.getString(5),r.getLong(6),r.getLong(7),r.getString(8),r.getInt(9)==1,r.getString(11),r.getLong(12),r.getString(13));
     }

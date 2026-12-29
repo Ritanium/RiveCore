@@ -1,6 +1,6 @@
 # RiveCore command and permission reference
 
-Generated at Paper registration. Changes to this file are overwritten. The 180 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
+Generated at Paper registration. Changes to this file are overwritten. The 183 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
 
 | Usage | Module | Configured aliases | Short label registered | Entry permission |
 |---|---|---|---|---|
@@ -8,6 +8,8 @@ Generated at Paper registration. Changes to this file are overwritten. The 180 e
 | `/afk` | `essentials` | — | Yes | `rivecore.command.afk` |
 | `/alerts` | `staff` | — | Yes | `rivecore.command.alerts` |
 | `/anvil` | `essentials` | — | Yes | `rivecore.command.anvil` |
+| `/appeal <case-id> [message]` | `moderation` | — | Yes | Public |
+| `/appeals [page]` | `moderation` | — | Yes | `rivecore.punishment.appeal.review` |
 | `/audit [player\|staff\|action\|server] [value] [from=instant] [until=instant]` | `core` | — | Yes | `rivecore.admin.audit` |
 | `/back` | `teleportation` | — | Yes | `rivecore.command.back` |
 | `/balance [player] [currency]` | `economy` | `bal` | Yes | `rivecore.command.balance` |
@@ -115,6 +117,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 180 e
 | `/request <message>` | `reports` | — | Yes | `rivecore.command.request` |
 | `/restart` | `essentials` | — | Yes | `rivecore.command.restart` |
 | `/restrict <player> <duration> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.restrict` |
+| `/reviewappeal <case-id> [approve\|deny <response>]` | `moderation` | — | Yes | `rivecore.punishment.appeal.review` |
 | `/revokepunishment <id> [reason]` | `moderation` | — | Yes | `rivecore.punishment.revoke` |
 | `/rivecore [help\|version\|status\|modules\|diagnostics\|debug\|reload\|editor\|migrate\|import\|export]` | `core` | `rive` | Yes | Public |
 | `/rtp` | `teleportation` | — | Yes | `rivecore.command.rtp` |
@@ -377,6 +380,7 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.kit.<kit>` | `List or claim a kit` |
 | `rivecore.permission.manage` | `/permission` |
 | `rivecore.policy.root` | `Edit ranks and rules or write through the panel` |
+| `rivecore.punishment.appeal.review` | `/appeals, /reviewappeal` |
 | `rivecore.punishment.ban` | `/ban, /tempban, Moderation authority` |
 | `rivecore.punishment.blacklist` | `/blacklist, Moderation authority` |
 | `rivecore.punishment.edit` | `/editpunishment` |
