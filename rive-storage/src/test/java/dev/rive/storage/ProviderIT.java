@@ -92,6 +92,26 @@ class ProviderIT {
             var rightCase=remoteModeration.escalate(Actor.CONSOLE,alice,rule,false,null);
             assertEquals(Set.of("warn","mute"),Set.of(leftCase.join().kind(),rightCase.join().kind()));
 
+            var hubPresence=new NetworkPresence(primary,java.time.Clock.systemUTC(),5);
+            var gamePresence=new NetworkPresence(other,java.time.Clock.systemUTC(),15);
+            hubPresence.heartbeat(100,20,Set.of()).join();
+            gamePresence.heartbeat(100,20,Set.of()).join();
+            var arriving=new Profiles(other,true);
+            var departing=new Profiles(primary,true);
+            var visitor=UUID.randomUUID();
+            var original=UUID.randomUUID();
+            var transfer=UUID.randomUUID();
+            long login=System.currentTimeMillis();
+            departing.join(visitor,"Visitor",original,login).join();
+            arriving.join(visitor,"Visitor",transfer,login+2).join();
+            departing.leave(visitor,original,login+1).join();
+            assertEquals(List.of(new NetworkPresence.Online(visitor,"Visitor","game")),hubPresence.online("VISITOR",0).join());
+            assertTrue(gamePresence.visibility(visitor,transfer,"Visitor",true).join());
+            assertTrue(hubPresence.online("Visitor",0).join().isEmpty());
+            arriving.leave(visitor,transfer,login+3).join();
+            gamePresence.reset().join();
+            hubPresence.reset().join();
+
             var firstQueue=new Tickets(primary,0);
             var secondQueue=new Tickets(other,0);
             var reviewer=new Actor(UUID.randomUUID().toString(),"Reviewer");

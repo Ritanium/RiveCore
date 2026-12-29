@@ -9,8 +9,11 @@ import java.sql.*;
 public final class Profiles implements ProfileService, RiveAPI {
     private final Database db;
     private final Observations observations;
-    public Profiles(Database db) {
+    private final boolean network;
+    public Profiles(Database db) {this(db,false);}
+    public Profiles(Database db,boolean network) {
         this.db=db;
+        this.network=network;
         observations=new Observations(db,System::currentTimeMillis);
     }
     public Observations observations() { return observations; }
@@ -46,6 +49,7 @@ public final class Profiles implements ProfileService, RiveAPI {
             if (old.isEmpty() || !old.get().name().equals(name))
                 tx.update("INSERT INTO username_history VALUES (?,?,?)", id, name, now);
             tx.update("INSERT INTO player_sessions VALUES (?,?,?,?,NULL)", session, id, db.server(), now);
+            if (network) NetworkPresence.join(tx,db.server(),id,session,name,now);
             return tx.first("SELECT * FROM players WHERE id=?", Profiles::profile, id).orElseThrow();
         }).thenApply(loaded->{observations.loaded(id);return loaded;});
     }
@@ -55,8 +59,9 @@ public final class Profiles implements ProfileService, RiveAPI {
                     r -> r.getLong(1), session, id);
             if (start.isEmpty()) return 0;
             tx.update("UPDATE player_sessions SET ended=? WHERE id=?", now, session);
-            return tx.update("UPDATE players SET last_seen=?,played=played+? WHERE id=?",
-                    now, Math.max(0, now - start.get()), id);
+            if (network) NetworkPresence.leave(tx,id,session);
+            return tx.update("UPDATE players SET last_seen=CASE WHEN last_seen>? THEN last_seen ELSE ? END,played=played+? WHERE id=?",
+                    now,now,Math.max(0,now-start.get()),id);
         });
     }
 }

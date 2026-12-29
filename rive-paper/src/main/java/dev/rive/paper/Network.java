@@ -3,6 +3,8 @@ package dev.rive.paper;
 import dev.rive.api.NetworkService;
 import dev.rive.common.*;
 import dev.rive.storage.Database.Delta;
+import dev.rive.storage.NetworkPresence;
+import java.time.Clock;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
@@ -12,23 +14,24 @@ import org.bukkit.event.*;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.plugin.ServicePriority;
 
-final class Network implements Listener,NetworkService,AutoCloseable {
+final class Network implements Listener,NetworkService {
     private static final String CHANNEL="rivecore:transfer";
     private final RiveCore app;
     private final String server;
     private final RedisBus redis;
     private final Envelope channel;
     private final List<String> destinations;
+    final NetworkPresence presence;
     private final int interval;
     private volatile int total;
-    private final java.util.concurrent.atomic.AtomicBoolean publishing=new java.util.concurrent.atomic.AtomicBoolean();
+    private CompletableFuture<Void> publishing=CompletableFuture.completedFuture(null);
     Network(RiveCore app) {
         this.app=app;
         server=app.db.server();
         var cfg=app.cfg.load("network");
         var sync=app.cfg.load("redis");
         interval=cfg.getInt("heartbeat-seconds");
-        if (interval<5 || interval>300) throw new IllegalArgumentException("heartbeat");
+        presence=new NetworkPresence(app.db,Clock.systemUTC(),interval);
         destinations=cfg.getStringList("servers").stream().map(Inputs::name).toList();
         channel=cfg.getBoolean("velocity")?new Envelope(System.getenv("RIVE_TRANSFER_KEY")):null;
         redis=sync.getBoolean("enabled")?new RedisBus(server,sync.getString("channel"),app.getLogger(),
@@ -42,7 +45,6 @@ final class Network implements Listener,NetworkService,AutoCloseable {
         });
         Bukkit.getPluginManager().registerEvents(this,app);
         Bukkit.getServicesManager().register(NetworkService.class,this,app,ServicePriority.Normal);
-        Bukkit.getScheduler().runTaskTimer(app,this::heartbeat,20L,interval*20L);
         var routes=app.routes;
         if (channel!=null) {
             Bukkit.getMessenger().registerOutgoingPluginChannel(app,CHANNEL);
@@ -69,11 +71,13 @@ final class Network implements Listener,NetworkService,AutoCloseable {
                 Bukkit.getOnlinePlayers().forEach(p->p.sendMessage(app.cfg.text("broadcast",msg)));
             });
         });
-        for (String label:List.of("glist","find")) routes.add("network",label,label.equals("find")?"<name>":"",c->{
-            String target=label.equals("find")?c.arg(0):"";
-            c.await(app.db.read(tx->tx.rows("SELECT p.username,p.server_name FROM presence p JOIN servers s ON p.server_name=s.id "
-                    +"WHERE s.heartbeat>? AND (p.username=? OR ?='') ORDER BY p.username LIMIT 100",
-                    r->r.getString(1)+" @ "+r.getString(2),cutoff(),target,target)),c::line);
+        for (String label:List.of("glist","find")) routes.add("network",label,label.equals("find")?"<name>":"[page]",c->{
+            boolean find=label.equals("find");
+            var target=find?c.arg(0):"";
+            int offset=find?0:100*(Utilities.number(c.opt(0,"1"),1,10000)-1);
+            c.await(presence.online(target,offset),rows->c.line(rows.stream()
+                    .filter(row->app.staff==null || !app.staff.vanished(row.id()))
+                    .map(row->row.username()+" @ "+row.server()).toList()));
         });
         for (String label:List.of("maintenance","networkwhitelist")) routes.add("network",label,"<on|off|add|remove> [uuid]",c->{
             String op=c.arg(0);
@@ -89,11 +93,9 @@ final class Network implements Listener,NetworkService,AutoCloseable {
             }),ok->c.done());
         });
     }
-    private long cutoff() {return System.currentTimeMillis()-interval*3000L;}
-    @Override public CompletableFuture<List<Server>> servers() {
-        return app.db.read(tx->tx.rows("SELECT * FROM servers WHERE heartbeat>? ORDER BY id",
-                r->new Server(r.getString(1),r.getLong(2),r.getInt(3),r.getInt(4),r.getDouble(5)),cutoff()));
-    }
+    CompletableFuture<Void> initialize() {return presence.reset();}
+    void start() {Bukkit.getScheduler().runTaskTimer(app,this::heartbeat,1L,interval*20L);}
+    @Override public CompletableFuture<List<Server>> servers() {return presence.servers();}
     int count() {return total;}
     void chat(String kind,String message) {if (redis!=null) redis.send(kind,message);}
     private void receive(Envelope.Message msg) {
@@ -131,33 +133,21 @@ final class Network implements Listener,NetworkService,AutoCloseable {
         }
     }
     private void heartbeat() {
-        if (!app.ready || !publishing.compareAndSet(false,true)) return;
-        var users=new HashMap<UUID,String>();
-        for (var p:Bukkit.getOnlinePlayers()) if (app.staff==null || !app.staff.vanished(p.getUniqueId()))
-            users.put(p.getUniqueId(),p.getName());
-        double tps=Bukkit.getTPS()[0];
-        int max=Bukkit.getMaxPlayers();
-        app.db.write(tx->{
-            tx.update("DELETE FROM presence WHERE server_name=?",server);
-            tx.update("DELETE FROM servers WHERE id=?",server);
-            tx.update("INSERT INTO servers VALUES (?,?,?,?,?)",server,System.currentTimeMillis(),users.size(),max,tps);
-            for(var user:users.entrySet()) tx.update("INSERT INTO presence VALUES (?,?,?)",user.getKey(),server,user.getValue());
-            return tx.rows("SELECT id,online_count FROM servers WHERE heartbeat>?",r->Map.entry(r.getString(1),r.getInt(2)),cutoff());
-        }).thenAccept(rows->{
-            total=rows.stream().mapToInt(Map.Entry::getValue).sum();
+        if (!app.ready || !publishing.isDone()) return;
+        var connected=new HashSet<UUID>();
+        for (var player:Bukkit.getOnlinePlayers()) connected.add(player.getUniqueId());
+        publishing=presence.heartbeat(Bukkit.getMaxPlayers(),Bukkit.getTPS()[0],connected).thenAccept(rows->{
+            total=rows.stream().mapToInt(Server::online).sum();
             var ids=new HashSet<String>();
-            rows.forEach(row->ids.add(row.getKey()));
+            rows.forEach(row->ids.add(row.id()));
             app.profiles.observations().servers(ids);
-        }).whenComplete((ok,failure)->{
-            publishing.set(false);
-            if (failure!=null) app.getLogger().warning("Network heartbeat unavailable");
+        }).exceptionally(failure->{
+            app.getLogger().warning("Network heartbeat unavailable");
+            return null;
         });
     }
-    @Override public void close() {
+    CompletableFuture<Void> stop() {
         if (redis!=null) redis.close();
-        if (app.db!=null) app.db.write(tx->{
-            tx.update("DELETE FROM presence WHERE server_name=?",server);
-            return tx.update("DELETE FROM servers WHERE id=?",server);
-        });
+        return publishing.thenCompose(ignored->presence.reset());
     }
 }

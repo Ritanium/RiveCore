@@ -13,13 +13,13 @@ final class Controller {
     private final Editor editor;
     private static final Map<String,String> PAGES=Map.ofEntries(
         Map.entry("players","SELECT username,id,first_join,last_seen,played FROM players ORDER BY last_seen DESC"),
-        Map.entry("online","SELECT username,server_name FROM presence ORDER BY username"),
+        Map.entry("online","SELECT p.username,p.server_name FROM presence p JOIN servers s ON s.id=p.server_name WHERE s.valid_until>? AND p.username<>'' ORDER BY p.username,p.id"),
         Map.entry("ranks","SELECT id,weight,prefix,suffix,color FROM ranks ORDER BY weight DESC"),
         Map.entry("grants","SELECT player,rank_id,scope,ends,revoked_at,id FROM rank_grants ORDER BY created DESC"),
         Map.entry("punishments","SELECT player,kind,scope,issuer,expires,revoked_at,id FROM punishments ORDER BY created DESC"),
         Map.entry("reports","SELECT category,priority,creator,target,reason,assignee,created,resolved,resolution,server_name,id FROM reports ORDER BY created DESC,id"),
         Map.entry("staff","SELECT player,server_name,started,ended,return_pending FROM staff_sessions ORDER BY started DESC"),
-        Map.entry("servers","SELECT id,online_count,capacity,tps,heartbeat FROM servers ORDER BY id"),
+        Map.entry("servers","SELECT id,online_count,capacity,tps,heartbeat FROM servers WHERE valid_until>? ORDER BY id"),
         Map.entry("economy","SELECT currency,COUNT(*) AS accounts,SUM(amount) AS minor_units FROM balances GROUP BY currency"),
         Map.entry("audit","SELECT recorded,actor_name,subject_id,action_name,server_name,outcome FROM audit_logs ORDER BY recorded DESC"));
     Controller(Database db,Editor editor) {this.db=db;this.editor=editor;}
@@ -42,12 +42,14 @@ final class Controller {
     @GetMapping("/data/{page}") List<Map<String,String>> rows(@PathVariable("page") String page,
             @RequestParam(name="offset",defaultValue="0") int offset) {
         if (!PAGES.containsKey(page) || offset<0 || offset>1000000) throw new IllegalArgumentException();
+        Object[] args=page.equals("online") || page.equals("servers")
+                ? new Object[]{System.currentTimeMillis(),offset} : new Object[]{offset};
         return db.read(tx->tx.rows(PAGES.get(page)+" LIMIT 50 OFFSET ?",r->{
             Map<String,String> row=new LinkedHashMap<>();
             for(int i=1;i<=r.getMetaData().getColumnCount();i++)
                 row.put(r.getMetaData().getColumnLabel(i),Objects.toString(r.getObject(i),""));
             return row;
-        },offset)).join();
+        },args)).join();
     }
     @GetMapping("/policy") Editor.Preview policy(@RequestParam("kind") String kind,@RequestParam("owner") String owner) {
         return editor.preview(kind,owner).join();

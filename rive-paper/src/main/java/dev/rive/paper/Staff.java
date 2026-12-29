@@ -188,6 +188,7 @@ final class Staff implements Listener, StaffService {
             collision.remove(id);
             for (var viewer:Bukkit.getOnlinePlayers()) if (viewer!=p) viewer.showPlayer(app,p);
         }
+        app.visibility(p,hide);
         app.profiles.observations().visibility(id,hide);
     }
     @EventHandler(priority=EventPriority.LOWEST) public void join(PlayerJoinEvent e) {

@@ -37,13 +37,14 @@ public final class RiveCore extends JavaPlugin implements Listener {
     volatile boolean ready;
     private volatile boolean stopping;
     private final Map<UUID,CompletableFuture<UUID>> sessions = new HashMap<>();
+    private final Set<CompletableFuture<?>> closing=ConcurrentHashMap.newKeySet();
 
     @Override public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
         try {
             cfg = new Config(this);
             db = new Database(cfg.settings, getLogger());
-            profiles = new Profiles(db);
+            profiles = new Profiles(db,cfg.enabled("network"));
             audit = new AuditTrail(db);
             staffLogin = new StaffLogin(this);
             routes = new Routes(this);
@@ -80,7 +81,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (integrations.enabled() || cfg.enabled("network"))
                 Bukkit.getScheduler().runTaskTimer(this,new LiveRefresh(this),100,100);
             routes.register();
-            db.open().thenCompose(v -> new Editor(db).invalidateServerSessions())
+            db.open().thenCompose(v -> network==null ? CompletableFuture.completedFuture(null) : network.initialize())
+                    .thenCompose(v -> new Editor(db).invalidateServerSessions())
                     .thenCompose(v -> permissions==null ? CompletableFuture.completedFuture(null) : permissions.init()).whenComplete((v, err) -> main(() -> {
                 if (err != null) { failed(err); return; }
                 var services=Bukkit.getServicesManager();
@@ -97,6 +99,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
                             .exceptionally(ex->{getLogger().warning("Expiry notifications delayed");return null;});
                 },20L,20L);
                 ready = true;
+                if (network!=null) network.start();
                 services.register(RiveAPI.class,profiles,this,ServicePriority.Normal);
                 integrations.notify("server.start","");
                 getLogger().info("RiveCore ready on " + db.server());
@@ -132,17 +135,37 @@ public final class RiveCore extends JavaPlugin implements Listener {
             });
         });
     }
+    // Preserve the order of visibility changes and logout, even while login SQL is still completing.
+    void visibility(org.bukkit.entity.Player player,boolean hidden) {
+        if (network==null || !ready) return;
+        var id=player.getUniqueId();
+        var name=player.getName();
+        sessions.computeIfPresent(id,(key,opened)->opened.thenCompose(session->
+                network.presence.visibility(id,session,name,hidden).handle((updated,error)->{
+                    if (error!=null || !updated) main(()->{
+                        if (player.isOnline() && Bukkit.getPlayer(id)==player) {
+                            getLogger().warning("Network presence update failed for "+id);
+                            player.kick(cfg.text("unavailable",""));
+                        }
+                    });
+                    return session;
+                })));
+    }
     private void leave(UUID id) {
         var open = sessions.remove(id);
         long now = System.currentTimeMillis();
-        if (open != null) open.thenCompose(session -> profiles.leave(id, session, now))
-                .exceptionally(e -> { getLogger().log(Level.WARNING, "Cannot close session for " + id); return 0; });
+        if (open==null) return;
+        var done=open.thenCompose(session -> profiles.leave(id,session,now))
+                .exceptionally(e -> {getLogger().log(Level.WARNING,"Cannot close session for "+id);return 0;});
+        closing.add(done);
+        done.whenComplete((ok,error)->closing.remove(done));
     }
     @EventHandler public void quit(PlayerQuitEvent event) { leave(event.getPlayer().getUniqueId()); }
     @Override public void onDisable() {
         stopping = true;
         ready = false;
-        var drained=CompletableFuture.allOf(
+        var operations=CompletableFuture.allOf(
+                network==null?CompletableFuture.completedFuture(null):network.stop(),
                 kits==null?CompletableFuture.completedFuture(null):kits.stop(),
                 utilities==null?CompletableFuture.completedFuture(null):utilities.stop());
         if (displays!=null) displays.close();
@@ -150,16 +173,16 @@ public final class RiveCore extends JavaPlugin implements Listener {
         if (staffLogin!=null) staffLogin.close();
         if (transfers!=null) transfers.close();
         if (integrations!=null) integrations.close();
-        if (network!=null) network.close();
         if (staff!=null) staff.close();
         if (permissions!=null) permissions.close();
         Bukkit.getScheduler().cancelTasks(this);
         Bukkit.getServicesManager().unregisterAll(this);
         List.copyOf(sessions.keySet()).forEach(this::leave);
+        var drained=CompletableFuture.allOf(operations,CompletableFuture.allOf(closing.toArray(CompletableFuture[]::new)));
         if (db!=null) Thread.ofPlatform().name("rive-shutdown").start(()->{
             try {drained.get(15,TimeUnit.SECONDS);}
             catch (InterruptedException ex) {Thread.currentThread().interrupt();}
-            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Unsettled kit or command claims at shutdown");}
+            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Pending network or delivery operations at shutdown");}
             finally {db.close();}
         });
     }

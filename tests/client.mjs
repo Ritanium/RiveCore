@@ -1,4 +1,4 @@
-// Minimal loopback-only Java 26.4.1 client for a disposable offline test server.
+// Minimal loopback-only Java 26.4.1 client for disposable offline Paper and Velocity fixtures.
 import net from 'node:net'
 import { randomBytes } from 'node:crypto'
 
@@ -16,17 +16,19 @@ function read(b) {
   }
   return [null, 0]
 }
-const socket = net.createConnection(25584, '127.0.0.1')
+const proxy = process.env.RIVE_TEST_PROXY === '1'
+const port = proxy ? 25585 : 25584
+const socket = net.createConnection(port, '127.0.0.1')
 const name = process.argv[2] || 'RiveTest'
 const send = (id,...parts) => {
   const buf = Buffer.concat([num(id), ...parts])
   socket.write(Buffer.concat([num(buf.length), buf]))
 }
 socket.on('connect', () => {
-  send(0,num(779),string('localhost'),Buffer.from([99,240,2]))
+  send(0,num(779),string('localhost'),Buffer.from([port >> 8,port & 255,2]))
   send(0,string(name),randomBytes(16))
 })
-let stage = 'login', input = Buffer.alloc(0)
+let stage = 'login', input = Buffer.alloc(0), started = false
 socket.on('data', chunk => {
   input = Buffer.concat([input,chunk])
   while (input.length) {
@@ -63,12 +65,23 @@ socket.on('data', chunk => {
       if (id === 46) send(28,body)
       if (id === 70 && process.env.RIVE_TEST_RESPAWN === '1') send(12,num(0))
       if (id === 74) { const i=read(body)[1]; send(0,body.subarray(0,i+24),body.subarray(i+48,i+56)); send(44) }
+      // A Velocity backend switch re-enters configuration on the same connection.
+      if (id === 121 && proxy) { send(16); stage='config' }
       if (id === 125) console.log(body.toString('utf8').replace(/[^ -~]+/g,' '))
       if (id === 51) {
         console.log('joined', name)
         // Reconnecting on the death screen may not send another death packet.
         if (process.env.RIVE_TEST_RESPAWN === '1') setTimeout(() => send(12,num(0)),750)
-        process.argv.slice(3).forEach((cmd,i) => setTimeout(() => send(7,string(cmd)),1500+i*1000))
+        if (started) continue
+        started = true
+        const commands = process.argv.slice(3)
+        function next() {
+          if (!commands.length || socket.destroyed) return
+          if (stage !== 'play') { setTimeout(next,100); return }
+          send(7,string(commands.shift()))
+          setTimeout(next,1000)
+        }
+        setTimeout(next,1500)
       }
     }
   }

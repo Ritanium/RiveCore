@@ -35,6 +35,9 @@ public class WebSmoke {
             call(http,"api/me",token,false,200);
             call(http,"api/summary",token,false,200);
             call(http,"api/data/audit",token,false,200);
+            call(http,"api/data/online",token,false,200);
+            call(http,"api/data/servers",token,false,200);
+            call(http,"api/data/reports",token,false,200);
             call(http,"api/policy?kind=rank&owner=default",token,false,200);
             String request="""
                     {"operation":"punish.ban","target":"bb5f4590-d8e9-3b38-a12f-0947cf4bc540","value":"","duration":"2m","reason":"loopback test"}
