@@ -31,6 +31,12 @@ session-minutes: 240
 
 The disposable offline client in tests/client.mjs accepts RIVE_TEST_FACTOR for loopback dialog tests only. Use a fresh synthetic credential. Verify admission, then reconnect with the spent value and confirm the server rejects it before join.
 
+### Private forwarding regression
+
+Use the [two-backend fixture](Operations.md) on a machine where both 127.0.0.1 and 127.0.0.2 are available. Use the default English messages. Enroll only the disposable RiveTest account on both backends with a fresh shared TOTP secret and two different disposable recovery digests. Set `staff-networks: ['127.0.0.1/32']` on each backend and grant RiveTest `rivecore.command.glist` and `rivecore.command.server`.
+
+Run `node tests/proxy-login-test.mjs` with three test environment values supplied by the fixture. `RIVE_TEST_FACTOR` is the current six-digit code, `RIVE_TEST_NEXT_FACTOR` is the first recovery value and `RIVE_TEST_DENIED_FACTOR` is the second recovery value. The test expects a separate prompt on transfer, refuses the used recovery value on the original backend, and checks the disallowed loopback source is rejected before any prompt. Use fresh values for each run. Never supply operator secrets or use public servers.
+
 References include [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.html), [Paper dialogs](https://docs.papermc.io/paper/dev/dialogs/) and [OWASP MFA guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 
 ## Optional network restrictions

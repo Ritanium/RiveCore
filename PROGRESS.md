@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 8 follow-up · Discord role delivery. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 8 follow-up · forwarded staff login. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 8 follow-up — staff entry.** Test pre-world authentication and staff CIDR checks through the private modern-forwarding Velocity fixture. Use only synthetic factors, verify a backend switch requires a fresh factor and confirm fail-closed behavior. Then address unverified migration formats.
+**Phase 8 follow-up — migration coverage.** Inspect a documented open-source punishment export schema, support a validated subset through the existing reviewed import pipeline and test duplicate detection, preview rollback and original preservation. Then run the Phase 9 verification and release review.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **8 follow-up · forwarded staff login** [Proxy login test](docs/Security.md) passed on two private Paper 93 backends with Velocity 4.4.1 build 1, PostgreSQL and Redis. A synthetic TOTP admitted RiveTest on lobby. A new dialog and recovery code admitted the transfer. Reusing it on lobby failed before entry. A second loopback address was rejected before any dialog. Fixed the client's assumption about compound field order. Node syntax checks passed. No JVM sources changed since the 136-test build. Offline test identities only, no real authenticator or remote deployment.
 - **8 follow-up · Discord role delivery** [Discord role delivery](docs/Discord.md) now binds queued operations to the original account link for 30 seconds and verifies both permissions and grant scope again before each change. Build and 136 tests passed. Local tests covered stale mappings, expiry, revocations, other backends, new grants, unlink and relink. No live Discord requests. Changes in flight can still finish. Reconciliation remains on demand.
 - **8 follow-up · panel** [Web panel](docs/Web.md) now clears expired sessions even with unsaved edits. Added mobile section selection, labeled mobile records, state comparisons and conflict review. 134 tests and the build passed. Packaged HTTPS and three isolated Chrome contexts verified viewer controls, edit removal, canceled navigation, a 409 and reviewed retry, simulated client expiry, audit, theme and sign-out. Checked widths from 320 to 1360 pixels. The optional browser runner requires Chrome or RIVE_CHROME. No deployment or real operator credentials.
 - **7 follow-up · display controls** [Scoreboard and tablist](docs/Operations.md) add server/world overrides, below-name metrics and viewer preferences. Per-viewer teams react to visibility changes. Clean build, all 133 tests, archive checks and packaged HTTPS passed. Two Paper 93 clients verified layout layers, animation with static lines sent once, real-name score suppression on alias, VIP → default → VIP sort order, vanish counts and removal, and persisted sidebar and banner settings. No graphical client or competing display plugin verified.
@@ -68,7 +69,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
 | 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
-| 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Further browser coverage, live Discord and authenticator testing, forwarding and additional source formats |
+| 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Further browser coverage, live Discord and authenticator testing, remote forwarding and additional source formats |
 | 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
