@@ -86,6 +86,12 @@ class ProviderIT {
             assertEquals(accepted,moderation.details(edited.id()).join().orElseThrow().revokedAt()!=0);
             assertTrue(moderation.statistics(null).join().stream().anyMatch(row->row.kind().equals("mute") && row.total()>0));
 
+            var rule=new Escalation("spam","spam",60000,List.of(Escalation.Step.parse("warn"),Escalation.Step.parse("mute 1h")));
+            var remoteModeration=new Moderation(other,new Access(other,List.of()));
+            var leftCase=moderation.escalate(Actor.CONSOLE,alice,rule,false,null);
+            var rightCase=remoteModeration.escalate(Actor.CONSOLE,alice,rule,false,null);
+            assertEquals(Set.of("warn","mute"),Set.of(leftCase.join().kind(),rightCase.join().kind()));
+
             var source=new KitClaims(primary,java.time.Clock.systemUTC());
             var remote=new KitClaims(other,java.time.Clock.systemUTC());
             String kit="kit-"+UUID.randomUUID();

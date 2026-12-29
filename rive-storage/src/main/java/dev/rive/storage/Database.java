@@ -13,7 +13,7 @@ import java.util.logging.*;
 
 public final class Database implements AutoCloseable {
     @FunctionalInterface public interface Work<T> { T run(Sql tx) throws SQLException; }
-    static final int SCHEMA_VERSION=16;
+    static final int SCHEMA_VERSION=17;
     private final Settings settings;
     private final Logger logger;
     private final ExecutorService pool;

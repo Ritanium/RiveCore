@@ -121,15 +121,51 @@ public final class Moderation implements PunishmentService {
             var staff=access.guard(tx,actor,player,"rivecore.punishment."+kind);
             if (staff!=null && (!scope.equals(journal.server()) || silent && !staff.check("rivecore.punishment.silent").allowed()))
                 throw new IllegalArgumentException("denied");
-            String key = kind.equals("ipban") ? tx.first("SELECT address_key FROM login_history WHERE player=? ORDER BY recorded DESC LIMIT 1",
-                    r -> r.getString(1),player).orElseThrow(() -> new IllegalArgumentException("unknown")) : "";
-            var id=UUID.randomUUID();
-            long now=System.currentTimeMillis();
-            long end=kind.equals("warn") || kind.equals("kick") ? now : expiry;
-            var item=new Case(id,player,kind,actor.id(),reason,now,end,scope,silent,"",0,"");
-            tx.update("INSERT INTO punishments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",id,player,kind,actor.id(),reason,
-                    now,end,scope,silent?1:0,key,"",0,"");
+            var item=insert(tx,actor,player,kind,expiry,scope,silent,reason,System.currentTimeMillis());
             return new Delta<>(item,"",item.toString());
+        });
+    }
+
+    private static Case insert(Sql tx,Actor actor,UUID player,String kind,long expiry,String scope,
+                               boolean silent,String reason,long now) throws SQLException {
+        String key = kind.equals("ipban") ? tx.first("SELECT address_key FROM login_history WHERE player=? ORDER BY recorded DESC LIMIT 1",
+                r -> r.getString(1),player).orElseThrow(() -> new IllegalArgumentException("unknown")) : "";
+        UUID id=UUID.randomUUID();
+        long end=kind.equals("warn") || kind.equals("kick") ? now : expiry;
+        if (tx.update("INSERT INTO punishments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",id,player,kind,actor.id(),reason,
+                now,end,scope,silent?1:0,key,"",0,"")!=1) throw new SQLException("Missing punishment");
+        return new Case(id,player,kind,actor.id(),reason,now,end,scope,silent,"",0,"");
+    }
+
+    private Escalation.Step next(Sql tx,Actor actor,UUID player,Escalation rule,boolean silent,long now) throws SQLException {
+        var staff=access.guard(tx,actor,player,"rivecore.punishment.punish");
+        if (staff!=null && (!staff.check(rule.permission()).allowed()
+                || silent && !staff.check("rivecore.punishment.silent").allowed()))
+            throw new IllegalArgumentException("denied");
+        int previous=tx.rows("SELECT p.id FROM punishments p JOIN punishment_templates t ON t.punishment=p.id "
+                +"WHERE p.player=? AND p.scope=? AND p.revoked_at=0 AND p.created>? AND p.created<=? "
+                +"AND t.template_key=? LIMIT ?",r -> r.getString(1),player,actor.console()?"*":journal.server(),
+                now-rule.window(),now,rule.key(),rule.steps().size()-1).size();
+        var step=rule.steps().get(previous);
+        if (staff!=null && !staff.check("rivecore.punishment."+step.kind()).allowed())
+            throw new IllegalArgumentException("denied");
+        return step;
+    }
+
+    public CompletableFuture<Escalation.Step> preview(Actor actor,UUID player,Escalation rule,boolean silent) {
+        return db.read(tx -> next(tx,actor,player,rule,silent,System.currentTimeMillis()));
+    }
+
+    public CompletableFuture<Case> escalate(Actor actor,UUID player,Escalation rule,boolean silent,Escalation.Step expected) {
+        return journal.change(actor,player.toString(),"punish.escalate",rule.reason(),tx -> {
+            long now=System.currentTimeMillis();
+            var step=next(tx,actor,player,rule,silent,now);
+            if (expected!=null && !step.equals(expected)) throw new IllegalArgumentException("conflict");
+            long expires=step.duration().isEmpty()?now:Inputs.until(step.duration(),now);
+            var item=insert(tx,actor,player,step.kind(),expires,actor.console()?"*":journal.server(),silent,rule.reason(),now);
+            if (tx.update("INSERT INTO punishment_templates VALUES (?,?)",item.id(),rule.key())!=1)
+                throw new SQLException("Missing template reference");
+            return new Delta<>(item,"",rule.key()+" "+item);
         });
     }
     public CompletableFuture<Integer> revoke(Actor actor,UUID player,String kind,String reason) {

@@ -1,6 +1,7 @@
 package dev.rive.storage;
 
 import dev.rive.common.Actor;
+import dev.rive.common.Escalation;
 import dev.rive.common.Settings;
 import java.util.*;
 import java.util.concurrent.CompletionException;
@@ -153,6 +154,41 @@ class CaseManagementTest {
         assertThrows(CompletionException.class,() -> appeals.decide(reviewer,pending,true,"test").join());
         assertEquals(item,service.details(item.id()).join().orElseThrow());
         assertEquals(pending,appeals.find(reviewer,item.id()).join());
+    }
+
+    private final Escalation spam = new Escalation("spam","spam",86400000,
+            List.of(Escalation.Step.parse("warn"),Escalation.Step.parse("mute 10m"),Escalation.Step.parse("ban 1d")));
+
+    @Test void templateCountsAreScopedWindowedAndRevocable() {
+        service.issue(reviewer,player,"warn",0,"hub",false,"spam").join();
+        service.escalate(Actor.CONSOLE,player,spam,false,null).join();
+        var preview=service.preview(reviewer,player,spam,false).join();
+        assertEquals("warn",preview.kind());
+        var first=service.escalate(reviewer,player,spam,false,preview).join();
+        assertThrows(CompletionException.class,()->service.escalate(reviewer,player,spam,false,preview).join());
+        var second=service.escalate(reviewer,player,spam,true,null).join();
+        assertEquals("mute",second.kind());
+        assertEquals(600000,second.expires()-second.created());
+        assertTrue(second.silent());
+        assertEquals("ban",service.preview(reviewer,player,spam,false).join().kind());
+        service.revokeCase(reviewer,second,"resolved").join();
+        assertEquals("mute",service.preview(reviewer,player,spam,false).join().kind());
+        db.write(tx->tx.update("UPDATE punishments SET created=1 WHERE id=?",first.id())).join();
+        assertEquals(preview,service.preview(reviewer,player,spam,false).join());
+    }
+
+    @Test void templateEscalationRequiresAllPermissionsAndNeverFallsBack() {
+        service.escalate(reviewer,player,spam,false,null).join();
+        for (String node : List.of("punish","escalate.spam","mute","silent")) {
+            allow(node,false);
+            assertThrows(CompletionException.class,()->service.escalate(reviewer,player,spam,true,null).join());
+            allow(node,true);
+        }
+        assertEquals(1,service.history(player).join().size());
+        assertThrows(CompletionException.class,()->service.escalate(reviewer,protectedId,spam,false,null).join());
+        assertEquals("mute",service.escalate(reviewer,player,spam,true,null).join().kind());
+        assertEquals("ban",service.escalate(reviewer,player,spam,false,null).join().kind());
+        assertEquals("ban",service.escalate(reviewer,player,spam,false,null).join().kind());
     }
 
     @Test void evidenceIsValidatedAndAuditedWithoutTheLink() {

@@ -26,6 +26,10 @@ routes:
       - punish.kick
       - punish.blacklist
       - punish.restrict
+      - punish.edit
+      - punish.revoke
+      - punish.escalate
+      - punish.appeal
       - punish.unrestrict
       - punish.unblacklist
       - punish.unban

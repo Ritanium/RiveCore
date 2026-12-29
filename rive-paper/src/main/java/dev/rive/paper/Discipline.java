@@ -20,6 +20,7 @@ final class Discipline implements Listener {
     private final YamlConfiguration config;
     private final Map<UUID,List<Case>> cases = new ConcurrentHashMap<>();
     private final Set<String> blocked;
+    private final Map<String,Escalation> escalations;
     private final String secret;
     private final long retention;
     private final Map<UUID,UUID> loads = new HashMap<>();
@@ -27,6 +28,8 @@ final class Discipline implements Listener {
         this.app=app;
         store=new Moderation(app.db,app.access);
         config=app.cfg.load("punishments");
+        escalations=EscalationRules.load(config);
+        for (var rule:escalations.values()) app.routes.secondary(rule.permission(),"Apply /punish #"+rule.key());
         blocked=Set.copyOf(config.getStringList("blocked-while-muted"));
         secret=config.getBoolean("address-association") ? System.getenv("RIVE_ADDRESS_KEY") : "";
         if (secret==null || config.getBoolean("address-association") && secret.length()<32)
@@ -47,12 +50,13 @@ final class Discipline implements Listener {
                 default -> kind;
             };
             String args=switch(label) {
-                case "history","punishments","staffhistory","alts","punish" -> "<player>";
+                case "history","punishments","staffhistory","alts" -> "<player>";
+                case "punish" -> "<player> [#template [-s]]";
                 case "tempban","tempmute","restrict" -> "<player> <duration> [-s] <reason>";
                 default -> "<player> [-s] <reason>";
             };
             app.routes.add("moderation",label,"punishment."+permission,args,this::command,
-                    c -> c.args.length<2 ? c.names() : List.of("10m","2h","7d","-s","#spam","#abuse"));
+                    this::suggest);
         }
         app.db.subscribe(event -> {
             if (event.action().startsWith("punish.") && !event.action().equals("punish.evidence"))
@@ -119,6 +123,70 @@ final class Discipline implements Listener {
             e.getPlayer().sendMessage(app.cfg.text("denied",""));
         }
     }
+    private Collection<String> suggest(Routes.Call c) {
+        if (c.args.length<2) return c.names();
+        if (c.label().equals("punish")) {
+            if (c.args.length==2) return escalations.values().stream().filter(rule->c.can(rule.permission()))
+                    .map(rule->"#"+rule.key()).toList();
+            return c.args.length==3 && c.can("rivecore.punishment.silent") ? List.of("-s") : List.of();
+        }
+        if (c.args.length==2 && Set.of("restrict","tempban","tempmute").contains(c.label()))
+            return List.of("10m","2h","7d");
+        var templates=config.getConfigurationSection("templates");
+        var options=new ArrayList<String>();
+        if (c.can("rivecore.punishment.silent")) options.add("-s");
+        if (templates!=null) for (String key:templates.getKeys(false)) options.add("#"+key);
+        return options;
+    }
+
+    private void punish(Routes.Call c,UUID id) {
+        if (c.args.length>1) {
+            if (!c.arg(1).startsWith("#") || c.args.length>3 || c.args.length==3 && !c.arg(2).equals("-s"))
+                throw new IllegalArgumentException("usage");
+            var rule=escalations.get(name(c.arg(1).substring(1)));
+            if (rule==null) throw new IllegalArgumentException("invalid");
+            applyRule(c,id,rule,c.args.length==3,null);
+            return;
+        }
+        var p=c.player();
+        var menu=app.menus;
+        var options=new ArrayList<String>();
+        for (String kind:List.of("ban","mute","kick","warn","blacklist","shadowmute"))
+            if (app.routes.available(p,kind) && c.can("rivecore.punishment."+kind)) options.add(kind);
+        for (var rule:escalations.values()) if (c.can(rule.permission())) options.add("#"+rule.key());
+        menu.select(p,"punish",options,option -> {
+            if (option.startsWith("#")) {
+                var rule=escalations.get(option.substring(1));
+                c.sensitive(id,store.preview(c.actor(),id,rule,false),step -> {
+                    c.require(rule.permission());
+                    String summary=option+" "+id+" "+step.kind()+" "+step.duration()+" "+rule.reason();
+                    menu.confirm(p,summary,() -> c.safe(() -> applyRule(c,id,rule,false,step)));
+                });
+            } else menu.input(p,"reason",why -> menu.confirm(p,option+" "+id+" "+why,
+                    () -> p.performCommand("rivecore:"+option+" "+id+" "+text(why))));
+        });
+    }
+
+    private void applyRule(Routes.Call c,UUID id,Escalation rule,boolean silent,Escalation.Step expected) {
+        c.require(c.entry.node());
+        c.require(rule.permission());
+        if (silent) c.require("rivecore.punishment.silent");
+        c.await(store.escalate(c.actor(),id,rule,silent,expected),item -> {
+            c.say("case",detail(item));
+            announce(item);
+        });
+    }
+
+    private void announce(Case item) {
+        var p=Bukkit.getPlayer(item.player());
+        if (p!=null && item.kind().equals("kick")) p.kick(app.cfg.text("disconnect",detail(item)));
+        else if (p!=null) p.sendMessage(app.cfg.text("case",detail(item)));
+        if (!item.silent() && config.getBoolean("announcements"))
+            Bukkit.getOnlinePlayers().forEach(viewer -> {
+                if (p==null || viewer.canSee(p)) viewer.sendMessage(app.cfg.text("case",item.player()+" "+detail(item)));
+            });
+    }
+
     private void command(Routes.Call c) {
         String label=c.label();
         c.await(app.profiles.resolve(c.arg(0)),id -> {
@@ -132,14 +200,7 @@ final class Discipline implements Listener {
                 case "alts" -> c.sensitive(id,store.associations(id),c::line);
                 case "unban","unmute","unblacklist","unrestrict" ->
                     c.await(store.revoke(c.actor(),id,label.substring(2),c.tail(1)),c::line);
-                case "punish" -> {
-                    var p=c.player();
-                    var menu=app.menus;
-                    var options=List.of("ban","mute","kick","warn","blacklist","shadowmute").stream()
-                            .filter(k -> c.can("rivecore.punishment."+k)).toList();
-                    menu.select(p,"punish",options,kind -> menu.input(p,"reason",why ->
-                            menu.confirm(p,kind+" "+id+" "+why,() -> p.performCommand("rivecore:"+kind+" "+id+" "+text(why)))));
-                }
+                case "punish" -> punish(c,id);
                 default -> {
                     boolean timed=label.startsWith("temp") || label.equals("restrict");
                     long expiry=timed ? until(c.arg(1),System.currentTimeMillis()) : Long.MAX_VALUE;
@@ -152,13 +213,7 @@ final class Discipline implements Listener {
                     c.await(store.issue(actor,id,label.replaceFirst("^temp",""),expiry,actor.console()?"*":app.db.server(),
                             silent,reason),item -> {
                         c.line(item.id());
-                        var p=Bukkit.getPlayer(id);
-                        if (p!=null && item.kind().equals("kick")) p.kick(app.cfg.text("disconnect",detail(item)));
-                        else if (p!=null) p.sendMessage(app.cfg.text("case",detail(item)));
-                        if (!silent && config.getBoolean("announcements"))
-                            Bukkit.getOnlinePlayers().forEach(viewer -> {
-                                if (p==null || viewer.canSee(p)) viewer.sendMessage(app.cfg.text("case",id+" "+detail(item)));
-                            });
+                        announce(item);
                     });
                 }
             }

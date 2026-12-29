@@ -2,6 +2,25 @@
 
 Use the [command index](Reference.md) for entry permissions. The default labels below also work with the `rivecore:` namespace. Staff issue local cases. Console issues global cases and can manage all scopes. Staff writes recheck authority against the target and the current SQL policy. Protect administrative accounts as described in [Permissions](Permissions.md).
 
+## Escalation
+
+By default, `/warn Alex #spam` expands a reason and records a warning. To opt into escalation, set the following fields in `punishments.yml` and restart. Use the same policy on every backend.
+
+```yaml
+templates:
+  spam: Repeated chat spam
+escalation:
+  spam:
+    window: 7d
+    steps: [warn, 'mute 10m', 'mute 2h']
+```
+
+Use `/punish Alex #spam` or select the template in `/punish Alex`. The first occurrence warns. The second mutes for ten minutes. Further occurrences mute for two hours. Append `-s` for a silent case. Staff need `rivecore.punishment.punish`, `rivecore.punishment.escalate.spam`, the resulting action's permission and, for silent cases, `rivecore.punishment.silent`. A missing permission cancels the action. The menu previews the next action and rejects confirmation if that step changes.
+
+The counter includes expired cases issued through this template within the rolling window for the same UUID and exact scope. Revocations, free-text reasons and ordinary punishment commands do not count. Console uses the separate global scope. To start a new series use a new key. The database stores the association separately from editable reasons. Use full SQL backups to preserve these associations across restores.
+
+Use up to 100 lowercase template keys, windows of one second through one year and 1–16 steps per key. Use `warn` or `kick` alone. For `mute`, `shadowmute`, `restrict` and `ban`, add a duration or `permanent`. The event is `punish.escalate`. Add it to existing Discord routes if desired.
+
 ## Appeals
 
 Players submit one appeal per unrevoked case with `/rivecore:appeal <case-id> <message>`. Omit the message to check its status and read the response. A command restriction permits this exact namespaced command once moderation data has loaded. For a disconnected player, verify identity through your existing support process and relay the appeal from the server console. The database records who submitted it. Keep messages free of secrets because server command logs may capture them.

@@ -8,3 +8,10 @@ templates:
   spam: Repeated chat spam
   abuse: Abusive language
   cheating: Unfair gameplay
+
+# Optional /punish <player> #spam. Each additional occurrence uses the next step.
+# escalation:
+#   spam:
+#     window: 7d
+#     steps: [warn, 'mute 10m', 'mute 2h']
+escalation: {}

@@ -99,7 +99,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 183 e
 | `/potion <effect> [seconds] [level]` | `essentials` | — | Yes | `rivecore.command.potion` |
 | `/profile [player]` | `profiles` | `playerinfo, userinfo` | Yes | `rivecore.command.profile` |
 | `/promote <player> <track> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
-| `/punish <player>` | `moderation` | — | Yes | `rivecore.punishment.punish` |
+| `/punish <player> [#template [-s]]` | `moderation` | — | Yes | `rivecore.punishment.punish` |
 | `/punishmentinfo <id>` | `moderation` | — | Yes | `rivecore.punishment.history` |
 | `/punishments <player>` | `moderation` | — | Yes | `rivecore.punishment.history` |
 | `/punishmentstats [staff]` | `moderation` | — | Yes | `rivecore.punishment.stats` |
