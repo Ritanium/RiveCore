@@ -6,7 +6,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.entity.*;
 import org.bukkit.scoreboard.*;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -23,38 +22,6 @@ final class Displays implements Listener {
         cfg=app.cfg.load("scoreboard");
         Bukkit.getPluginManager().registerEvents(this,app);
         if (app.cfg.enabled("display")) Bukkit.getScheduler().runTaskTimer(app,this::refresh,40,Math.max(10,cfg.getInt("refresh-ticks")));
-        if (app.cfg.enabled("tags") && app.identity.cosmetics.getBoolean("enabled")) {
-            var settings=app.identity.cosmetics;
-            settings.getStringList("effects").forEach(Particle::valueOf);
-            Bukkit.getScheduler().runTaskTimer(app,()->{
-                for (var p:Bukkit.getOnlinePlayers()) {
-                    var effect=effect(p);
-                    if (effect!=null) p.getWorld().spawnParticle(effect,p.getLocation().add(0,1,0),4,.3,.4,.3,0);
-                }
-            },40,Math.max(10,settings.getInt("cooldown-ticks")));
-        }
-    }
-    private Particle effect(Player p) {
-        var view=app.identity.get(p.getUniqueId());
-        if (!app.cfg.enabled("tags") || !app.identity.cosmetics.getBoolean("enabled") || view==null || view.effect().equals("off")
-                || app.staff!=null && app.staff.vanished(p.getUniqueId())) return null;
-        return Particle.valueOf(view.effect());
-    }
-    @EventHandler public void kill(EntityDeathEvent e) {
-        var p=e.getEntity().getKiller();
-        if (p==null || !app.identity.cosmetics.getBoolean("kills")) return;
-        var particle=effect(p);
-        if (particle!=null) e.getEntity().getWorld().spawnParticle(particle,e.getEntity().getLocation(),20,.4,.6,.4,0);
-    }
-    @EventHandler(ignoreCancelled=true) public void shot(ProjectileLaunchEvent e) {
-        if (!app.identity.cosmetics.getBoolean("projectiles") || !(e.getEntity().getShooter() instanceof Player p)) return;
-        var particle=effect(p);
-        if (particle==null) return;
-        var projectile=e.getEntity();
-        Bukkit.getScheduler().runTaskTimer(app,task->{
-            if (!projectile.isValid() || projectile.isOnGround() || projectile.getTicksLived()>100 || effect(p)==null) task.cancel();
-            else projectile.getWorld().spawnParticle(particle,projectile.getLocation(),1,0,0,0,0);
-        },1,3);
     }
     private Component render(String s,Identity.View v,int count) {
         String[] frames=s.split("\\|",-1);

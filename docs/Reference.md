@@ -152,8 +152,8 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/sudo <player> <command>` | `essentials` | — | Yes | `rivecore.command.sudo` |
 | `/suicide` | `essentials` | — | Yes | `rivecore.command.suicide` |
 | `/sun` | `essentials` | — | Yes | `rivecore.command.sun` |
-| `/tag [tag\|off]` | `tags` | — | Yes | `rivecore.command.tag` |
-| `/tags [tag\|off]` | `tags` | — | Yes | `rivecore.command.tags` |
+| `/tag [tag\|off\|preview <tag>]` | `tags` | — | Yes | `rivecore.command.tag` |
+| `/tags [tag\|off\|preview <tag>]` | `tags` | — | Yes | `rivecore.command.tags` |
 | `/tempban <player> <duration> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.ban` |
 | `/tempmute <player> <duration> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.mute` |
 | `/thunder` | `essentials` | — | Yes | `rivecore.command.thunder` |
@@ -416,3 +416,5 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.staff.vanish` | `/vanish, Retain vanish` |
 | `rivecore.staff.vanish.see` | `See vanished players` |
 | `rivecore.tag.<tag>` | `Select and display a tag` |
+| `rivecore.tag.founder` | `Select or preview founder` |
+| `rivecore.tag.veteran` | `Select or preview veteran` |

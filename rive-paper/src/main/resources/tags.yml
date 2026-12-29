@@ -1,4 +1,9 @@
 version: 1
+# Plain string entries are still accepted and appear in the uncategorized group.
 tags:
-  veteran: '<gold>★ </gold>'
-  founder: '<gradient:#34d399:#38bdf8>Founder </gradient>'
+  veteran:
+    category: Milestones
+    display: '<gold>★ </gold>'
+  founder:
+    category: Supporters
+    display: '<gradient:#34d399:#38bdf8>Founder </gradient>'

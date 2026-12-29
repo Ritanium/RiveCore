@@ -34,7 +34,8 @@ final class Chat implements Listener {
         this.app=app;
         var cfg=app.cfg.load("chat");
         format=Objects.requireNonNull(cfg.getString("format"));
-        join=cfg.getString("join","");quit=cfg.getString("quit","");
+        join=cfg.getBoolean("join-enabled",true)?cfg.getString("join",""):null;
+        quit=cfg.getBoolean("quit-enabled",true)?cfg.getString("quit",""):null;
         rules=new ChatRules(cfg);
         var formats=new HashMap<String,String>();
         if (cfg.contains("rank-formats")) {
@@ -182,12 +183,12 @@ final class Chat implements Listener {
         var id=e.getPlayer().getUniqueId();
         messages.put(id,rules.new Window());
         if (reports!=null) inboxes.put(id,new ChatInbox(id));
-        if (view!=null && e.joinMessage()!=null) e.joinMessage(render(join,view,Component.empty(),false));
+        if (join!=null && view!=null && e.joinMessage()!=null) e.joinMessage(render(join,view,Component.empty(),false));
     }
     @EventHandler(priority=EventPriority.HIGH) public void quit(PlayerQuitEvent e) {
         var id=e.getPlayer().getUniqueId();
         messages.remove(id);inboxes.remove(id);app.nearby.remove(id);
         var view=app.identity.get(id);
-        if (view!=null && e.quitMessage()!=null) e.quitMessage(render(quit,view,Component.empty(),false));
+        if (quit!=null && view!=null && e.quitMessage()!=null) e.quitMessage(render(quit,view,Component.empty(),false));
     }
 }

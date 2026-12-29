@@ -4,7 +4,8 @@ import dev.rive.common.Policy.Rank;
 import java.util.*;
 import java.util.concurrent.*;
 import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.Material;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
@@ -20,27 +21,31 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
     private final Disguises disguises;
     private final Map<UUID,String> channels=new HashMap<>();
     private final RiveCore app;
-    private final YamlConfiguration tags;
-    final YamlConfiguration cosmetics;
+    private final TagCatalog tags;
+    private final Cosmetics cosmetics;
     Identity(RiveCore app) {
         this.app=app;
-        tags=app.cfg.load("tags");
+        tags=new TagCatalog(app.cfg.enabled("tags")?app.cfg.load("tags").getConfigurationSection("tags"):null);
         disguises=app.cfg.enabled("disguise")?new Disguises(app,app.cfg.load("disguise")):null;
-        cosmetics=app.cfg.load("cosmetics");
+        cosmetics=app.cfg.enabled("tags")?Cosmetics.create(app,app.cfg.load("cosmetics")):null;
         Bukkit.getPluginManager().registerEvents(this,app);
         var routes=app.routes;
-        for (var name:List.of("tag","tags")) routes.add("tags",name,"[tag|off]",c->{
-            var keys=new TreeSet<>(Objects.requireNonNull(tags.getConfigurationSection("tags")).getKeys(false));
-            keys.removeIf(k->!c.can("rivecore.tag."+k));
-            keys.add("off");
-            choose(c,"tag","tags",keys);
-        });
-        if (cosmetics.getBoolean("enabled")) routes.add("tags","cosmetics","[effect|off]",c->{
-            var effects=new ArrayList<>(cosmetics.getStringList("effects"));
-            effects.removeIf(k->!c.can("rivecore.cosmetic."+k.toLowerCase(Locale.ROOT)));
-            effects.add("off");
-            choose(c,"effect","cosmetics",effects);
-        });
+        for (var tag:tags.all()) routes.secondary(tag.permission(),"Select or preview "+tag.id());
+        for (var name:List.of("tag","tags")) routes.add("tags",name,"command."+name,"[tag|off|preview <tag>]",
+                this::tagCommand,c->{
+                    var ids=new ArrayList<>(tags.available(c::can).stream().map(TagCatalog.Tag::id).toList());
+                    if (c.args.length<=1) ids.addAll(List.of("off","preview"));
+                    return ids;
+                });
+        if (cosmetics!=null && !cosmetics.options().isEmpty())
+            routes.add("tags","cosmetics","command.cosmetics","[effect|off]",c->{
+                var choices=cosmetics.choices(c.player());
+                if (c.args.length==0) app.menus.select(c.player(),"cosmetics",choices,v->c.player().performCommand("rivecore:cosmetics "+v));
+                else {
+                    if (c.args.length!=1 || !choices.contains(c.arg(0))) throw new IllegalArgumentException("denied");
+                    save(c,"effect",c.arg(0));
+                }
+            },c->c.sender instanceof Player p?cosmetics.choices(p):List.of());
         for(String cmd:List.of("chatcolor","namecolor")) routes.add("chat",cmd,"<#rrggbb|off>",c->{
             String color=c.arg(0);
             if (!color.equals("off") && !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("invalid");
@@ -51,13 +56,43 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
             save(c,"sidebar",String.valueOf(view==null || !view.sidebar));
         });
     }
-    private void choose(Routes.Call c,String field,String menu,Collection<String> choices) {
+    private void tagCommand(Routes.Call c) {
         Player p=c.player();
-        if(c.args.length==0) app.menus.select(p,menu,choices,v->p.performCommand("rivecore:"+c.label()+" "+v));
-        else {
-            if (!choices.contains(c.arg(0))) throw new IllegalArgumentException("denied");
-            save(c,field,c.arg(0));
+        if (c.args.length==0) {
+            var groups=tags.groups(c::can);
+            if (groups.size()==1) {showTags(c,groups.values().iterator().next());return;}
+            var buttons=new ArrayList<Menus.Button>();
+            groups.forEach((category,items)->buttons.add(new Menus.Button(
+                    category.isEmpty()?app.menus.label("tags-other"):category,Material.CHEST,()->showTags(c,items))));
+            showChoices(c,buttons);
+            return;
         }
+        boolean preview=c.arg(0).equals("preview");
+        if (c.args.length!=(preview?2:1)) throw new IllegalArgumentException("usage");
+        String key=c.arg(preview?1:0);
+        if (!preview && key.equals("off")) {save(c,"tag","off");return;}
+        var tag=tags.get(key,c::can);
+        if (tag==null) throw new IllegalArgumentException("denied");
+        if (preview) p.sendMessage(preview(p,tag)); else save(c,"tag",tag.id());
+    }
+    private Component preview(Player player,TagCatalog.Tag tag) {
+        return MiniMessage.miniMessage().deserialize(app.menus.label("tag-preview"),
+                Placeholder.component("name",get(player.getUniqueId()).display()),Placeholder.component("tag",tag.display()));
+    }
+    private void showTags(Routes.Call c,List<TagCatalog.Tag> choices) {
+        Player p=c.player();
+        if (!app.routes.available(p,c.label())) throw new IllegalArgumentException("denied");
+        var buttons=new ArrayList<Menus.Button>();
+        for (var tag:choices) if (c.can(tag.permission())) {
+            var title=Component.text(tag.id()+"  ").append(preview(p,tag));
+            buttons.add(new Menus.Button(title,Material.NAME_TAG,()->p.performCommand("rivecore:"+c.label()+" "+tag.id())));
+        }
+        showChoices(c,buttons);
+    }
+    private void showChoices(Routes.Call c,List<Menus.Button> buttons) {
+        Player p=c.player();
+        buttons.add(new Menus.Button(app.menus.label("tags-off"),Material.GRAY_DYE,()->p.performCommand("rivecore:"+c.label()+" off")));
+        app.menus.show(p,"tags",buttons,0);
     }
     private void save(Routes.Call c,String key,String value) {
         var p=c.player();
@@ -94,16 +129,17 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
             rank=presentation.rank();
             nick=presentation.name();
         }
-        String tag=values.getOrDefault("tag","off");
+        var tag=tags.get(values.getOrDefault("tag","off"),permission->app.routes.allowed(p,permission));
         var mm=MiniMessage.miniMessage();
-        String color=app.routes.allowed(p,"rivecore.command.namecolor")?values.getOrDefault("namecolor",rank.color()):rank.color();
+        String color=app.routes.available(p,"namecolor")?values.getOrDefault("namecolor","off"):"off";
+        if (color.equals("off")) color=rank.color();
         var component=Component.text(nick,color(color));
         String effect=values.getOrDefault("effect","off");
         View view=new View(nick,rank,mm.deserialize(rank.prefix()),mm.deserialize(rank.suffix()),component,
-                app.cfg.enabled("tags") && app.routes.allowed(p,"rivecore.tag."+tag)?mm.deserialize(tags.getString("tags."+tag,"")):Component.empty(),
-                app.routes.allowed(p,"rivecore.command.chatcolor")?color(values.getOrDefault("chatcolor","off")):null,
+                tag==null?Component.empty():tag.display(),
+                app.routes.available(p,"chatcolor")?color(values.getOrDefault("chatcolor","off")):null,
                 app.routes.allowed(p,"rivecore.bypass.chatfilter"),channels.getOrDefault(id,"server"),
-                app.cfg.enabled("tags") && app.routes.allowed(p,"rivecore.cosmetic."+effect.toLowerCase(Locale.ROOT))?effect:"off",
+                cosmetics!=null && cosmetics.allowed(p,effect)?effect:"off",
                 Boolean.parseBoolean(values.getOrDefault("sidebar","true")));
         views.put(id,view);
         if (app.cfg.enabled("disguise")) p.displayName(component);

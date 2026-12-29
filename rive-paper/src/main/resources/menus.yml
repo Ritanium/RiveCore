@@ -40,6 +40,10 @@ homes: Homes
 kits: Kits
 perms: Permissions
 tags: Tags
+tags-other: Other
+tags-off: Clear tag
+tag-preview: '<gray>Preview  <name> <tag>'
+cosmetics: Cosmetics
 chat: Chat channel
 chatreport: Report recent chat
 scopes: [local]

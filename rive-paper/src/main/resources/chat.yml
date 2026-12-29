@@ -1,6 +1,8 @@
 version: 1
 # Tags in trusted templates are parsed. Player text is inserted as a component.
 format: '<prefix><name><suffix> <tag><dark_gray>›</dark_gray> <message>'
+join-enabled: true
+quit-enabled: true
 join: '<green>+ <name>'
 quit: '<red>- <name>'
 # Rank-specific overrides use the same trusted placeholders as format.

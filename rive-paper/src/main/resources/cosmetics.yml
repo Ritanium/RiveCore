@@ -1,6 +1,18 @@
 version: 1
 enabled: false
+# Independent switches for idle particles, projectile trails and kill bursts.
+particles: true
+range: 24
 cooldown-ticks: 20
+projectile-cooldown-ticks: 20
+kill-cooldown-ticks: 20
 effects: [END_ROD, HAPPY_VILLAGER, HEART, FLAME]
 projectiles: false
 kills: false
+# Empty strings and the empty frame list disable these options.
+join-sound: ''
+kill-message: ''
+announcements:
+  frames: []
+  frame-ticks: 20
+  pause-ticks: 1200

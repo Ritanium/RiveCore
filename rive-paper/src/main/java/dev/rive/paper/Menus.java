@@ -17,7 +17,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 final class Menus implements Listener {
-    record Button(String title, Material icon, Runnable action) {}
+    record Button(Component title, Material icon, Runnable action) {
+        Button(String title,Material icon,Runnable action) {this(Component.text(title),icon,action);}
+    }
     private record Prompt(long expiry, Consumer<String> answer) {}
     private static final class View implements InventoryHolder {
         private final Map<Integer,Runnable> actions = new HashMap<>();
@@ -28,7 +30,7 @@ final class Menus implements Listener {
         @Override public Inventory getInventory() { return inventory; }
         void put(int slot,Button b) {
             var item = ItemStack.of(b.icon());
-            item.editMeta(meta -> meta.displayName(Component.text(b.title())));
+            item.editMeta(meta -> meta.displayName(b.title()));
             inventory.setItem(slot,item);
             actions.put(slot,b.action());
         }

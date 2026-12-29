@@ -142,6 +142,19 @@ The originating server purges its expired snapshots hourly. Evidence reads check
 
 Use /chat server, local or global. Local range snapshots refresh each second. Global relay requires Redis. Public text is inserted as an Adventure component. Only trusted configuration and rank templates are parsed. Public chat logging defaults off. Review local rules and retention before enabling it. The display module takes ownership of scoreboards while enabled. Set refresh-ticks and separate animation frames with | in scoreboard.yml. /settings toggles the sidebar. Particle effects require tags and cosmetics.enabled.
 
+### Tags and effects
+
+Enable `tags` in modules.yml. Keep flat MiniMessage entries in tags.yml or give a tag a `display` and a `category` as in the [bundled catalog](../rive-paper/src/main/resources/tags.yml). Use lowercase IDs. The `off` and `preview` keywords are reserved. Players need the chosen command permission and `rivecore.tag.<id>`. The menu hides empty categories. Its items show how the tag looks next to the current display name. `/tags preview <id>` shows a private preview without changing the saved selection. Use `/tag <id>` or `/tag off` to save a choice.
+
+In chat.yml, `join-enabled` and `quit-enabled` control custom formatting. Disabling either leaves the existing event message alone. Suppressed messages stay suppressed.
+
+The [cosmetics file](../rive-paper/src/main/resources/cosmetics.yml) defaults to disabled. Enable it separately under the tags module. Restart after configuration changes.
+
+- `particles`, `kills` and `projectiles` control idle particles, kill bursts and trails independently. Use particle enum names that need no data. To select HEART, grant `rivecore.command.cosmetics` and `rivecore.cosmetic.heart`, then run `/cosmetics HEART`. Use `/cosmetics off` to clear. Stale or ungranted effects stay inactive.
+- The idle interval is at least 10 ticks. Each shooter can have one active trail for up to 100 ticks. Kill and projectile cooldowns are separate and reset on logout. Range is 1–64 blocks per axis. Particle recipients must be able to see the owner, and vanished owners are excluded.
+- Set `join-sound` to a sound key for the joining player. Use `kill-message` for PvP with MiniMessage components `<killer>` and `<victim>`. Both default to empty. These are server settings independent of the player's chosen particle.
+- Put up to 120 trusted MiniMessage strings in `announcements.frames`. The action bar advances every `frame-ticks` ticks and waits an extra `pause-ticks` after the final frame. Leave the list empty when another plugin manages the action bar.
+
 ### Disguises
 
 Upgrade shared databases to schema 21 before using the new writers. In `disguise.yml`, reserve sensitive names in addition to the defaults. Nicknames contain 3–16 ASCII letters, digits or underscores. The plugin checks current SQL account names, local online names and local active or pending aliases case-insensitively. A real local account joining takes precedence. Former account names and aliases on other backends are not reserved. Add important names to `reserved` on every backend.

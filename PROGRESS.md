@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 7 follow-up · disguises. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 7 follow-up · tags and cosmetics. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 7 follow-up — tags and cosmetics.** Add category selection and previews, separate join, kill, particle and announcement controls, and bound projectile effects. Test with private clients. Follow with display layouts, below-name objectives and vanish compatibility.
+**Phase 7 follow-up — display controls.** Add server and world layout overrides, below-name objectives, separate visibility preferences and efficient updates. Check alias and vanish privacy, restore state on disable, then continue Phase 8.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **7 follow-up · tags and cosmetics** [Tags and effects](docs/Operations.md) add categorized preview menus, per-feature controls, bounded projectile work and visible-owner particles. Fixed color reset. Build and 129 tests passed. Two private Paper 93 clients verified preview without saving, denied preview and selection, filtered menus, saved and cleared tags, name color reset and cosmetics off by default. With effects enabled, both received animated frames and a PvP message using the alias. Verified four idle particles each second, a 20-particle kill burst and a gap during vanish. Actual menu clicks, sound playback and projectile flight remain unverified.
 - **7 follow-up · disguises** [Disguises](docs/Operations.md) now reserve local aliases while SQL checks known names. Added permission-bound visual ranks, staff-only audited inspection and optional profile textures. Schema 21 records requests. All 124 tests, build and three provider runs passed. Two Paper 93 clients verified reserved and duplicate names, randomization, revoked rank, inspection denial and grant, VIP rendering, original UUID and username, a texture packet with a dummy hash and reset. No real skin rendering verified. Alias reservations are backend-local. Saved the default 185-command reference.
 - **7 follow-up · chat reports** [Chat reports](docs/Operations.md) link tickets to retained messages without copying content. Limit the menu to 30 received messages in the last five minutes on the same connection and backend. 118 tests and Gradle build passed. Paper 93 clients verified self-exclusion, reporting the latest received message, clean history, cleared selection after reconnect, and evidence hidden until chat-log rights were granted. Literal MiniMessage tags remained text. Remote Redis messages and full inventory click testing remain outside this check.
 - **7 follow-up · chat** [Chat controls](docs/Operations.md) add bounded per-player duplicate and burst checks, Unicode comparisons, letter-only caps checking, whole-name mentions, rank templates, suggested messages and opt-in command labels. 114 tests and the build passed. Private proxy clients verified the suggestion, command argument omission, duplicate and caps rejection, solo global relay and a shadow mute on both backends without chat-history leakage. Only disposable offline clients were used.
@@ -63,7 +64,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
-| 7 | Adventure chat, command spy, chat reports, tags, displays, disguises and optional placeholders | Client skin rendering, full cosmetics and visual privacy checks |
+| 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Client rendering, display controls and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
 | 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
