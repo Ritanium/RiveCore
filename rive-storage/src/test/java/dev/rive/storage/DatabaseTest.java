@@ -193,6 +193,10 @@ class DatabaseTest {
         var tickets=new Tickets(db,5000);
         var reporter=new Actor(UUID.randomUUID().toString(),"Alex");
         var staff=new Actor(UUID.randomUUID().toString(),"Sam");
+        var access=new Access(db,List.of());
+        access.seed(Map.of("default",0),List.of()).join();
+        for (var node:List.of("claimreport","closereport"))
+            access.set(Actor.CONSOLE,"user",staff.id(),"rivecore.command."+node,true,Map.of(),Long.MAX_VALUE).join();
         var id=tickets.submit(reporter,"","help","hi",1,"").join();
         assertThrows(CompletionException.class,()->tickets.submit(reporter,"","help","hi",1,"").join());
         tickets.process(staff,id,false,"").join();

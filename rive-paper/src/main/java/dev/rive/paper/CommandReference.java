@@ -45,6 +45,7 @@ final class CommandReference {
             permission("rivecore.punishment."+kind,"Moderation authority");
         permission("rivecore.command.reports","Receive report alerts");
         permission("rivecore.command.claimreport","Claim through the panel");
+        permission("rivecore.command.assignreport","Assign through the panel");
         permission("rivecore.command.closereport","Resolve through the panel");
         permission("rivecore.command.socialspy","Receive monitored messages");
         permission("rivecore.staff.mode","Start and retain staff duty");

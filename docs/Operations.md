@@ -74,7 +74,14 @@ In `staff.yml`, set `silent-players` to a list of account UUIDs to suppress publ
 
 Viewers with `rivecore.staff.chat` receive staff connection, recent server change and duty alerts. A server change is inferred from another backend session closed within the previous 30 seconds. Private local alerts for silent or vanished staff additionally require `rivecore.staff.vanish.see` for other viewers. Only public staff connection changes are relayed to staff on other backends through signed Redis events. Discord settings are separate. `/alerts` mutes staff and ticket notifications for this connection, while leaving channel messages enabled.
 
-/report player [#category] [https-url] reason, /request message, /tickets and /reports [page] manage tickets. Staff can use /claimreport, /closereport and /reportinfo with the ticket ID.
+### Reports and requests
+
+Use `/report <player> [#category] [https-url] <reason>` or `/request <message>`. Configure the cooldown and nonnegative integer priorities in `reports.yml`. Open duplicates from the same creator for the same target and category are refused, even after the cooldown. Evidence links must use HTTPS without embedded credentials. The plugin stores links without fetching them. `/tickets` shows the player's 30 most recent requests, status and any resolution.
+
+- `/reports [page]` lists open tickets by priority, then age. `/reports closed [page]` shows recently resolved tickets. Each batch contains up to 90 rows, with 45 per inventory screen. Use `/reportinfo <id>` for details.
+- `/claimreport <id>` takes ownership. `/assignreport <id> <staff>` assigns an open ticket to someone with claim permission. The inventory lists eligible visible online staff. Names or UUIDs can also be supplied on the command line.
+- `/closereport <id> <resolution>` sends the resolution to the creator's ticket history. Do not include private staff notes. The reporter and reported player cannot handle their own case. A staff member can act on an unassigned ticket or one they own. Console can reassign a stranded ticket.
+- Changes recheck permissions in SQL on the acting server and reject stale inventory confirmations. Grant management nodes globally or for that server. The shared panel uses the standard nodes. Paper honors local command overrides. Local and Redis alerts carry ticket IDs. Audit entries for new changes omit the message, attachment and resolution.
 
 ## Network, Redis and Velocity
 

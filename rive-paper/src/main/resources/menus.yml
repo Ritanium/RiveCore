@@ -15,6 +15,12 @@ scope: Choose server
 global: Global
 punish: Apply punishment
 reports: Reports
+reports-closed: Resolved reports
+reportinfo: Ticket details
+claimreport: Claim ticket
+assignreport: Assign to staff
+closereport: Resolve ticket
+ticket-response: Enter a resolution for the player in chat, or type cancel
 history: History
 case-info: Punishment details
 appeals: Pending appeals

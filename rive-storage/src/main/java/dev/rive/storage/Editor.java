@@ -111,6 +111,7 @@ public final class Editor {
                     "rank.setdisplay","rank.sethidden","rank.setstaff","rank.setdonor","rank.setmeta","rank.unsetmeta" -> "rivecore.rank.manage";
             case "grant.create","grant.revoke" -> "rivecore.grant.manage";
             case "report.claim" -> "rivecore.command.claimreport";
+            case "report.assign" -> "rivecore.command.assignreport";
             case "report.resolve" -> "rivecore.command.closereport";
             case "punish.ban","punish.mute","punish.restrict","punish.warn","punish.unban","punish.unmute","punish.unrestrict" ->
                     "rivecore.punishment."+op.substring(7);
@@ -130,6 +131,8 @@ public final class Editor {
             case "grant.create" -> access.issue(actor,target,request.value,now,Inputs.until(request.duration,now),
                     session.server,request.reason).thenApply(UUID::toString);
             case "grant.revoke" -> access.revoke(actor,target,UUID.fromString(request.value),request.reason).thenApply(UUID::toString);
+            case "report.assign" -> new Tickets(db,0,journal).assign(actor,target,UUID.fromString(Inputs.accountId(request.value)))
+                    .thenApply(UUID::toString);
             case "report.claim","report.resolve" -> {
                 boolean resolve=op.equals("report.resolve");
                 yield new Tickets(db,0,journal).process(actor,target,resolve,resolve?Inputs.text(request.reason):"").thenApply(UUID::toString);

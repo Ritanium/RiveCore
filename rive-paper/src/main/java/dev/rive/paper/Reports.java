@@ -1,6 +1,8 @@
 package dev.rive.paper;
 
 import dev.rive.api.ReportService;
+import dev.rive.api.ReportService.Report;
+import org.bukkit.Material;
 import dev.rive.storage.Tickets;
 import dev.rive.common.Inputs;
 import java.util.*;
@@ -16,38 +18,107 @@ final class Reports {
     Reports(RiveCore app) {
         this.app=app;
         cfg=app.cfg.load("reports");
-        tickets=new Tickets(app.db,cfg.getInt("cooldown-seconds")*1000L);
+        if (!cfg.isInt("cooldown-seconds") || !cfg.isConfigurationSection("categories"))
+            throw new IllegalArgumentException("reports");
+        var categories=Objects.requireNonNull(cfg.getConfigurationSection("categories"));
+        for (var key:categories.getKeys(false)) {
+            if (!key.equals(Inputs.name(key)) || !categories.isInt(key) || categories.getInt(key)<0)
+                throw new IllegalArgumentException("categories");
+        }
+        tickets=new Tickets(app.db,cfg.getInt("cooldown-seconds")*1000L,app.cfg.permissions);
         Bukkit.getServicesManager().register(ReportService.class,tickets,app,ServicePriority.Normal);
+        app.db.subscribe(event->{
+            if (event.action().equals("report.create")) app.main(()->alert(app,event.subject()));
+        });
         var routes=app.routes;
         routes.add("reports","report","<player> [#category] [https-url] <reason>",c->
                 c.await(app.profiles.resolve(c.arg(0)),id->submit(c,id.toString(),1)));
         routes.add("reports","request","<message>",c->submit(c,"",0));
-        routes.add("reports","tickets","",c->c.await(tickets.history(c.actor()),rows->rows.forEach(c::line)));
-        routes.add("reports","reports","[page]",c->c.sensitive(null,tickets.open(90*Utilities.number(c.opt(0,"1"),1,10000)-90),rows->{
-            if (c.sender instanceof Player p) {
-                var buttons=rows.stream().map(t->new Menus.Button(t.category()+" • "+t.reason(),org.bukkit.Material.PAPER,
-                        ()->app.menus.select(p,"reports",List.of("reportinfo","claimreport","closereport")
-                                .stream().filter(v->c.can("rivecore.command."+v)).toList(),key->p.performCommand(key+" "+t.id())))).toList();
-                app.menus.show(p,"reports",buttons,0);
-            } else rows.forEach(c::line);
+        routes.add("reports","tickets","",c->c.await(tickets.history(c.actor()),rows->{
+            if (rows.isEmpty()) c.say("empty","");
+            for (var t:rows) {
+                var title=t.id()+" • "+t.category()+" • "+t.reason();
+                if (t.resolved()>0) c.say("ticket-closed",title+" • "+t.resolution());
+                else c.say(t.assignee().isEmpty()?"ticket-open":"ticket-claimed",title);
+            }
         }));
+        routes.add("reports","reports","command.reports","[closed] [page]",this::queue,c->List.of("closed"));
         routes.add("reports","reportinfo","<id>",c->{
-            var id=UUID.fromString(c.arg(0));
+            var id=id(c);
             c.sensitive(id,tickets.report(id),t->c.line(t.orElseThrow()));
         });
-        for(String label:List.of("claimreport","closereport")) routes.add("reports",label,"<id> [resolution]",c->
-                c.await(tickets.process(c.actor(),UUID.fromString(c.arg(0)),label.equals("closereport"),
-                        c.args.length>1?Inputs.text(c.tail(1)):""),c::line));
+        routes.add("reports","claimreport","<id>",c->c.await(tickets.process(c.actor(),id(c),false,""),c::line));
+        routes.add("reports","closereport","<id> <resolution>",c->
+                c.await(tickets.process(c.actor(),id(c),true,Inputs.text(c.tail(1))),c::line));
+        routes.add("reports","assignreport","command.assignreport","<id> <staff>",c->{
+            var ticket=id(c);
+            c.await(app.profiles.resolve(c.arg(1)),staff->c.await(tickets.assign(c.actor(),ticket,staff),c::line));
+        },c->c.args.length==2?c.names():List.of());
+    }
+    private static UUID id(Routes.Call c) {return UUID.fromString(Inputs.accountId(c.arg(0)));}
+    private void queue(Routes.Call c) {
+        boolean closed=c.opt(0,"").equals("closed");
+        int offset=90*(Utilities.number(c.opt(closed?1:0,"1"),1,10000)-1);
+        c.sensitive(null,closed?tickets.closed(offset):tickets.open(offset),rows->{
+            if (rows.isEmpty()) {c.say("empty","");return;}
+            if (!(c.sender instanceof Player p)) {rows.forEach(c::line);return;}
+            var buttons=rows.stream().map(t->new Menus.Button(
+                    "P"+t.priority()+" • "+t.server()+" • "+t.category()+" • "+t.reason(),
+                    closed?Material.WRITTEN_BOOK:t.assignee().isEmpty()?Material.PAPER:Material.WRITABLE_BOOK,
+                    ()->actions(c,p,t))).toList();
+            app.menus.show(p,closed?"reports-closed":"reports",buttons,0);
+        });
+    }
+    private void actions(Routes.Call c,Player p,Report t) {
+        if (!app.routes.available(p,"reports")) {c.say("denied","");return;}
+        var menu=app.menus;
+        var buttons=new ArrayList<Menus.Button>();
+        if (app.routes.available(p,"reportinfo")) buttons.add(new Menus.Button(menu.label("reportinfo")+" • "+t.id(),
+                Material.BOOK,()->p.performCommand("rivecore:reportinfo "+t.id())));
+        String actor=c.actor().id();
+        if (t.resolved()==0 && !actor.equals(t.creator()) && !actor.equals(t.target())
+                && (t.assignee().isEmpty() || actor.equals(t.assignee()))) {
+            if (t.assignee().isEmpty() && app.routes.available(p,"claimreport"))
+                buttons.add(new Menus.Button(menu.label("claimreport"),Material.NAME_TAG,
+                        ()->confirm(c,p,t,"claimreport",null,"")));
+            if (app.routes.available(p,"assignreport"))
+                buttons.add(new Menus.Button(menu.label("assignreport"),Material.PLAYER_HEAD,()->{
+                    var staff=Bukkit.getOnlinePlayers().stream().filter(other->{
+                        var id=other.getUniqueId().toString();
+                        return p.canSee(other) && !id.equals(t.creator()) && !id.equals(t.target())
+                                && !id.equals(t.assignee()) && app.routes.available(other,"claimreport");
+                    }).map(other->new Menus.Button(other.getName(),Material.PLAYER_HEAD,
+                            ()->confirm(c,p,t,"assignreport",other,other.getName()))).toList();
+                    if (staff.isEmpty()) c.say("empty","");
+                    else menu.show(p,"assignreport",staff,0);
+                }));
+            if (app.routes.available(p,"closereport"))
+                buttons.add(new Menus.Button(menu.label("closereport"),Material.LIME_DYE,
+                        ()->menu.input(p,"ticket-response",text->confirm(c,p,t,"closereport",null,Inputs.text(text)))));
+        }
+        if (buttons.isEmpty()) c.say("empty","");
+        else menu.show(p,"reportinfo",buttons,0);
+    }
+    private void confirm(Routes.Call c,Player p,Report t,String label,Player staff,String value) {
+        app.menus.confirm(p,app.menus.label(label)+" • "+t.id()+" "+value,()->c.safe(()->{
+            if (!app.ready || !app.routes.available(p,"reports") || !app.routes.available(p,label))
+                throw new IllegalArgumentException("denied");
+            if (staff!=null && (!staff.isOnline() || !p.canSee(staff) || !app.routes.available(staff,"claimreport")))
+                throw new IllegalArgumentException("unknown");
+            c.await(tickets.confirm(c.actor(),t,label,staff==null?null:staff.getUniqueId(),value),c::line);
+        }));
+    }
+    static void alert(RiveCore app,String ticket) {
+        for (var p:Bukkit.getOnlinePlayers())
+            if (app.routes.available(p,"reports") && (app.staff==null || app.staff.alerts.enabled(p.getUniqueId())))
+                p.sendMessage(app.cfg.text("ticket",ticket));
     }
     private void submit(Routes.Call c,String target,int pos) {
         String category=target.isEmpty()?"help":"general";
         if (c.arg(pos).startsWith("#")) category=Inputs.name(c.arg(pos++).substring(1));
         if (!cfg.isInt("categories."+category)) throw new IllegalArgumentException("invalid");
         String link=c.arg(pos).startsWith("https://")?c.arg(pos++):"";
-        c.await(tickets.submit(c.actor(),target,category,c.tail(pos),cfg.getInt("categories."+category),link),id->{
-            c.say("done",id);
-            for (var p:Bukkit.getOnlinePlayers())
-                if (app.routes.available(p,"reports") && (app.staff==null || app.staff.alerts.enabled(p.getUniqueId()))) p.sendMessage(app.cfg.text("ticket",id));
-        });
+        c.await(tickets.submit(c.actor(),target,category,c.tail(pos),cfg.getInt("categories."+category),link),
+                id->c.say("done",id));
     }
 }

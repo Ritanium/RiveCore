@@ -104,16 +104,15 @@ final class Network implements Listener,NetworkService,AutoCloseable {
             case "staffjoin","staffquit","staffswitch" -> {
                 if (app.staff!=null) app.staff.remote(msg.type(),msg.source()+" • "+msg.body());
             }
-            case "ticket","broadcast","staffchat","adminchat","managementchat","builderchat","global" -> {
+            case "ticket" -> Reports.alert(app,msg.source()+" • "+msg.body());
+            case "broadcast","staffchat","adminchat","managementchat","builderchat","global" -> {
                 String node=switch(msg.type()) {
-                    case "ticket" -> "rivecore.command.reports";
                     case "staffchat" -> "rivecore.staff.chat";
                     case "global","broadcast" -> "";
                     default -> "rivecore.staff."+msg.type();
                 };
                 String key=msg.type().endsWith("chat")?"staffchat":msg.type();
-                for(var p:Bukkit.getOnlinePlayers()) if(app.routes.allowed(p,node)
-                        && (!key.equals("ticket") || app.staff==null || app.staff.alerts.enabled(p.getUniqueId())))
+                for(var p:Bukkit.getOnlinePlayers()) if(app.routes.allowed(p,node))
                     p.sendMessage(app.cfg.text(key,msg.source()+" • "+msg.body()));
             }
             default -> app.getLogger().warning("Unknown signed network event");

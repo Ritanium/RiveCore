@@ -1,6 +1,6 @@
 # RiveCore command and permission reference
 
-Generated at Paper registration. Changes to this file are overwritten. The 183 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
+Generated at Paper registration. Changes to this file are overwritten. The 184 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
 
 | Usage | Module | Configured aliases | Short label registered | Entry permission |
 |---|---|---|---|---|
@@ -10,6 +10,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 183 e
 | `/anvil` | `essentials` | — | Yes | `rivecore.command.anvil` |
 | `/appeal <case-id> [message]` | `moderation` | — | Yes | Public |
 | `/appeals [page]` | `moderation` | — | Yes | `rivecore.punishment.appeal.review` |
+| `/assignreport <id> <staff>` | `reports` | — | Yes | `rivecore.command.assignreport` |
 | `/audit [player\|staff\|action\|server] [value] [from=instant] [until=instant]` | `core` | — | Yes | `rivecore.admin.audit` |
 | `/back` | `teleportation` | — | Yes | `rivecore.command.back` |
 | `/balance [player] [currency]` | `economy` | `bal` | Yes | `rivecore.command.balance` |
@@ -21,10 +22,10 @@ Generated at Paper registration. Changes to this file are overwritten. The 183 e
 | `/chat <server\|global\|local>` | `chat` | — | Yes | `rivecore.command.chat` |
 | `/chatcolor <#rrggbb\|off>` | `chat` | — | Yes | `rivecore.command.chatcolor` |
 | `/chatfilter` | `chat` | — | Yes | `rivecore.command.chatfilter` |
-| `/claimreport <id> [resolution]` | `reports` | — | Yes | `rivecore.command.claimreport` |
+| `/claimreport <id>` | `reports` | — | Yes | `rivecore.command.claimreport` |
 | `/clearchat` | `chat` | — | Yes | `rivecore.command.clearchat` |
 | `/clearinventory [player]` | `essentials` | — | Yes | `rivecore.command.clearinventory` |
-| `/closereport <id> [resolution]` | `reports` | — | Yes | `rivecore.command.closereport` |
+| `/closereport <id> <resolution>` | `reports` | — | Yes | `rivecore.command.closereport` |
 | `/createkit <value>` | `essentials` | — | Yes | `rivecore.command.createkit` |
 | `/day` | `essentials` | — | Yes | `rivecore.command.day` |
 | `/deletekit <value>` | `essentials` | — | Yes | `rivecore.command.deletekit` |
@@ -113,7 +114,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 183 e
 | `/reply <message>` | `essentials` | `r` | Yes | `rivecore.command.reply` |
 | `/report <player> [#category] [https-url] <reason>` | `reports` | — | Yes | `rivecore.command.report` |
 | `/reportinfo <id>` | `reports` | — | Yes | `rivecore.command.reportinfo` |
-| `/reports [page]` | `reports` | — | Yes | `rivecore.command.reports` |
+| `/reports [closed] [page]` | `reports` | — | Yes | `rivecore.command.reports` |
 | `/request <message>` | `reports` | — | Yes | `rivecore.command.request` |
 | `/restart` | `essentials` | — | Yes | `rivecore.command.restart` |
 | `/restrict <player> <duration> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.restrict` |
@@ -204,6 +205,7 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.command.afk` | `/afk` |
 | `rivecore.command.alerts` | `/alerts` |
 | `rivecore.command.anvil` | `/anvil` |
+| `rivecore.command.assignreport` | `/assignreport, Assign through the panel` |
 | `rivecore.command.back` | `/back` |
 | `rivecore.command.balance` | `/balance` |
 | `rivecore.command.balance.others` | `/balance for another account` |

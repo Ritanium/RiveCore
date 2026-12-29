@@ -126,6 +126,21 @@ class ManagementTest {
         assertEquals("member",access.account(player).join().at(Map.of("server","hub"),1).presentation().displayName());
     }
 
+    @Test void panelAssignmentsUseTheOriginServerAndRespectTheCurrentOwner() {
+        var tickets=new Tickets(paper,0);
+        var id=tickets.submit(new Actor(player.toString(),"Member"),"","help","question",1,"").join();
+        var agent=UUID.randomUUID().toString();
+        access.set(Actor.CONSOLE,"user",agent,"rivecore.command.claimreport",true,Map.of("server","hub"),Long.MAX_VALUE).join();
+        assertThrows(CompletionException.class,()->apply("report.assign",id,agent));
+        allow("rivecore.command.assignreport",true);
+        apply("report.assign",id,agent);
+        assertEquals(agent,tickets.report(id).join().orElseThrow().assignee());
+        allow("rivecore.command.closereport",true);
+        assertThrows(CompletionException.class,()->apply("report.resolve",id,""));
+        assertThrows(CompletionException.class,()->apply("report.assign",id,staff.toString()));
+        assertEquals(0,tickets.report(id).join().orElseThrow().resolved());
+    }
+
     @Test void moderationAndReportsShareGameRulesAndAudit() {
         allow("rivecore.punishment.*",true);
         allow("rivecore.command.claimreport",true);

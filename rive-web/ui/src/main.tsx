@@ -58,7 +58,8 @@ const actions:Record<string,Action[]> = {
     {id:'punish.unban',label:'Remove active bans and IP bans',reason:true},
     {id:'punish.unmute',label:'Remove active mutes and shadow mutes',reason:true},
     {id:'punish.unrestrict',label:'Remove active command restrictions',reason:true}],
-  reports:[{id:'report.claim',label:'Claim report'},{id:'report.resolve',label:'Resolve report',reason:true}]
+  reports:[{id:'report.claim',label:'Claim report'},{id:'report.assign',label:'Assign report',value:'Staff UUID'},
+    {id:'report.resolve',label:'Resolve report',reason:true}]
 }
 function Manage({page,server,row,saved}:{page:string,server:string,row?:Row,saved:()=>void}) {
   const options=actions[page]

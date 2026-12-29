@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 5 follow-up · staff privacy. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 5 follow-up · tickets. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 5 follow-up — tickets.** Guard ticket changes inside the database transaction, add deliberate assignment and resolution with menu confirmation, fix notification IDs, and verify the shared web path and cross-pool claims. Then exercise private proxy transfers for Phase 6.
+**Phase 6 follow-up — live proxy transfers.** Set up private loopback Velocity modern forwarding with two Paper backends, shared PostgreSQL and Redis. Exercise player and staff transfers, queued network alerts and presence. Fix consistency defects, then cover server groups.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Phase 4 Vault follow-up clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 92 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 26, storage 53 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
+- Phase 5 tickets clean build with :rive-web:installDist and --no-build-cache succeeded in 51 s. All 100 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 30, storage 57 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 18, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
 - [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **5 follow-up · tickets** [Ticket handling](docs/Operations.md) and the web panel share scoped claim, assignment and resolution checks. New audit records omit private content. All 100 tests, clean build, archive and packaged HTTPS checks passed. Two pools produced one claimant on PostgreSQL, MariaDB and MySQL. Paper 93 clients verified matching notification ID, open and resolved menus, denied self-review and reassignment to the reporter, assignment, resolution in player history and rejected closed claim. Saved the default 184-command reference. Menu clicks and real remote delivery remain to test.
 - **5 follow-up · staff privacy** Added silent UUIDs, local and Redis staff presence alerts, freeze enforcement, hidden public chat protection and safe random inspection. 96 tests passed. Two Paper 93 clients verified inspection, hidden lists, refused TPA, vanilla and RiveCore teleport denial during freeze, successful unfreeze, duty return, private alerts with and without visibility rights, and alert muting. Live server-switch and third-party event interactions are still open.
 - **4 follow-up · travel** Shared landing checks load all touched chunks, bound waiting and test fractional headroom. Rechecked permission, freeze and visibility during warmups. Preserved combat and cooldown across reconnects on the same process. 94 tests passed. Two Paper 93 clients verified four-chunk landing, unsafe destination rejection, overlap, home, reconnect, TPA success and cooldown despite the recipient's bypass. The client fixture can respawn on reconnect. Third-party cancellations and restarts during transit remain untested.
 - **4 follow-up · Vault** [Vault](docs/UtilityCosts.md) can charge utility fees through a named external economy provider. The core ledger stays asynchronous and does not register a synchronous Vault provider. Tested on Paper 93 with Vault 1.7.3 and a separate service fixture. Verified withdrawal, failed action refund, incorrect provider, insufficient funds, an independent internal balance, and denial after removing Vault. Live third-party economy plugins remain unverified. Rebuilt stale local distributions. All 92 tests, archive checks and packaged HTTPS smoke passed.
@@ -54,7 +55,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
 | 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals, scoped template escalation and keyed IP association | Full click sequences and additional live interaction tests |
 | 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
-| 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket claims | Assignment and resolution, live transfers, third-party inventory and teleport hooks |
+| 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Live transfers, full click paths, third-party inventory and teleport hooks |
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |

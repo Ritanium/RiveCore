@@ -92,6 +92,25 @@ class ProviderIT {
             var rightCase=remoteModeration.escalate(Actor.CONSOLE,alice,rule,false,null);
             assertEquals(Set.of("warn","mute"),Set.of(leftCase.join().kind(),rightCase.join().kind()));
 
+            var firstQueue=new Tickets(primary,0);
+            var secondQueue=new Tickets(other,0);
+            var reviewer=new Actor(UUID.randomUUID().toString(),"Reviewer");
+            for (var actor:List.of(helper,reviewer))
+                access.set(Actor.CONSOLE,"user",actor.id(),"rivecore.command.claimreport",true,Map.of(),Long.MAX_VALUE).join();
+            var ticket=firstQueue.submit(applicant,"","help","question",1,"").join();
+            var firstClaim=firstQueue.process(helper,ticket,false,"");
+            var secondClaim=secondQueue.process(reviewer,ticket,false,"");
+            int claims=0;
+            for (var claim:List.of(firstClaim,secondClaim)) {
+                try {claim.join();claims++;}
+                catch (CompletionException error) {assertEquals("conflict",error.getCause().getMessage());}
+            }
+            assertEquals(1,claims);
+            var claimed=secondQueue.report(ticket).join().orElseThrow();
+            assertEquals(firstClaim.isCompletedExceptionally()?reviewer.id():helper.id(),claimed.assignee());
+            firstQueue.process(Actor.CONSOLE,ticket,true,"answered").join();
+            assertEquals(ticket,secondQueue.closed(0).join().getFirst().id());
+
             var source=new KitClaims(primary,java.time.Clock.systemUTC());
             var remote=new KitClaims(other,java.time.Clock.systemUTC());
             String kit="kit-"+UUID.randomUUID();
