@@ -66,6 +66,8 @@ socket.on('data', chunk => {
       if (id === 125) console.log(body.toString('utf8').replace(/[^ -~]+/g,' '))
       if (id === 51) {
         console.log('joined', name)
+        // Reconnecting on the death screen may not send another death packet.
+        if (process.env.RIVE_TEST_RESPAWN === '1') setTimeout(() => send(12,num(0)),750)
         process.argv.slice(3).forEach((cmd,i) => setTimeout(() => send(7,string(cmd)),1500+i*1000))
       }
     }

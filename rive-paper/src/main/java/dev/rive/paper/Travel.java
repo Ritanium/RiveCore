@@ -3,9 +3,9 @@ package dev.rive.paper;
 import dev.rive.common.Inputs;
 import dev.rive.storage.Database.Delta;
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.*;
 import org.bukkit.*;
-import org.bukkit.block.Block;
+import org.bukkit.entity.Projectile;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -28,11 +28,21 @@ final class Travel implements Listener {
     private final Map<UUID,Request> requests=new HashMap<>();
     private final Map<UUID,Long> combat=new HashMap<>(), cooldown=new HashMap<>();
     private final Map<UUID,Location> back=new HashMap<>();
-    private final Map<UUID,UUID> pending=new HashMap<>();
+    private final Map<UUID,Location> pending=new HashMap<>();
+    private final Set<UUID> departing=new HashSet<>();
     Travel(RiveCore app) {
         this.app=app;
         config=app.cfg.load("teleportation");
         unsafe=Set.copyOf(config.getStringList("unsafe"));
+        for (String key:List.of("warmup-seconds","cooldown-seconds","combat-seconds","request-seconds","random-radius","home-limit"))
+            if (!config.isInt(key) || config.getInt(key)<0) throw new IllegalArgumentException(key);
+        if (config.getInt("random-radius")==0) throw new IllegalArgumentException("random-radius");
+        Bukkit.getScheduler().runTaskTimer(app,() -> {
+            long now=System.currentTimeMillis();
+            combat.values().removeIf(until->until<=now);
+            cooldown.values().removeIf(until->until<=now);
+            requests.values().removeIf(request->request.expiry()<=now);
+        },600,600);
         Bukkit.getPluginManager().registerEvents(this,app);
         for (String label:List.of("tp","tphere","tpall","tppos","back","spawn","setspawn","warp","warps","setwarp",
                 "delwarp","home","homes","sethome","delhome","rtp","top","jump","tpa","tpaccept","tpdeny","world"))
@@ -45,10 +55,13 @@ final class Travel implements Listener {
                 default -> "";
             },this::run);
     }
-    @EventHandler(ignoreCancelled=true) public void damage(EntityDamageByEntityEvent e) {
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void damage(EntityDamageByEntityEvent e) {
         long end=System.currentTimeMillis()+config.getInt("combat-seconds")*1000L;
         if (e.getEntity() instanceof Player p) combat.put(p.getUniqueId(),end);
         if (e.getDamager() instanceof Player p) combat.put(p.getUniqueId(),end);
+        else if (e.getDamager() instanceof Projectile shot && shot.getShooter() instanceof Player shooter)
+            combat.put(shooter.getUniqueId(),end);
     }
     @EventHandler public void death(PlayerDeathEvent e) {
         var p=e.getEntity();
@@ -57,53 +70,104 @@ final class Travel implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent e) {
         UUID id=e.getPlayer().getUniqueId();
-        pending.remove(id); requests.remove(id); requests.values().removeIf(request->request.player().equals(id)); combat.remove(id); cooldown.remove(id); back.remove(id);
+        pending.remove(id);
+        requests.remove(id);
+        requests.values().removeIf(request->request.player().equals(id));
+        back.remove(id);
     }
-    @EventHandler(ignoreCancelled=true) public void move(PlayerMoveEvent e) {
-        if (e.hasChangedBlock()) pending.remove(e.getPlayer().getUniqueId());
+    static boolean moved(Location start,Location to) {
+        return to==null || start.getWorld()!=to.getWorld() || start.distanceSquared(to)>0.04;
     }
-    static boolean safe(Location to,Set<String> unsafe) {
-        var world=to.getWorld();
-        if (!world.getWorldBorder().isInside(to) || to.getBlockY()<=world.getMinHeight()
-                || to.getBlockY()+1>=world.getMaxHeight()) return false;
-        for (double dx:new double[]{-0.31,0.31}) for (double dz:new double[]{-0.31,0.31}) {
-            Block block=to.clone().add(dx,0,dz).getBlock();
-            for(int y= -1;y<=1;y++) {
-                var b=block.getRelative(0,y,0);
-                if (unsafe.contains(b.getType().name()) || b.isLiquid() ||
-                        (y<0 ? !b.getType().isSolid() : !b.isPassable())) return false;
-            }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void move(PlayerMoveEvent e) {
+        UUID id=e.getPlayer().getUniqueId();
+        var start=pending.get(id);
+        if (start!=null && moved(start,e.getTo())) {
+            pending.remove(id);
+            e.getPlayer().sendMessage(app.cfg.text("travel-cancelled",""));
         }
-        return true;
     }
-    void teleport(Routes.Call c,Player p,Location loc,boolean top) {
-        loc.checkFinite();
-        if (Math.abs(loc.getX())>29999980 || Math.abs(loc.getZ())>29999980 || !loc.getWorld().getWorldBorder().isInside(loc))
-            throw new IllegalArgumentException("unsafe");
-        UUID id=p.getUniqueId(), token=UUID.randomUUID();
-        boolean bypass=c.can("rivecore.bypass.teleport");
-        if (!bypass && Math.max(cooldown.getOrDefault(id,0L),combat.getOrDefault(id,0L))>System.currentTimeMillis())
+
+    private void check(Routes.Call c,Player p,Player destination,boolean bypass) {
+        if (!app.ready || !p.isOnline() || p.isDead() || Bukkit.getPlayer(p.getUniqueId())!=p
+                || !c.player().isOnline() || !c.visible(p)) throw new IllegalArgumentException("unknown");
+        c.require(c.entry.node());
+        if (destination!=null && (!destination.isOnline() || !p.canSee(destination)))
+            throw new IllegalArgumentException("unknown");
+        if (c.label().equals("tpaccept") && !app.routes.available(p,"tpa")) throw new IllegalArgumentException("denied");
+        UUID id=p.getUniqueId();
+        if (app.staff!=null && app.staff.frozen(id)) throw new IllegalArgumentException("denied");
+        if (departing.contains(id)) throw new IllegalArgumentException("limit");
+        if (bypass) {
+            if (!app.routes.allowed(p,"rivecore.bypass.teleport")) throw new IllegalArgumentException("denied");
+        } else if (Math.max(cooldown.getOrDefault(id,0L),combat.getOrDefault(id,0L))>System.currentTimeMillis())
             throw new IllegalArgumentException("limit");
+    }
+
+    private void teleport(Routes.Call c,Player p,Location loc,boolean top) {
+        teleport(c,p,loc,top,null);
+    }
+
+    void toPlayer(Routes.Call c,Player traveler,Player destination) {
+        teleport(c,traveler,destination.getLocation(),false,destination);
+    }
+
+    private void teleport(Routes.Call c,Player p,Location loc,boolean top,Player destination) {
+        loc.checkFinite();
+        UUID id=p.getUniqueId();
+        boolean bypass=app.routes.allowed(p,"rivecore.bypass.teleport");
+        check(c,p,destination,bypass);
         int delay=bypass?0:config.getInt("warmup-seconds");
-        pending.put(id,token);
-        if (delay>0) p.sendMessage(app.cfg.text("warmup",delay));
         var start=p.getLocation();
-        Bukkit.getScheduler().runTaskLater(app,()->{
-            if (!token.equals(pending.get(id)) || !p.isOnline()) return;
-            c.await(loc.getWorld().getChunkAtAsync(loc),chunk -> {
-                if (!pending.remove(id,token) || !p.isOnline() || !c.visible(p) || !p.getWorld().equals(start.getWorld())
-                        || p.getLocation().distanceSquared(start)>0.04) return;
-                if (!bypass && combat.getOrDefault(id,0L)>System.currentTimeMillis()) throw new IllegalArgumentException("limit");
-                if (top) loc.setY(loc.getWorld().getHighestBlockYAt(loc)+1);
-                if (!safe(loc,unsafe)) throw new IllegalArgumentException("unsafe");
-                c.await(p.teleportAsync(loc),ok -> {
-                    if (!ok) throw new IllegalArgumentException("unsafe");
-                    back.put(id,start);
-                    cooldown.put(id,System.currentTimeMillis()+config.getInt("cooldown-seconds")*1000L);
-                    c.done();
+        if (pending.putIfAbsent(id,start)!=null) throw new IllegalArgumentException("limit");
+        if (delay>0) p.sendMessage(app.cfg.text("warmup",delay));
+        Bukkit.getScheduler().runTaskLater(app,() -> {
+            if (pending.get(id)!=start) return;
+            if (!c.player().isOnline() || !p.isOnline()) { pending.remove(id); return; }
+            CompletableFuture<Void> ready;
+            try {
+                check(c,p,destination,bypass);
+                ready=Landing.load(loc,true);
+            } catch (RuntimeException failure) {
+                pending.remove(id);
+                c.error(failure);
+                return;
+            }
+            ready.whenComplete((unused,error)->app.main(()->{
+                if (pending.get(id)!=start) return;
+                pending.remove(id);
+                if (!c.player().isOnline() || !p.isOnline()) return;
+                if (error!=null) { c.error(error); return; }
+                c.safe(()->{
+                    check(c,p,destination,bypass);
+                    if (moved(start,p.getLocation()) || !Landing.loaded(loc)) throw new IllegalArgumentException("unsafe");
+                    if (top) loc.setY(loc.getWorld().getHighestBlockYAt(loc)+1);
+                    if (!Landing.safe(loc,unsafe)) throw new IllegalArgumentException("unsafe");
+                    depart(c,p,start,loc);
                 });
-            });
+            }));
         },delay*20L+1);
+    }
+
+    private void depart(Routes.Call c,Player p,Location start,Location destination) {
+        UUID id=p.getUniqueId();
+        departing.add(id);
+        try {
+            p.teleportAsync(destination).whenComplete((ok,error) -> app.main(() -> {
+                departing.remove(id);
+                boolean success=error==null && Boolean.TRUE.equals(ok);
+                if (success) {
+                    cooldown.put(id,System.currentTimeMillis()+config.getInt("cooldown-seconds")*1000L);
+                    if (p.isOnline() && !p.isDead() && Bukkit.getPlayer(id)==p) back.put(id,start);
+                }
+                if (!c.player().isOnline()) return;
+                if (error!=null) c.error(error);
+                else if (!success) c.say("unsafe","");
+                else c.done();
+            }));
+        } catch (RuntimeException failure) {
+            departing.remove(id);
+            throw failure;
+        }
     }
     private void summon(Routes.Call c,Player target) {
         c.intent(target,()->teleport(c,target,c.player().getLocation(),false));
@@ -113,7 +177,7 @@ final class Travel implements Listener {
         UUID id=p.getUniqueId();
         var w=p.getWorld();
         switch(c.label()) {
-            case "tp" -> teleport(c,p,c.online(c.arg(0)).getLocation(),false);
+            case "tp" -> toPlayer(c,p,c.online(c.arg(0)));
             case "tphere" -> summon(c,c.online(c.arg(0)));
             case "tpall" -> Bukkit.getOnlinePlayers().stream().filter(t->t!=p && c.visible(t))
                     .forEach(t->c.safe(()->summon(c,t)));
@@ -131,6 +195,7 @@ final class Travel implements Listener {
             case "tpa" -> {
                 var other=c.online(c.arg(0));
                 if (other==p) throw new IllegalArgumentException("invalid");
+                if (!other.canSee(p)) throw new IllegalArgumentException("unknown");
                 requests.put(other.getUniqueId(),new Request(id,System.currentTimeMillis()+config.getInt("request-seconds")*1000L));
                 other.sendMessage(app.cfg.text("request",p.getName()));
                 c.done();
@@ -139,7 +204,7 @@ final class Travel implements Listener {
                 var req=Optional.ofNullable(requests.remove(id)).orElseThrow();
                 var requester=Bukkit.getPlayer(req.player());
                 if (req.expiry()<=System.currentTimeMillis() || requester==null || !requester.canSee(p) || !p.canSee(requester)) throw new IllegalArgumentException("unknown");
-                if (c.label().equals("tpaccept")) teleport(c,requester,p.getLocation(),false);
+                if (c.label().equals("tpaccept")) toPlayer(c,requester,p);
                 else c.done();
             }
             default -> location(c,p);
@@ -152,7 +217,7 @@ final class Travel implements Listener {
         String server=app.db.server();
         if (key.equals("warps") || key.equals("homes")) {
             c.await(app.db.read(tx->tx.rows("SELECT label FROM locations WHERE server_name=? AND owner_id=? ORDER BY label",
-                    r->r.getString(1),server,owner)),rows->app.menus.select(p,key,rows,v->p.performCommand((home?"home ":"warp ")+v)));
+                    r->r.getString(1),server,owner)),rows->app.menus.select(p,key,rows,v->p.performCommand((home?"rivecore:home ":"rivecore:warp ")+v)));
             return;
         }
         String label=owner.equals("spawn")?"spawn":Inputs.name(home?c.opt(0,"home"):c.arg(0));

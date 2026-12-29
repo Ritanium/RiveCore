@@ -111,32 +111,25 @@ final class StaffDuty {
         World world=Bukkit.getWorld(origin.world());
         if (world==null) {failed(p,token);return;}
         var to=new Location(world,origin.x(),origin.y(),origin.z(),origin.yaw(),origin.pitch());
-        var chunks=new ArrayList<CompletableFuture<Chunk>>();
-        try {
-            // The player's footprint may cross two chunk boundaries. Do not generate missing chunks.
-            for (int x=(int)Math.floor(origin.x()-.31)>>4;x<=((int)Math.floor(origin.x()+.31)>>4);x++)
-                for (int z=(int)Math.floor(origin.z()-.31)>>4;z<=((int)Math.floor(origin.z()+.31)>>4);z++)
-                    chunks.add(world.getChunkAtAsync(x,z,false));
-        } catch (RuntimeException ex) {failed(p,token);return;}
-        CompletableFuture.allOf(chunks.toArray(CompletableFuture[]::new)).orTimeout(10,TimeUnit.SECONDS)
-                .whenComplete((ignored,error)->app.main(()->{
+        CompletableFuture<Void> loaded;
+        try { loaded=Landing.load(to,false); }
+        catch (RuntimeException ex) {failed(p,token);return;}
+        loaded.whenComplete((ignored,error)->app.main(()->{
+            if (!current(p,token)) return;
+            try {
+                if (error!=null || !Landing.safe(to,unsafe)) {failed(p,token);return;}
+                p.teleportAsync(to).whenComplete((ok,problem)->app.main(()->{
                     if (!current(p,token)) return;
-                    try {
-                        if (error!=null || Bukkit.getWorld(origin.world())!=world ||
-                                chunks.stream().anyMatch(f->f.getNow(null)==null || !f.getNow(null).isLoaded())
-                                || !Travel.safe(to,unsafe)) {failed(p,token);return;}
-                        p.teleportAsync(to).whenComplete((ok,problem)->app.main(()->{
-                            if (!current(p,token)) return;
-                            if (problem!=null || !Boolean.TRUE.equals(ok) || p.getWorld()!=world ||
-                                    p.getLocation().distanceSquared(to)>1) {failed(p,token);return;}
-                            sessions.returned(actor(p),session.id()).whenComplete((updated,err)->app.main(()->{
-                                if (!current(p,token)) return;
-                                if (err!=null || !updated) {failed(p,token);return;}
-                                changing.remove(p.getUniqueId(),token);
-                                p.sendMessage(app.cfg.text("staff-returned",""));
-                            }));
-                        }));
-                    } catch (RuntimeException ex) {failed(p,token);}
+                    if (problem!=null || !Boolean.TRUE.equals(ok) || p.getWorld()!=world ||
+                            p.getLocation().distanceSquared(to)>1) {failed(p,token);return;}
+                    sessions.returned(actor(p),session.id()).whenComplete((updated,err)->app.main(()->{
+                        if (!current(p,token)) return;
+                        if (err!=null || !updated) {failed(p,token);return;}
+                        changing.remove(p.getUniqueId(),token);
+                        p.sendMessage(app.cfg.text("staff-returned",""));
+                    }));
                 }));
+            } catch (RuntimeException ex) {failed(p,token);}
+        }));
     }
 }

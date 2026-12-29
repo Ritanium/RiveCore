@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 4 follow-up · Vault. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 4 follow-up · travel. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 4 follow-up — travel safety.** Close teleport warmup, combat, visibility and chunk boundary gaps. Test teleports, cooldowns across reconnect and TPA with private Paper clients. Continue with remaining Phase 5 staff and ticket gaps.
+**Phase 5 follow-up — staff visibility and freeze.** Route random inspections through safe travel, close visibility and freeze gaps and check staff alerts with two clients. Then secure ticket assignment and resolution, including the menu and web path.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **4 follow-up · travel** Shared landing checks load all touched chunks, bound waiting and test fractional headroom. Rechecked permission, freeze and visibility during warmups. Preserved combat and cooldown across reconnects on the same process. 94 tests passed. Two Paper 93 clients verified four-chunk landing, unsafe destination rejection, overlap, home, reconnect, TPA success and cooldown despite the recipient's bypass. The client fixture can respawn on reconnect. Third-party cancellations and restarts during transit remain untested.
 - **4 follow-up · Vault** [Vault](docs/UtilityCosts.md) can charge utility fees through a named external economy provider. The core ledger stays asynchronous and does not register a synchronous Vault provider. Tested on Paper 93 with Vault 1.7.3 and a separate service fixture. Verified withdrawal, failed action refund, incorrect provider, insufficient funds, an independent internal balance, and denial after removing Vault. Live third-party economy plugins remain unverified. Rebuilt stale local distributions. All 92 tests, archive checks and packaged HTTPS smoke passed.
 - **4 follow-up · utility costs** Schema 18 adds [utility costs and cooldowns](docs/UtilityCosts.md) with token-bound settlement, cancellation refunds, protected credit capacity and shutdown handling. 88 tests passed. Three SQL providers passed cross-pool reservation checks. Paper 93 upgraded an existing fixture and verified a 2.50 heal, cooldown across reconnect, insufficient funds, invalid item refund, 3.25 item and 1.00 workbench with 3.25 remaining of 10.00. A crash between action and settlement needs operator reconciliation.
 - **3 follow-up · escalation** Schema 17 adds [opt-in template escalation](docs/Moderation.md). The SQL write guard serializes rolling counts and issuance, with scope, step and hierarchy checks. 84 tests passed. All three SQL providers produced a warning and mute across two pools. Paper 93 applied warn, silent ten-minute mute and two-hour mute, refused unknown templates and loaded the old configuration with escalation off. Refreshed the default reference. The v1 interchange omits private appeals and escalation associations.
