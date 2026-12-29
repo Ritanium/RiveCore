@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 9k. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9k + configuration. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**First open foundation task after the Phase 9 pass — migrate existing v1 config.yml safely.** Preserve operator values, reject invalid or newer versions, keep a byte-for-byte backup and prevent partial writes. Test the upgrade and language reload on temporary files and local Paper, then continue open phase requirements in order. The 9k packaging pass does not close the feature gaps below.
+**Foundation follow-up — fill public event gaps.** Deliver profile-load and completed vanish notifications, scoped grant and sanction expiry observations and network liveness transitions to local subscribers. Keep game access on the primary thread and use bounded, indexed polling. Audit sensitive command coverage next, then implement configured promotion/demotion tracks.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9k + configuration** Migrates config.yml v1 to v2 with original backup, value checks, atomic replacement and optional reference generation. Language reloads read on a worker and swap only after authorization. All 64 tests passed. Paper 93 migrated the old file with an identical backup, displayed a custom prefix, rejected a malformed translation while retaining that prefix, then reloaded the original.
 - **9k** Added [release instructions](docs/Release.md), troubleshooting, license status, changelog, SHA-256 input inventories, notices and a CI archive check. Removed the older transitive Gson from Jedis. Verified Redis reconnect and private Paper 93 login, permissions, uptime and profile. Clean build, all 60 tests, java tests/CheckPackages.java and packaged HTTPS smoke passed. No publishing or licensing decision was made.
 - **9j** 60 default tests passed including a populated SQLite offline restore with integrity, foreign keys, service reads and isolated writes. On private loopback, MariaDB and MySQL logical dumps and a stopped PostgreSQL 18.7 cluster copy preserved schema 13, 40 transfers, 84 audit rows, Unicode grant data and balances. Confirmed writes stayed in the restored databases. The PostgreSQL package lacked pg_dump and pg_restore. Production backups and point-in-time recovery remain untested.
 - **9i** Added [private viewer-aware placeholders](docs/PlaceholderAPI.md), staff count and batched metric reads. 59 tests passed. On Paper 93 the PlaceholderAPI 2.12.3 compile JAR lacked bStats. Verified the published release digest and passed the public, self and unauthorized checks using two players. All three SQL provider suites passed schema 13, duty, audit and metrics assertions.
@@ -38,7 +39,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 | Phase | Implemented and saved | Remaining or unverified |
 |---|---|---|
-| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Config migrations, expiry and lifecycle event coverage, command-wide audit |
+| 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, expiry and lifecycle event coverage, command-wide audit |
 | 2 | Weighted graph, contexts, wildcards, grants, attachments, menus and inherited authority checks | Promotion tracks, richer metadata and attachment tests |
 | 3 | Login and chat sanctions, history, evidence and keyed IP association | Appeals, editing, escalation and menus |
 | 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |

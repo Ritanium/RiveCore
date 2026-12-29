@@ -1,5 +1,13 @@
 # Operator guide
 
+## Configuration upgrades
+
+The first startup writes the bundled YAML files under `plugins/RiveCore`. Each file has its own version. The root config.yml v1 to v2 upgrade keeps existing settings and adds `generate-reference: true` if absent. Set it to false to leave the existing REFERENCE.md untouched during registration. A successful migration leaves a byte-for-byte `config-v1-*.bak` in the same directory. YAML formatting can change. Protect the backup like the original file.
+
+The upgrader validates the YAML, compares the serialized values, checks for external edits and requests an atomic file replacement. Stop any configuration manager during startup. An unsupported version, invalid data, a linked legacy file or a filesystem without atomic replacement requires manual review before startup. To roll back, stop the server and restore the previous config and matching application and database backups.
+
+Use `/rivecore reload messages` or `/rivecore reload` after editing translation files. The plugin reads them on a background worker, validates the selected language and fallback and then updates the live messages together. A failed reload keeps the last working messages. Missing keys fall back through the installed English file to bundled English. Restart for locale selection, storage, modules, rank tracks and command settings.
+
 ## Storage
 
 The default SQLite database uses one pooled connection. Store it on local disk. For a network use a dedicated empty database, a scoped account, and a unique server name per Paper instance. Put the JDBC URL in RIVE_JDBC_URL and credentials in RIVE_DB_USER and RIVE_DB_PASSWORD in the process environment. Use verified TLS for remote SQL. Example URL forms follow.

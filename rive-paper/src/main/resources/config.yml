@@ -1,5 +1,7 @@
 # Stable lower-case server identifier. Each server sharing a database needs its own ID.
-version: 1
+version: 2
+# Generate REFERENCE.md at Paper command registration.
+generate-reference: true
 server: local
 locale: en_US
 # Root command changes and feature flags require a restart.

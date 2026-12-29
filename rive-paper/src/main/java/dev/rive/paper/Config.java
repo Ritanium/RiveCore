@@ -3,6 +3,8 @@ package dev.rive.paper;
 import dev.rive.common.Settings;
 import dev.rive.common.Inputs;
 import java.io.*;
+import java.nio.file.*;
+import java.util.concurrent.*;
 import java.util.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import net.kyori.adventure.text.Component;
@@ -16,9 +18,20 @@ final class Config {
     final Set<String> protectedIds;
     final Map<String,String> permissions;
     private volatile YamlConfiguration messages;
+    private CompletableFuture<YamlConfiguration> pending;
+    private final String locale;
+    private final Path translations;
+    private final String bundledEnglish;
     Config(RiveCore plugin) {
         this.plugin = plugin;
-        root = load("config");
+        Path file=plugin.getDataFolder().toPath().resolve("config.yml");
+        if (!Files.exists(file,LinkOption.NOFOLLOW_LINKS)) plugin.saveResource("config.yml",false);
+        byte[] source;
+        try {
+            source=Files.readAllBytes(file);
+            root=ConfigUpgrade.parse(source);
+        } catch (Exception error) { throw new IllegalStateException("Invalid config.yml",error); }
+        locale=root.getString("locale","en_US");
         modules = load("modules");
         var sql = load("database");
         var env = System.getenv();
@@ -36,7 +49,16 @@ final class Config {
             section.getValues(false).forEach((label,value)->overrides.put(label,Inputs.commandNode(value)));
         }
         permissions = Map.copyOf(overrides);
-        reload();
+        translations=file.getParent().resolve("lang");
+        if (!Files.exists(translations.resolve("en_US.yml"))) plugin.saveResource("lang/en_US.yml",false);
+        try (var stream=Objects.requireNonNull(plugin.getResource("lang/en_US.yml"))) {
+            bundledEnglish=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException error) { throw new IllegalStateException("Missing bundled translations",error); }
+        messages=loadMessages();
+        try {
+            ConfigUpgrade.finish(file,source,root).ifPresent(backup->
+                    plugin.getLogger().info("Upgraded config.yml to v2. Previous file saved as "+backup.getFileName()));
+        } catch (Exception error) { throw new IllegalStateException("Cannot upgrade config.yml",error); }
     }
     YamlConfiguration load(String name) {
         var file = new File(plugin.getDataFolder(), name + ".yml");
@@ -45,27 +67,47 @@ final class Config {
             var config = new YamlConfiguration();
             config.load(file);
             if (config.getInt("version") != 1) throw new IllegalStateException("Unsupported version " + name);
-            if (name.equals("lang/en_US")) {
-                // Fill keys added since the last installation without replacing custom translations.
-                try (var reader = new InputStreamReader(Objects.requireNonNull(plugin.getResource(name + ".yml")),
-                        java.nio.charset.StandardCharsets.UTF_8)) {
-                    var bundled = new YamlConfiguration();
-                    bundled.load(reader);
-                    config.setDefaults(bundled);
-                }
-            }
             return config;
         } catch (Exception e) { throw new IllegalStateException("Invalid file " + name, e); }
     }
-    void reload() {
-        var defaults = load("lang/en_US");
-        String locale = root.getString("locale", "en_US");
-        if (!locale.matches("[A-Za-z_]+")) throw new IllegalArgumentException("locale");
-        var next = locale.equals("en_US") ? defaults : load("lang/" + locale);
-        if (next != defaults) next.setDefaults(defaults);
-        for (var key : next.getKeys(false))
-            if (!key.equals("version")) MiniMessage.miniMessage().deserialize(next.getString(key, ""));
-        messages = next;
+    private YamlConfiguration loadMessages() {
+        try {
+            var bundled=translations(bundledEnglish);
+            var defaults=translations(Files.readString(translations.resolve("en_US.yml")));
+            defaults.setDefaults(bundled);
+            if (locale.equals("en_US")) return defaults;
+            var next=translations(Files.readString(translations.resolve(locale+".yml")));
+            next.setDefaults(defaults);
+            return next;
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException error) {
+            throw new IllegalArgumentException("invalid",error);
+        }
+    }
+    static YamlConfiguration translations(String source) throws org.bukkit.configuration.InvalidConfigurationException {
+        var next=new YamlConfiguration();
+        next.loadFromString(source);
+        if (!next.isInt("version") || next.getInt("version")!=1) throw new IllegalArgumentException("version");
+        for (var key : next.getKeys(false)) {
+            if (key.equals("version")) continue;
+            if (!next.isString(key)) throw new IllegalArgumentException("invalid");
+            MiniMessage.miniMessage().deserialize(next.getString(key, ""));
+        }
+        return next;
+    }
+    CompletableFuture<YamlConfiguration> prepareMessages() {
+        if (pending!=null && !pending.isDone()) throw new IllegalArgumentException("limit");
+        var stage=new CompletableFuture<YamlConfiguration>();
+        org.bukkit.Bukkit.getScheduler().runTaskAsynchronously(plugin,()->{
+            try {stage.complete(loadMessages());}
+            catch (RuntimeException failure) {stage.completeExceptionally(failure);}
+        });
+        pending=stage;
+        return stage;
+    }
+    void activateMessages(YamlConfiguration next) {
+        if (pending==null || pending.getNow(null)!=next) throw new IllegalArgumentException("conflict");
+        messages=next;
+        pending=null;
     }
     Component text(String key, Object value) {
         var lang = messages;

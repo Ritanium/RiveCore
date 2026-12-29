@@ -24,15 +24,21 @@ final class CoreCommands {
                 }
                 case "reload" -> {
                     c.require("rivecore.admin.reload");
-                    c.await(app.db.change(c.actor(),app.db.server(),"reload","", tx ->
-                            new dev.rive.storage.Database.Delta<>(true,"","requested")), ok -> {
-                        app.cfg.reload();
-                        c.say("reload","");
+                    if (c.args.length>2 || !c.opt(1,"messages").equals("messages")) throw new IllegalArgumentException("usage");
+                    c.await(app.cfg.prepareMessages(),next->{
+                        c.require("rivecore.admin.reload");
+                        c.await(app.db.change(c.actor(),app.db.server(),"reload","messages",tx->
+                                new dev.rive.storage.Database.Delta<>(true,"","requested")),ok->{
+                            c.require("rivecore.admin.reload");
+                            app.cfg.activateMessages(next);
+                            c.say("reload","");
+                        });
                     });
                 }
                 default -> throw new IllegalArgumentException("usage");
             }
         }, c -> {
+            if (c.args.length==2 && c.args[0].equals("reload") && c.can("rivecore.admin.reload")) return List.of("messages");
             var options = new ArrayList<>(List.of("help","version","modules"));
             if (c.can("rivecore.admin.status")) options.addAll(List.of("status","debug","diagnostics"));
             if (c.sender==Bukkit.getConsoleSender()) options.addAll(List.of("migrate","import","export"));

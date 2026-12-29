@@ -13,7 +13,9 @@ dependencies {
         // Paper supplies Gson. Avoid embedding an older second copy from Jedis.
         exclude(group = "com.google.code.gson", module = "gson")
     }
-    compileOnly("io.papermc.paper:paper-api:26.4.1.build.93-beta")
+    val paperApi = "io.papermc.paper:paper-api:26.4.1.build.93-beta"
+    compileOnly(paperApi)
+    testImplementation(paperApi)
 }
 tasks.processResources { filesMatching("plugin.yml") { expand("version" to project.version) } }
 tasks.jar { archiveClassifier = "thin" }

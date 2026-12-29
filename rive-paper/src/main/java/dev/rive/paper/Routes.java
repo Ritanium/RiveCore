@@ -84,6 +84,7 @@ final class Routes {
                 reference.add(new CommandReference.Command(e.module(),e.label(),e.usage(),e.aliases(),e.node(),names));
                 if (!names.contains(e.label())) app.getLogger().warning("Command conflict: " + e.label());
             }
+            if (!app.cfg.root.getBoolean("generate-reference")) return;
             var directory=app.getDataFolder().toPath();
             var logger=app.getLogger();
             Bukkit.getScheduler().runTaskAsynchronously(app,()->{
