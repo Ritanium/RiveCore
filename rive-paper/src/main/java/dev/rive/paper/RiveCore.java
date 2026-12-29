@@ -89,6 +89,10 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 }
                 if (cfg.enabled("chat")) services.register(ChatService.class,identity,this,ServicePriority.Normal);
                 if (cfg.enabled("tags")) services.register(TagService.class,identity,this,ServicePriority.Normal);
+                if (permissions!=null || discipline!=null) Bukkit.getScheduler().runTaskTimer(this,()->{
+                    if (ready) profiles.observations().poll(permissions!=null,discipline!=null)
+                            .exceptionally(ex->{getLogger().warning("Expiry notifications delayed");return null;});
+                },20L,20L);
                 ready = true;
                 services.register(RiveAPI.class,profiles,this,ServicePriority.Normal);
                 integrations.notify("server.start","");

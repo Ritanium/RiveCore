@@ -13,6 +13,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ServiceCheck extends JavaPlugin implements Listener {
     private AutoCloseable subscription;
     private volatile boolean grantObserved;
+    private volatile boolean profileObserved;
     private <T> T require(Class<T> type) {
         return Objects.requireNonNull(Bukkit.getServicesManager().load(type),type.getName());
     }
@@ -27,6 +28,9 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
                     ChatService.class,TagService.class,AuditService.class)) require(type);
             subscription=api.subscribe(change->{
                 if (change.action().equals("grant.create")) grantObserved=!Bukkit.isPrimaryThread();
+                if (change.action().equals("profile.load")) profileObserved=!Bukkit.isPrimaryThread();
+                if (change.action().endsWith(".expire") || change.action().startsWith("network.") ||
+                        change.action().startsWith("vanish.")) getLogger().info("Observed "+change.action());
             });
             getLogger().info("Discovered all 13 services");
         },1,10);
@@ -43,7 +47,7 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
                 getLogger().info("Placeholder visibility passed");
             },260);
         Bukkit.getScheduler().runTaskLater(this,()->{
-            check(grantObserved);
+            check(grantObserved && profileObserved);
             check(require(ChatService.class).appearance(id).orElseThrow().displayName().equals("RiveTest"));
             check(require(TagService.class).tag(id).isEmpty());
             check(!require(StaffService.class).vanished(id));

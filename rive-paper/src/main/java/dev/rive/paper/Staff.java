@@ -141,6 +141,7 @@ final class Staff implements Listener, StaffService {
     }
     private void visibility(Player p,boolean hide) {
         var id=p.getUniqueId();
+        if (hide==hidden.contains(id)) return;
         if (hide) {
             hidden.add(id);
             collision.putIfAbsent(id,p.isCollidable());
@@ -152,6 +153,7 @@ final class Staff implements Listener, StaffService {
             collision.remove(id);
             for (var viewer:Bukkit.getOnlinePlayers()) if (viewer!=p) viewer.showPlayer(app,p);
         }
+        app.profiles.observations().visibility(id,hide);
     }
     @EventHandler(priority=EventPriority.LOWEST) public void join(PlayerJoinEvent e) {
         refresh(e.getPlayer());
@@ -173,6 +175,7 @@ final class Staff implements Listener, StaffService {
         var p=e.getPlayer();
         var id=p.getUniqueId();
         if (hidden.remove(id)) {
+            app.profiles.observations().visibility(id,false);
             e.quitMessage(null);
             p.setCollidable(collision.getOrDefault(id,true));
             collision.remove(id);

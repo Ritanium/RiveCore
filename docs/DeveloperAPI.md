@@ -28,9 +28,18 @@ Use non-null arguments. All times are epoch milliseconds unless documented as du
 
 Never block the game thread on a CompletionStage. Invalid input can fail synchronously or complete a stage exceptionally. Database errors and overload can also fail a stage. Handle the cause, avoid logging sensitive arguments and schedule any game interaction back onto the owning server thread. A non-async continuation may run immediately on the caller.
 
-`RiveAPI.subscribe` receives Change records on the local SQL worker after commit and connection release. The record includes a correlation UUID, action, subject, timestamp and server. Keep listeners short and never wait for another database call inside a callback. A listener exception is isolated. Concurrent workers may deliver events out of order. An independent web or remote process does not publish to this local stream.
+`RiveAPI.subscribe` receives Change records on a local SQL worker. Journal changes are published after commit and connection release. The record includes a correlation UUID, action, subject, timestamp and server. Keep listeners short and never wait for another database call inside a callback. A listener exception is isolated. Concurrent workers may deliver events out of order. An independent web or remote process does not publish to this local stream.
 
-Examples include `rank.create`, `permission.user`, `grant.create`, `grant.revoke`, `punish.ban`, `punish.unban`, `balance.pay`, `report.create`, `staff.enter` and `staff.exit`. A command intent records a request, not a successful game-world change. The journal alone does not emit timer expiry, profile load, completed vanish transitions or network liveness events.
+Examples include `rank.create`, `permission.user`, `grant.create`, `grant.revoke`, `punish.ban`, `punish.unban`, `balance.pay`, `report.create`, `staff.enter` and `staff.exit`. A command intent records a request, not a successful game-world change. Subscribers also receive local observations. Observations do not create audit writes or trigger remote invalidation.
+
+| Action | Subject and meaning |
+|---|---|
+| `profile.load` | Player UUID following a successful profile and session commit |
+| `vanish.enable`, `vanish.disable` | Player UUID after a local visibility transition, including a hidden player leaving |
+| `network.online`, `network.offline` | Server ID newly observed or lost in successful heartbeat snapshots, according to the configured timeout |
+| `grant.expire`, `punish.expire` | Player UUID. Correlation is the grant or case ID and timestamp is the end instant. Use the ID to fetch details. |
+
+Observations are best effort. Callback work may already be queued when you unsubscribe. There is no durable subscriber cursor. With subscribers present, each backend checks up to 128 records per enabled category every 20 ticks. Only unrevoked local or global timed records are eligible. Equal expiry times are ordered by record ID. Instant warnings and kicks are excluded. Clock changes, imports of historical rows, restarts and outages can delay or omit notifications. Treat expiry as a hint to recompute state. Authority and punishments use the effective time even when observers are absent.
 
 ## Loopback service test
 

@@ -18,7 +18,7 @@ class ProviderIT {
         try {db.open().join();return db;}
         catch (RuntimeException ex) {db.close();throw ex;}
     }
-    @Test void migrationsAndCrossPoolConsistency() {
+    @Test void migrationsAndCrossPoolConsistency() throws Exception {
         try (var primary=open("hub");var other=open("game")) {
             assertEquals(Database.SCHEMA_VERSION,primary.read(tx->tx.first("SELECT MAX(version_no) FROM schema_versions",r->r.getInt(1)).orElseThrow()).join());
             var access=new Access(primary,List.of());
@@ -41,6 +41,15 @@ class ProviderIT {
             assertEquals("grant.create",new AuditTrail(other).search(new dev.rive.api.AuditService.Query(
                     dev.rive.api.AuditService.Field.SUBJECT,alice.toString(),0,Long.MAX_VALUE,1)).join().getFirst().action());
 
+            var expiryTime=new java.util.concurrent.atomic.AtomicLong(10);
+            var feed=new Observations(other,expiryTime::get);
+            var observed=new CopyOnWriteArrayList<dev.rive.api.RiveAPI.Change>();
+            try (var observer=feed.subscribe(observed::add)) {
+                var temporary=access.issue(Actor.CONSOLE,bob,"mod",1,20,"game","timed").join();
+                expiryTime.set(21);
+                feed.poll(true,true).join();
+                assertEquals(List.of(temporary),observed.stream().map(dev.rive.api.RiveAPI.Change::correlation).toList());
+            }
             var duty=new DutySessions(primary);
             var helper=new Actor(alice.toString(),"Player");
             var dutySession=duty.enter(helper,new DutySessions.Origin(UUID.randomUUID(),1,64,1,0,0)).join();

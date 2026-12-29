@@ -8,9 +8,14 @@ import java.sql.*;
 
 public final class Profiles implements ProfileService, RiveAPI {
     private final Database db;
-    public Profiles(Database db) { this.db = db; }
+    private final Observations observations;
+    public Profiles(Database db) {
+        this.db=db;
+        observations=new Observations(db,System::currentTimeMillis);
+    }
+    public Observations observations() { return observations; }
     @Override public ProfileService profiles() { return this; }
-    @Override public AutoCloseable subscribe(Consumer<Change> consumer) { return db.subscribe(consumer); }
+    @Override public AutoCloseable subscribe(Consumer<Change> consumer) { return observations.subscribe(consumer); }
 
     private static Profile profile(ResultSet rs) throws SQLException {
         return new Profile(UUID.fromString(rs.getString("id")), rs.getString("username"),
@@ -42,7 +47,7 @@ public final class Profiles implements ProfileService, RiveAPI {
                 tx.update("INSERT INTO username_history VALUES (?,?,?)", id, name, now);
             tx.update("INSERT INTO player_sessions VALUES (?,?,?,?,NULL)", session, id, db.server(), now);
             return tx.first("SELECT * FROM players WHERE id=?", Profiles::profile, id).orElseThrow();
-        });
+        }).thenApply(loaded->{observations.loaded(id);return loaded;});
     }
     public CompletableFuture<Integer> leave(UUID id, UUID session, long now) {
         return db.write(tx -> {

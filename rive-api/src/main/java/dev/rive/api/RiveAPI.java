@@ -6,6 +6,11 @@ import java.util.function.Consumer;
 public interface RiveAPI {
     record Change(UUID correlation, String action, String subject, long timestamp, String server) {}
     ProfileService profiles();
-    /** Notifications after commit on a background worker. Close the subscription on disable. */
+    /**
+     * Local commits and observed lifecycle changes on a background worker. Close on disable.
+     * Observation actions include profile.load, vanish.enable, vanish.disable, network.online,
+     * network.offline, grant.expire and punish.expire. Expiry uses the grant or case ID as
+     * correlation and its end time as timestamp. Delivery is best effort and unordered.
+     */
     AutoCloseable subscribe(Consumer<Change> listener);
 }

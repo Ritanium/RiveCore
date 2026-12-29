@@ -21,6 +21,7 @@ final class Network implements Listener,NetworkService,AutoCloseable {
     private final List<String> destinations;
     private final int interval;
     private volatile int total;
+    private final java.util.concurrent.atomic.AtomicBoolean publishing=new java.util.concurrent.atomic.AtomicBoolean();
     Network(RiveCore app) {
         this.app=app;
         server=app.db.server();
@@ -126,7 +127,7 @@ final class Network implements Listener,NetworkService,AutoCloseable {
         }
     }
     private void heartbeat() {
-        if (!app.ready) return;
+        if (!app.ready || !publishing.compareAndSet(false,true)) return;
         var users=new HashMap<UUID,String>();
         for (var p:Bukkit.getOnlinePlayers()) if (app.staff==null || !app.staff.vanished(p.getUniqueId()))
             users.put(p.getUniqueId(),p.getName());
@@ -137,8 +138,16 @@ final class Network implements Listener,NetworkService,AutoCloseable {
             tx.update("DELETE FROM servers WHERE id=?",server);
             tx.update("INSERT INTO servers VALUES (?,?,?,?,?)",server,System.currentTimeMillis(),users.size(),max,tps);
             for(var user:users.entrySet()) tx.update("INSERT INTO presence VALUES (?,?,?)",user.getKey(),server,user.getValue());
-            return tx.first("SELECT COALESCE(SUM(online_count),0) FROM servers WHERE heartbeat>?",r->r.getInt(1),cutoff()).orElse(0);
-        }).thenAccept(n->total=n);
+            return tx.rows("SELECT id,online_count FROM servers WHERE heartbeat>?",r->Map.entry(r.getString(1),r.getInt(2)),cutoff());
+        }).thenAccept(rows->{
+            total=rows.stream().mapToInt(Map.Entry::getValue).sum();
+            var ids=new HashSet<String>();
+            rows.forEach(row->ids.add(row.getKey()));
+            app.profiles.observations().servers(ids);
+        }).whenComplete((ok,failure)->{
+            publishing.set(false);
+            if (failure!=null) app.getLogger().warning("Network heartbeat unavailable");
+        });
     }
     @Override public void close() {
         if (redis!=null) redis.close();

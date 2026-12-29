@@ -13,7 +13,7 @@ import java.util.logging.*;
 
 public final class Database implements AutoCloseable {
     @FunctionalInterface public interface Work<T> { T run(Sql tx) throws SQLException; }
-    static final int SCHEMA_VERSION=13;
+    static final int SCHEMA_VERSION=14;
     private final Settings settings;
     private final Logger logger;
     private final ExecutorService pool;
@@ -30,6 +30,22 @@ public final class Database implements AutoCloseable {
     public AutoCloseable subscribe(Consumer<Change> sub) {
         subscribers.add(sub);
         return () -> subscribers.remove(sub);
+    }
+    private void notifyListener(Consumer<Change> sub,Change event) {
+        try { sub.accept(event); }
+        catch (RuntimeException ex) { logger.warning("Change listener failed: " + ex.getClass().getName()); }
+    }
+    CompletableFuture<Void> dispatch(List<Consumer<Change>> observers,List<Change> events) {
+        if (events.isEmpty() || observers.isEmpty()) return CompletableFuture.completedFuture(null);
+        var targets=List.copyOf(observers);
+        try {
+            return CompletableFuture.runAsync(()->{
+                for (var event:events) for (var observer:targets) notifyListener(observer,event);
+            },pool);
+        } catch (RejectedExecutionException error) {
+            logger.warning("Observation queue unavailable");
+            return CompletableFuture.failedFuture(error);
+        }
     }
     public CompletableFuture<Void> open() {
         return CompletableFuture.runAsync(() -> {
@@ -100,12 +116,7 @@ public final class Database implements AutoCloseable {
                     throw new CompletionException(e);
                 }
                 // Dispatch on this worker only after returning its connection to the pool.
-                if (event!=null) {
-                    for (var sub : subscribers) {
-                        try { sub.accept(event); }
-                        catch (RuntimeException ex) { logger.warning("Change listener failed: " + ex.getClass().getName()); }
-                    }
-                }
+                if (event!=null) for (var sub:subscribers) notifyListener(sub,event);
                 return result;
             }, pool);
         } catch (RejectedExecutionException e) { return CompletableFuture.failedFuture(e); }

@@ -9,5 +9,5 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Added profile sessions, travel, kits, economy transactions, messages, staff duty, reports, chat formatting, tags, optional placeholders and network presence.
 - Added authenticated network messages, optional Redis delivery, SQL change polling, staff login factors, reviewed imports and optional Discord workflows.
 - Added integration fixtures, isolated Compose services, a CI workflow and generated command, permission and dependency inventories.
-- Schema 12 introduced tokenized kit reservations. Schema 13 records incomplete staff returns. Back up before startup, migrate one backend at a time and use matching builds across all writers. Downgrading requires restoring the earlier schema and application together.
+- Schema 12 introduced tokenized kit reservations. Schema 13 records incomplete staff returns. Schema 14 indexes grant and punishment expiry for local subscribers. Back up before startup, migrate one backend at a time and use matching builds across all writers. Downgrading requires restoring the earlier schema and application together.
 - Blank command permission overrides and malformed protected-account lists now fail startup. Restarting a backend clears editor sessions issued there. Private placeholders require explicit viewer-aware configuration.
