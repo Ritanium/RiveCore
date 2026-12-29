@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 9j. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9k. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9k — package notices and release guidance.** Inventory actual runtime components, preserve upstream notices, record the absence of an owner-selected license, publish changelog and troubleshooting instructions, then complete a fresh release verification build.
+**First open foundation task after the Phase 9 pass — migrate existing v1 config.yml safely.** Preserve operator values, reject invalid or newer versions, keep a byte-for-byte backup and prevent partial writes. Test the upgrade and language reload on temporary files and local Paper, then continue open phase requirements in order. The 9k packaging pass does not close the feature gaps below.
 
 ## Build and verification
 
@@ -16,14 +16,15 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Phase 9b clean build succeeded in 56 seconds. All 37 default tests passed, with zero failures, errors or skips. Counts were common 6, Paper 2, storage 26 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
+- Phase 9k clean build with :rive-web:installDist and --no-build-cache succeeded in 1 min 39 s. All 60 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 12, storage 35 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 13, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
 - [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
-- Earlier private Paper 26.4.1-93 runs verified startup, commands, joins, expiry, grants, sanctions, homes, tickets, duty, vanish, LuckPerms import, a native kit round trip and cooldown, one-use login recovery, a panel ban applied within five seconds without Redis, CIDR rejection and shutdown. Velocity 4.4.1 build 1 loaded and stopped separately. Packaged HTTPS smoke passed with `node tests/web-test.mjs` after `:rive-web:installDist`. These checks preceded the final rebuild. No public deployments or live Discord calls were made.
+- Earlier private Paper 26.4.1-93 runs verified startup, commands, joins, expiry, grants, sanctions, homes, tickets, duty, vanish, LuckPerms import, a native kit round trip and cooldown, one-use login recovery, a panel ban applied within five seconds without Redis, CIDR rejection and shutdown. Velocity 4.4.1 build 1 loaded and stopped separately. Packaged HTTPS smoke passed with `node tests/web-test.mjs` after `:rive-web:installDist`. The HTTPS check ran again after the 9k clean build. No public deployments or live Discord calls were made.
 
 ## Development checkpoints
 
+- **9k** Added [release instructions](docs/Release.md), troubleshooting, license status, changelog, SHA-256 input inventories, notices and a CI archive check. Removed the older transitive Gson from Jedis. Verified Redis reconnect and private Paper 93 login, permissions, uptime and profile. Clean build, all 60 tests, java tests/CheckPackages.java and packaged HTTPS smoke passed. No publishing or licensing decision was made.
 - **9j** 60 default tests passed including a populated SQLite offline restore with integrity, foreign keys, service reads and isolated writes. On private loopback, MariaDB and MySQL logical dumps and a stopped PostgreSQL 18.7 cluster copy preserved schema 13, 40 transfers, 84 audit rows, Unicode grant data and balances. Confirmed writes stayed in the restored databases. The PostgreSQL package lacked pg_dump and pg_restore. Production backups and point-in-time recovery remain untested.
 - **9i** Added [private viewer-aware placeholders](docs/PlaceholderAPI.md), staff count and batched metric reads. 59 tests passed. On Paper 93 the PlaceholderAPI 2.12.3 compile JAR lacked bStats. Verified the published release digest and passed the public, self and unauthorized checks using two players. All three SQL provider suites passed schema 13, duty, audit and metrics assertions.
 - **9h** Added rank, grant, audit, chat and tag reads and ISO time filters for /audit. Notifications run after connection release on the SQL worker. All 57 default tests passed. The [independent fixture](docs/DeveloperAPI.md) discovered 13 services on Paper 93 and checked grant notifications plus profile, rank, grant and audit reads. Console audit filters included and excluded the test grant at the expected boundaries.
@@ -45,7 +46,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, complete event coverage, licensing, notices, changelog and release gates |
+| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, complete event coverage, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
 

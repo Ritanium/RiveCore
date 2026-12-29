@@ -1,0 +1,24 @@
+# Release verification
+
+The current artifacts are for private evaluation. Passing a build covers only the exercised checks. Use the current [handoff](../PROGRESS.md) and [specification](../SPEC.md) to review open work.
+
+## Repeat on a clean checkout
+
+Use the Java and Node versions in the [README](../README.md). From the root run the following, replacing ./gradlew with .\gradlew.bat on Windows.
+
+```sh
+./gradlew clean build :rive-web:installDist --no-build-cache
+java tests/CheckPackages.java
+node tests/web-test.mjs
+```
+
+The archive check reads both deployment plugins and the web ZIP, verifies the provider entries, SQL migrations and application resources, rejects test fixtures and unwanted libraries and checks that the web JAR matches the one inside the ZIP. Inspect the runtime inventory in each package. Hashes identify resolved build inputs. They do not validate a dependency publisher.
+
+## Before rollout
+
+- Run the [isolated service tests](Operations.md) for all supported engines and Redis. Verify CI and Compose against the actual pinned images. Rehearse backup recovery with the deployed storage version and key material.
+- Exercise login, permissions, punishment timing, inventory, staff recovery, audit, migration and visibility on the exact target Paper build with the proposed plugin set. Repeat [API and placeholder checks](DeveloperAPI.md) separately using test identities.
+- Test two private backends behind the target proxy, including transfer refusal, lost connectivity, authenticated forwarding and cache recovery. Validate real TLS and optional integrations in a controlled environment. Test access revocation while a panel session is open.
+- Profile main-thread time, worker queue saturation, SQL contention and memory under representative loads. The [isolated benchmark](Performance.md) does not establish server capacity.
+- Resolve the [project license](../LICENSE) and [dependency distribution requirements](../THIRD_PARTY_NOTICES) with the rights holder before sharing builds. Inspect the actual resolved connectors. Oracle documents the [Universal FOSS Exception](https://oss.oracle.com/licenses/universal-foss-exception/). Logback documents its [license choices](https://logback.qos.ch/license.html). No redistribution determination has been made.
+- Save a reviewed commit, artifact hashes and reversible deployment instructions. Reject an upgrade on any unexplained data difference, exposed secret, unauthorized action or unresolved critical test failure. Do not publish test server files, runtime credentials or local worlds.

@@ -23,6 +23,17 @@ Run `./gradlew :rive-storage:test --tests dev.rive.storage.RestoreTest --rerun-t
 
 If the ready line does not appear, leave the server private and inspect YAML versions, database permissions, disk space and pool errors. An unavailable backend locks new logins. Do not use Bukkit reload. Native library access warnings from SQLite on Java 25 are distinct from failed tests. Do not grant native access indiscriminately.
 
+| Symptom | Check |
+|---|---|
+| Unsupported class version | Confirm the server process and Gradle both use Java 25. A shell with an old JAVA_HOME can override the expected JDK. |
+| Plugin enabled but commands missing | Check REFERENCE.md, disabled labels, feature flags, permission context and /rivecore:label. Inspect registration warnings for conflicts. |
+| Error while loading a YAML file | Restore the matching version from backup or compare with the packaged defaults. Keep custom keys. A language reload cannot change structural settings. |
+| SQL service fails to start | Check JDBC type and host, environment-supplied credentials, server TLS trust and migration privileges. Verify the database version matches the JAR. Never post a connection secret with a support request. |
+| Web link no longer works | Reissue /rivecore editor after restarting a backend. Check HTTPS origin, single use, timeout, editor permission and direct root for writes. |
+| Blank placeholders | Check the expansion registration line, subject visibility and [private viewer requirements](PlaceholderAPI.md). Use the runtime release of PlaceholderAPI. |
+| Delayed network updates | Confirm distinct backend IDs, synchronized time and active SQL polling. Check Redis connectivity and matching keys privately. A failed poll can disconnect players. |
+| CheckPackages cannot open a ZIP | Let Gradle finish successfully. Inspect the clean build output and rerun the check from the root. |
+
 ## Test client
 
 Only for an isolated disposable local instance. Use Paper 26.4.1 build 93 with a separately accepted Minecraft EULA, server-ip=127.0.0.1, server-port=25584, online-mode=false, enforce-secure-profile=false and network-compression-threshold=-1. Never expose that setup externally. Run `node tests/client.mjs RiveTest "rivecore version"` after startup and adding RiveTest to the local whitelist. The test client does a protocol 779 handshake, accepts configuration and stays connected briefly. Check the server log and console profile lookup. No client libraries or game assets ship in the plugin.

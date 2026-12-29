@@ -9,7 +9,10 @@ dependencies {
     compileOnly("me.clip:placeholderapi:2.12.3") { isTransitive = false }
     implementation(project(":rive-storage"))
     testImplementation("com.google.code.gson:gson:2.15.0")
-    implementation("redis.clients:jedis:5.2.0")
+    implementation("redis.clients:jedis:5.2.0") {
+        // Paper supplies Gson. Avoid embedding an older second copy from Jedis.
+        exclude(group = "com.google.code.gson", module = "gson")
+    }
     compileOnly("io.papermc.paper:paper-api:26.4.1.build.93-beta")
 }
 tasks.processResources { filesMatching("plugin.yml") { expand("version" to project.version) } }
@@ -24,7 +27,7 @@ tasks.shadowJar {
 tasks.assemble { dependsOn(tasks.shadowJar) }
 
 // A separate consumer with only public APIs and Paper on its compilation classpath.
-val serviceCheck by sourceSets.creating
+val serviceCheck = sourceSets.create("serviceCheck")
 dependencies {
     add(serviceCheck.compileOnlyConfigurationName,project(":rive-api"))
     add(serviceCheck.compileOnlyConfigurationName,"me.clip:placeholderapi:2.12.3") {isTransitive=false}

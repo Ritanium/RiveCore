@@ -1,0 +1,68 @@
+RiveCore development builds
+============================
+
+Each packaged application records resolved external JVM inputs and SHA-256
+digests, followed by license and notice resources found in those inputs.
+See META-INF/rivecore/RUNTIME_COMPONENTS.txt in the JARs and
+notices/RUNTIME_COMPONENTS.txt in the web distribution. These are inputs
+before shading, package relocation or exclusions. Supplemental upstream
+notices are in licenses/. A supplemental text may also cover a component
+used only in another artifact. The frontend retains esbuild legal comments
+and ships its npm license files in the web JAR under META-INF/rivecore/.
+
+This project is under private development. Check the exact versions,
+linking and redistribution terms, source availability and notices before
+any external release. No commercial or open-source distribution rights
+for the combined artifacts are asserted. In particular, do not assume
+Oracle's Universal FOSS Exception applies to RiveCore.
+
+Paper and web storage
+---------------------
+* HikariCP 7.1.0, Apache License 2.0. The Paper build relocates the package
+  under dev.rive.internal.hikari. https://github.com/brettwooldridge/HikariCP
+* Xerial SQLite JDBC 3.55.0.0, Apache License 2.0. See the embedded notices
+  for included native code and earlier contributors.
+  https://github.com/xerial/sqlite-jdbc
+* PostgreSQL JDBC 42.7.15, BSD terms. Nested SCRAM and stringprep notices
+  are preserved in RUNTIME_COMPONENTS.txt. https://jdbc.postgresql.org/
+* Checker Framework qualifiers, MIT. https://checkerframework.org/
+* MariaDB Connector/J 4.0.0, LGPL 2.1 or later.
+  https://github.com/mariadb-corporation/mariadb-connector-j/tree/4.0.0
+* MySQL Connector/J 26.10.0, GPL v2 with Universal FOSS Exception v1.0.
+  Review the complete LICENSE from the connector and the separate terms.
+  https://oss.oracle.com/licenses/universal-foss-exception/
+  https://github.com/mysql/mysql-connector-j
+
+Paper runtime
+-------------
+* Jedis 5.2.0, MIT. https://github.com/redis/jedis/tree/v5.2.0
+* Apache Commons Pool 2.12.0, Apache License 2.0. https://commons.apache.org/proper/commons-pool/
+* JSON-java 20240303, public domain per upstream.
+  https://github.com/stleary/JSON-java/tree/20240303
+* Protocol Buffers Java 4.36.1, BSD 3-Clause.
+  https://github.com/protocolbuffers/protobuf/tree/v36.1
+* Paper supplies SLF4J, Gson and SnakeYAML at runtime. The Paper build
+  excludes SLF4J classes and the older Gson dependency from Jedis.
+  PlaceholderAPI is an optional external plugin.
+
+Web runtime
+-----------
+* Spring Boot, Spring Framework, Apache Tomcat, Jackson, Micrometer,
+  Apache Commons Logging, Apache Log4j, SnakeYAML and JSpecify use Apache
+  License 2.0. See individual component notices in the runtime inventory.
+* Jakarta Annotations API provides EPL 2.0 and secondary-license terms in
+  its LICENSE.md. See https://github.com/jakartaee/common-annotations-api
+* SLF4J and JUL bridge, MIT. https://www.slf4j.org/license.html
+* Logback, EPL 2.0 or LGPL 2.1. https://logback.qos.ch/license.html
+* React 19.3.1, React DOM 19.3.1 and Scheduler 0.28.0, MIT.
+  https://github.com/facebook/react
+
+Tools and external platforms
+----------------------------
+The Gradle wrapper is from Gradle and uses Apache License 2.0.
+https://github.com/gradle/gradle
+The API and Velocity projects contain original RiveCore components. Paper,
+Velocity, their APIs, Minecraft server software, optional services, test
+fixtures and Java toolchains are separate dependencies. No Minecraft server
+or game assets are part of these distributions. LuckPerms and EssentialsX
+are external migration sources. No code from them is required at runtime.

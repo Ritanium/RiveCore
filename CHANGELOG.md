@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0-dev · Unreleased
+
+This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verified coverage and outstanding release work.
+
+- Added the six-module Java 25 project, Paper plugin, optional Velocity companion, public services and standalone HTTPS panel.
+- Added contextual permission evaluation, inheritance, grants, scoped moderation and durable audit entries. Administrative actions require explicit permissions. Sensitive writes also check rank, immunity and protected accounts.
+- Added profile sessions, travel, kits, economy transactions, messages, staff duty, reports, chat formatting, tags, optional placeholders and network presence.
+- Added authenticated network messages, optional Redis delivery, SQL change polling, staff login factors, reviewed imports and optional Discord workflows.
+- Added integration fixtures, isolated Compose services, a CI workflow and generated command, permission and dependency inventories.
+- Schema 12 introduced tokenized kit reservations. Schema 13 records incomplete staff returns. Back up before startup, migrate one backend at a time and use matching builds across all writers. Downgrading requires restoring the earlier schema and application together.
+- Blank command permission overrides and malformed protected-account lists now fail startup. Restarting a backend clears editor sessions issued there. Private placeholders require explicit viewer-aware configuration.

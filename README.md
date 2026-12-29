@@ -8,4 +8,8 @@ Use a Java 25 JDK and Node.js with npm for the web frontend. The tested versions
 
 See [installation and service tests](docs/Operations.md), [commands and permissions](docs/Permissions.md), [developer API](docs/DeveloperAPI.md), [placeholders](docs/PlaceholderAPI.md), [security](docs/Security.md), [data migration](docs/Migration.md), [the web panel](docs/Web.md), [Discord](docs/Discord.md) and [performance measurements](docs/Performance.md).
 
+The server companion is `rive-velocity/build/libs/RiveCore-Velocity.jar`. The standalone web distribution is `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use `java tests/CheckPackages.java` after a successful clean build to check contents. Keep integration fixtures out of deployment directories.
+
+Read the [changelog](CHANGELOG.md), [license status](LICENSE), [third-party notices](THIRD_PARTY_NOTICES) and [release checklist](docs/Release.md) before sharing any artifacts.
+
 See [architecture and upstream references](docs/Architecture.md). Configuration is generated under plugins/RiveCore. Restart after structural changes. `rivecore reload` rereads language strings. Administrative operations should use UUIDs for offline users.
