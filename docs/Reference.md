@@ -1,6 +1,6 @@
 # RiveCore command and permission reference
 
-Generated at Paper registration. Changes to this file are overwritten. The 175 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
+Generated at Paper registration. Changes to this file are overwritten. The 177 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
 
 | Usage | Module | Configured aliases | Short label registered | Entry permission |
 |---|---|---|---|---|
@@ -28,6 +28,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 175 e
 | `/deletekit <value>` | `essentials` | — | Yes | `rivecore.command.deletekit` |
 | `/delhome <name>` | `teleportation` | — | Yes | `rivecore.command.delhome` |
 | `/delwarp <name>` | `teleportation` | — | Yes | `rivecore.command.delwarp` |
+| `/demote <player> <track> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/difficulty <value>` | `essentials` | — | Yes | `rivecore.command.difficulty` |
 | `/disguise [nickname]` | `disguise` | — | Yes | `rivecore.command.disguise` |
 | `/disguisehistory <player>` | `disguise` | — | Yes | `rivecore.command.disguisehistory` |
@@ -94,6 +95,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 175 e
 | `/playtime [player]` | `profiles` | — | Yes | `rivecore.command.playtime` |
 | `/potion <effect> [seconds] [level]` | `essentials` | — | Yes | `rivecore.command.potion` |
 | `/profile [player]` | `profiles` | `playerinfo, userinfo` | Yes | `rivecore.command.profile` |
+| `/promote <player> <track> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/punish <player>` | `moderation` | — | Yes | `rivecore.punishment.punish` |
 | `/punishmentinfo <id>` | `moderation` | — | Yes | `rivecore.punishment.history` |
 | `/punishments <player>` | `moderation` | — | Yes | `rivecore.punishment.history` |
@@ -364,7 +366,9 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.discord.moderate` | `Confirm Discord moderation` |
 | `rivecore.economy.admin` | `/eco, Adjust another account` |
 | `rivecore.grant.assign.<rank>` | `Delegate a lower rank on this server` |
-| `rivecore.grant.manage` | `/grant, /grantinfo, /grants, /ogrant, /ungrant, Issue and revoke grants` |
+| `rivecore.grant.manage` | `/demote, /grant, /grantinfo, /grants, /ogrant, /promote, /ungrant, Issue and revoke grants` |
+| `rivecore.grant.track.staff` | `Promote or demote on staff` |
+| `rivecore.grant.track.supporter` | `Promote or demote on supporter` |
 | `rivecore.home.limit.<number>` | `Home tier defined in teleportation.yml` |
 | `rivecore.immunity` | `Protect an account against guarded staff actions` |
 | `rivecore.kit.<kit>` | `List or claim a kit` |

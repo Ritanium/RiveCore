@@ -14,6 +14,9 @@ weights:
   vip: 100
   default: 0
 default-nodes: [rivecore.command.profile, rivecore.command.playtime, rivecore.command.list, rivecore.command.ping]
+
+# List direct ranks from first to highest. The default rank is implicit.
+# Each first promotion creates a permanent grant on this backend.
 tracks:
   staff: [helper, moderator, senior_moderator, administrator, manager]
   supporter: [vip, mvp]

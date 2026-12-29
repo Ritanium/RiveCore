@@ -24,6 +24,7 @@ final class AccessModule implements Listener {
     private final Set<UUID> verbose = new HashSet<>();
     private final Map<String,Integer> weights = new TreeMap<>();
     private final List<String> defaults;
+    private final Map<String,RankTrack> tracks=new TreeMap<>();
     private volatile Graph graph;
     private final java.util.concurrent.atomic.AtomicLong graphLoads=new java.util.concurrent.atomic.AtomicLong();
     private static final List<String> OPERATIONS = List.of("create","delete","rename","list","info","editor","setprefix",
@@ -36,6 +37,20 @@ final class AccessModule implements Listener {
         section.getKeys(false).forEach(k -> weights.put(k,section.getInt(k)));
         defaults = ranks.getStringList("default-nodes");
         var r = app.routes;
+        if (ranks.contains("tracks")) {
+            var listed=Objects.requireNonNull(ranks.getConfigurationSection("tracks"));
+            for (String key:listed.getKeys(false)) {
+                var values=listed.getList(key);
+                if (values==null || values.stream().anyMatch(v->!(v instanceof String))) throw new IllegalArgumentException("track");
+                var track=new RankTrack(key,listed.getStringList(key));
+                if (tracks.putIfAbsent(track.id(),track)!=null) throw new IllegalArgumentException("track");
+                r.secondary(track.permission(),"Promote or demote on "+track.id());
+            }
+        }
+        for (String label:List.of("promote","demote"))
+            r.add("permissions",label,"grant.manage","<player> <track> [reason]",this::move,c->
+                    c.args.length<=1?c.names():c.args.length==2?tracks.values().stream()
+                            .filter(track->c.can(track.permission())).map(RankTrack::id).toList():List.of());
         r.add("permissions","rank","rank.manage","<action> [name] [value]",this::rank,
                 c -> c.args.length<=1 ? OPERATIONS : ranks());
         r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree|editor|import|export> [target] [operation] [node] [value] [duration] [key=value...]",
@@ -230,6 +245,19 @@ final class AccessModule implements Listener {
         int start = value==null ? 4 : op.equals("settemp") ? 6 : 5;
         c.await(store.set(c.actor(),kind,id,key,value,contexts(Arrays.copyOfRange(c.args,start,c.args.length)),expiry),
                 result -> c.say("done",result));
+    }
+    private void move(Routes.Call c) {
+        var track=tracks.get(name(c.arg(1)));
+        if (track==null) throw new IllegalArgumentException("track");
+        c.require(track.permission());
+        String reason=c.args.length>2?text(c.tail(2)):c.label()+" "+track.id();
+        c.await(app.profiles.resolve(c.arg(0)),id->{
+            c.require(track.permission());
+            c.await(store.move(c.actor(),id,track,c.label().equals("promote"),reason),grant->{
+                if (grant.isPresent()) c.say("track-rank",grant.get().rank());
+                else c.say("track-removed",track.id());
+            });
+        });
     }
     private void grant(Routes.Call c) {
         if (c.label().equals("grantinfo")) {

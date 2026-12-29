@@ -87,9 +87,11 @@ public final class Access implements PermissionService, RankService, GrantServic
     }
     public Policy guard(Sql tx, Actor actor, UUID target, String permission) throws SQLException {
         if (actor.console()) return null;
+        return guard(tx,actor,target,permission,graph(tx),System.currentTimeMillis());
+    }
+    private Policy guard(Sql tx,Actor actor,UUID target,String permission,Graph g,long now) throws SQLException {
+        if (actor.console()) return null;
         checkSubject(tx,actor,target.toString(),protectedIds);
-        var g = graph(tx);
-        long now = System.currentTimeMillis();
         var ctx = Map.of("server",journal.server());
         var staff = load(tx,UUID.fromString(actor.id()),g).at(ctx,now);
         var other = load(tx,target,g);
@@ -179,10 +181,25 @@ public final class Access implements PermissionService, RankService, GrantServic
         });
     }
     private void delegate(Sql tx, Actor actor, UUID target, String rank, String scope) throws SQLException {
-        var staff = guard(tx,actor,target,"rivecore.grant.manage");
-        if (staff == null) return;
-        if (!scope.equals(journal.server()) || !staff.check("rivecore.grant.assign."+rank).allowed()
-                || graph(tx).ceiling(rank) >= staff.authority()) throw new IllegalArgumentException("denied");
+        if (actor.console()) return;
+        var graph=graph(tx);
+        var staff=guard(tx,actor,target,"rivecore.grant.manage",graph,System.currentTimeMillis());
+        requireDelegation(staff,graph,rank,scope);
+    }
+    private void requireDelegation(Policy staff,Graph graph,String rank,String scope) {
+        if (staff!=null && (!scope.equals(journal.server()) || !staff.check("rivecore.grant.assign."+rank).allowed()
+                || graph.ceiling(rank)>=staff.authority())) throw new IllegalArgumentException("denied");
+    }
+    private static Grant insertGrant(Sql tx,Actor actor,UUID target,String rank,String reason,long now,
+                                     long start,long end,String scope) throws SQLException {
+        var item=new Grant(UUID.randomUUID(),target,rank,actor.id(),reason,now,start,end,scope,"",0);
+        if (tx.update("INSERT INTO rank_grants VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                item.id(),target,rank,actor.id(),reason,now,start,end,scope,"",0)!=1) throw new SQLException("Missing grant");
+        return item;
+    }
+    private static void revokeGrant(Sql tx,Actor actor,UUID id,long now) throws SQLException {
+        if (tx.update("UPDATE rank_grants SET revoked_by=?,revoked_at=? WHERE id=? AND revoked_at=0",
+                actor.id(),now,id)!=1) throw new IllegalArgumentException("conflict");
     }
     public CompletableFuture<UUID> issue(Actor actor,UUID target,String rank,long start,long end,String scope,String reason) {
         String key = name(rank);
@@ -190,11 +207,8 @@ public final class Access implements PermissionService, RankService, GrantServic
         return journal.change(actor,target.toString(),"grant.create",text(reason),tx -> {
             graph(tx).get(key);
             delegate(tx,actor,target,key,scope);
-            UUID id = UUID.randomUUID();
-            var item = new Grant(id,target,key,actor.id(),reason,System.currentTimeMillis(),start,end,scope,"",0);
-            tx.update("INSERT INTO rank_grants VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    id,target,key,actor.id(),reason,item.created(),start,end,scope,"",0);
-            return new Delta<>(id,"",item.toString());
+            var item=insertGrant(tx,actor,target,key,reason,System.currentTimeMillis(),start,end,scope);
+            return new Delta<>(item.id(),"",item.toString());
         });
     }
     public CompletableFuture<UUID> revoke(Actor actor,UUID target,UUID id,String reason) {
@@ -202,8 +216,36 @@ public final class Access implements PermissionService, RankService, GrantServic
             var g = tx.first("SELECT * FROM rank_grants WHERE id=? AND player=? AND revoked_at=0",
                     Access::grant,id,target).orElseThrow();
             delegate(tx,actor,target,g.rank(),g.scope());
-            tx.update("UPDATE rank_grants SET revoked_by=?, revoked_at=? WHERE id=?",actor.id(),System.currentTimeMillis(),id);
+            revokeGrant(tx,actor,id,System.currentTimeMillis());
             return new Delta<>(id,g.toString(),"revoked");
+        });
+    }
+    /** A single serialized change replaces exactly one membership and never extends its lifetime. */
+    public CompletableFuture<Optional<Grant>> move(Actor actor,UUID target,RankTrack track,boolean promote,String reason) {
+        String action=promote?"grant.promote":"grant.demote";
+        String detail=text(reason);
+        return journal.change(actor,target.toString(),action,track.id()+" "+detail,tx->{
+            var graph=graph(tx);
+            long now=System.currentTimeMillis();
+            var staff=guard(tx,actor,target,"rivecore.grant.manage",graph,now);
+            if (staff!=null && !staff.check(track.permission()).allowed()) throw new IllegalArgumentException("denied");
+            track.ranks().forEach(graph::get);
+            var ranks=Set.copyOf(track.ranks());
+            var candidates=tx.rows("SELECT * FROM rank_grants WHERE player=? AND revoked_at=0 AND ends>?",
+                    Access::grant,target,now).stream().filter(grant->ranks.contains(grant.rank())).toList();
+            var matching=candidates.stream().filter(g->g.scope().equals("*") || g.scope().equals(journal.server())).toList();
+            if (matching.size()>1) throw new IllegalArgumentException("track-conflict");
+            var current=matching.stream().findFirst();
+            String scope=current.map(Grant::scope).orElse(journal.server());
+            if (scope.equals("*") && candidates.size()>1 || current.isPresent() && current.get().starts()>now)
+                throw new IllegalArgumentException("track-conflict");
+            var next=track.step(current.map(Grant::rank),promote);
+            current.ifPresent(grant->requireDelegation(staff,graph,grant.rank(),scope));
+            next.ifPresent(rank->requireDelegation(staff,graph,rank,scope));
+            if (current.isPresent()) revokeGrant(tx,actor,current.get().id(),now);
+            Optional<Grant> result=next.isEmpty()?Optional.empty():Optional.of(insertGrant(tx,actor,target,
+                    next.get(),detail,now,now,current.map(Grant::ends).orElse(Long.MAX_VALUE),scope));
+            return new Delta<>(result,current.map(Grant::toString).orElse(""),result.map(Grant::toString).orElse(""));
         });
     }
     public CompletableFuture<List<Grant>> grants(UUID key,boolean byId) {
