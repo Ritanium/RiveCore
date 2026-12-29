@@ -4,4 +4,4 @@ main: dev.rive.paper.RiveCore
 api-version: '26.4.1'
 description: Network administration and player services
 authors: [RiveCore]
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, Vault]

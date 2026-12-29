@@ -1,11 +1,18 @@
 plugins { java; id("com.gradleup.shadow") }
 repositories {
     exclusiveContent {
+        forRepository { maven("https://jitpack.io") }
+        filter { includeModule("com.github.MilkBowl","VaultAPI") }
+    }
+    exclusiveContent {
         forRepository { maven("https://repo.extendedclip.com/content/repositories/placeholderapi/") }
         filter { includeGroup("me.clip") }
     }
 }
 dependencies {
+    val vaultApi = "com.github.MilkBowl:VaultAPI:1.7.1"
+    compileOnly(vaultApi) { isTransitive = false }
+    testImplementation(vaultApi) { isTransitive = false }
     compileOnly("me.clip:placeholderapi:2.12.3") { isTransitive = false }
     implementation(project(":rive-storage"))
     testImplementation("com.google.code.gson:gson:2.15.0")

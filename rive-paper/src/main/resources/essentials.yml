@@ -9,4 +9,5 @@ mob-radius: 32
 # command-rules:
 #   heal: {cost: '2.50', currency: coins, cooldown: 30s}
 #   workbench: {cooldown: 5s}
+#   repair: {cost: '5.00', vault-provider: 'Exact provider name'}
 command-rules: {}

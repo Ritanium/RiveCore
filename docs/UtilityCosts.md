@@ -11,6 +11,21 @@ command-rules:
 
 Use the primary label from the [command reference](Reference.md). Configured aliases share that label. Independent shortcuts such as `gmc` and `gamemode` need separate rules. Costs are quoted decimal strings with up to two fractional digits. The default currency comes from `economy.yml`. A fee requires an enabled economy and a known currency. Use durations such as `45s`, `2h` or `1d`. Cooldown-only rules work with the economy disabled. Invalid labels and settings fail startup.
 
+## Optional Vault payments
+
+Install Vault and an economy provider that supports player withdrawals and deposits. Configure a rule in `essentials.yml` with the provider's exact Vault service name. Use only one payment source per rule.
+
+```yaml
+command-rules:
+  repair: {cost: '5.00', vault-provider: 'Exact provider name', cooldown: 10m}
+```
+
+An external rule uses the selected Vault provider's default currency. Omit `currency`. Payments can operate with the internal economy disabled. The command fails closed for a missing or mismatched provider, an unsupported decimal precision or a declined payment. The caller pays before the game action. A handler failure requests a refund through the same provider. RiveCore records the request and outcome in its audit. The provider owns the money and transaction history.
+
+RiveCore consumes the synchronous [Vault Economy API](https://github.com/MilkBowl/VaultAPI/blob/master/src/main/java/net/milkbowl/vault/economy/Economy.java) on the game thread. Choose a provider with fast main-thread calls. The asynchronous RiveCore ledger remains available through `EconomyService`. Publishing that ledger through a synchronous Vault provider would require waiting for SQL or returning an unconfirmed balance. No Vault classes ship in RiveCore.
+
+The two providers cannot share a transaction with the game world. If an external withdrawal throws, returns an ambiguous success or a refund fails, check the logged token, provider records and game state before resolving the pending claim. Automatic retries could charge twice. Use server-side reconciliation for crash recovery.
+
 ## Scope
 
 The player running the command pays, including when targeting another player. Console is exempt. `rivecore.bypass.cooldown` skips the utility timer while retaining any previous timer and the fee.

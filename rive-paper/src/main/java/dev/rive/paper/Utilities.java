@@ -109,9 +109,12 @@ final class Utilities implements Listener {
                 throw new IllegalArgumentException("unavailable");
             c.require(c.entry.node());
             if (bypass) c.require("rivecore.bypass.cooldown");
-            action.run();
+            if (rule.external()) {
+                if (!Bukkit.getPluginManager().isPluginEnabled("Vault")) throw new IllegalArgumentException("unavailable");
+                VaultPayments.perform(sender,rule,action);
+            } else action.run();
         }),ignored -> {
-            if (rule.cost()>0) c.say("command-paid",Ledger.format(rule.cost())+" "+rule.currency());
+            if (rule.cost()>0) c.say("command-paid",Ledger.format(rule.cost())+" "+(rule.external()?rule.vaultProvider():rule.currency()));
         });
     }
 

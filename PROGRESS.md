@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 4 follow-up · utility costs. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 4 follow-up · Vault. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 4 follow-up — Vault integration and gameplay verification.** Add optional compatibility using the published Vault API while keeping RiveCore SQL off the game thread. Test provider absence, charge and refund failures and inventory interactions. Then cover travel safety and Phase 5 remaining tasks.
+**Phase 4 follow-up — travel safety.** Close teleport warmup, combat, visibility and chunk boundary gaps. Test teleports, cooldowns across reconnect and TPA with private Paper clients. Continue with remaining Phase 5 staff and ticket gaps.
 
 ## Build and verification
 
@@ -16,14 +16,15 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Phase 9k clean build with :rive-web:installDist and --no-build-cache succeeded in 1 min 39 s. All 60 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 12, storage 35 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
+- Phase 4 Vault follow-up clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 92 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 26, storage 53 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
-- Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 15, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
+- Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 18, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
 - [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
 - Earlier private Paper 26.4.1-93 runs verified startup, commands, joins, expiry, grants, sanctions, homes, tickets, duty, vanish, LuckPerms import, a native kit round trip and cooldown, one-use login recovery, a panel ban applied within five seconds without Redis, CIDR rejection and shutdown. Velocity 4.4.1 build 1 loaded and stopped separately. Packaged HTTPS smoke passed with `node tests/web-test.mjs` after `:rive-web:installDist`. The HTTPS check ran again after the 9k clean build. No public deployments or live Discord calls were made.
 
 ## Development checkpoints
 
+- **4 follow-up · Vault** [Vault](docs/UtilityCosts.md) can charge utility fees through a named external economy provider. The core ledger stays asynchronous and does not register a synchronous Vault provider. Tested on Paper 93 with Vault 1.7.3 and a separate service fixture. Verified withdrawal, failed action refund, incorrect provider, insufficient funds, an independent internal balance, and denial after removing Vault. Live third-party economy plugins remain unverified. Rebuilt stale local distributions. All 92 tests, archive checks and packaged HTTPS smoke passed.
 - **4 follow-up · utility costs** Schema 18 adds [utility costs and cooldowns](docs/UtilityCosts.md) with token-bound settlement, cancellation refunds, protected credit capacity and shutdown handling. 88 tests passed. Three SQL providers passed cross-pool reservation checks. Paper 93 upgraded an existing fixture and verified a 2.50 heal, cooldown across reconnect, insufficient funds, invalid item refund, 3.25 item and 1.00 workbench with 3.25 remaining of 10.00. A crash between action and settlement needs operator reconciliation.
 - **3 follow-up · escalation** Schema 17 adds [opt-in template escalation](docs/Moderation.md). The SQL write guard serializes rolling counts and issuance, with scope, step and hierarchy checks. 84 tests passed. All three SQL providers produced a warning and mute across two pools. Paper 93 applied warn, silent ten-minute mute and two-hour mute, refused unknown templates and loaded the old configuration with escalation off. Refreshed the default reference. The v1 interchange omits private appeals and escalation associations.
 - **3 follow-up · appeals** Schema 16 adds [appeals](docs/Moderation.md) with an owner-only status view, console relay, scoped queue, review menus and atomic approval/revocation. 80 tests passed plus PostgreSQL, MariaDB and MySQL races with one winning reviewer across two pools. Paper 93 upgraded the previous SQLite fixture. A restricted client submitted an appeal, saw pending, had a duplicate refused and saw approval and restored command access on reconnect. Cross-account submission failed. Saved the 183-command reference.
@@ -50,7 +51,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, final game-action outcomes and coverage review |
 | 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
 | 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals, scoped template escalation and keyed IP association | Full click sequences and additional live interaction tests |
-| 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy | Vault, extended gameplay tests and crash reconciliation |
+| 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
 | 5 | Staff tools, visibility, duty, notes and ticket claims | Live transfers, third-party inventory and teleport hooks, privacy tests |
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |

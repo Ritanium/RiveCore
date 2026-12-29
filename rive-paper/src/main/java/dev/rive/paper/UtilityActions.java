@@ -32,17 +32,27 @@ final class UtilityActions {
         var result=new HashMap<String,Rule>();
         for (var label:section.getKeys(false)) {
             var rule=section.getConfigurationSection(label);
-            if (!labels.contains(label) || rule==null || !Set.of("cost","currency","cooldown").containsAll(rule.getKeys(false))
+            if (!labels.contains(label) || rule==null || !Set.of("cost","currency","cooldown","vault-provider").containsAll(rule.getKeys(false))
                     || rule.getKeys(false).stream().anyMatch(key -> !rule.isString(key)))
                 throw new IllegalArgumentException("command-rules."+label);
             long cost=Ledger.parse(rule.getString("cost","0"));
             String currency=rule.getString("currency",base);
-            if (cost>0 && (ledger==null || !ledger.supports(currency)) || cost==0 && rule.contains("currency"))
-                throw new IllegalArgumentException("command-rules."+label+".currency");
             long cooldown=rule.contains("cooldown")?Inputs.until(rule.getString("cooldown",""),0):0;
-            result.put(label,new Rule(cost,currency,cooldown));
+            if (rule.contains("vault-provider")) {
+                String provider=Inputs.text(rule.getString("vault-provider",""));
+                if (rule.contains("currency")) throw new IllegalArgumentException("command-rules."+label+".currency");
+                result.put(label,new Rule(cost,"",cooldown,provider));
+            } else {
+                if (cost>0 && (ledger==null || !ledger.supports(currency)) || cost==0 && rule.contains("currency"))
+                    throw new IllegalArgumentException("command-rules."+label+".currency");
+                result.put(label,new Rule(cost,currency,cooldown));
+            }
         }
         return Map.copyOf(result);
+    }
+
+    static final class UncertainCharge extends IllegalStateException {
+        UncertainCharge(String message,Throwable cause) { super(message,cause); }
     }
 
     private final class Job {
@@ -55,13 +65,18 @@ final class UtilityActions {
         }
 
         CompletableFuture<Void> apply(CommandUses.Claim claim,Runnable action) {
-            var settlement=applied.handle((unused,error) -> uses.settle(claim,error==null)
-                    .whenComplete((ignored,failure) -> {
-                        if (failure!=null) logger.log(Level.SEVERE,"Check pending command "+claim.token()
-                                +" applied="+(error==null),failure);
-                    }).thenRun(() -> {
-                        if (error!=null) throw new CompletionException(error);
-                    })).thenCompose(Function.identity());
+            var settlement=applied.handle((unused,error) -> {
+                if (error instanceof UncertainCharge) {
+                    logger.log(Level.SEVERE,"Check external charge and pending command "+claim.token(),error);
+                    return CompletableFuture.<Void>failedFuture(error);
+                }
+                return uses.settle(claim,error==null).whenComplete((ignored,failure) -> {
+                    if (failure!=null) logger.log(Level.SEVERE,"Check pending command "+claim.token()
+                            +" applied="+(error==null),failure);
+                }).thenRun(() -> {
+                    if (error!=null) throw new CompletionException(error);
+                });
+            }).thenCompose(Function.identity());
             if (applied.isDone()) return settlement;
             try {
                 main.execute(() -> {

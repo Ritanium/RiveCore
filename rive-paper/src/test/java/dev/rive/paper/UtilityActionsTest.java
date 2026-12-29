@@ -99,6 +99,18 @@ class UtilityActionsTest {
         assertEquals(6,ledger.history(id,0).join().size());
     }
 
+    @Test void uncertainExternalPaymentLocksTheCommandAndLeavesInternalBalancesAlone() throws Exception {
+        var external=new CommandUses.Rule(100,"",0,"Fixture");
+        var job=actions.run(actor,id,"heal","rivecore.command.heal",external,false,() -> {
+            throw new UtilityActions.UncertainCharge("unconfirmed refund",null);
+        });
+        next().run();
+        assertThrows(CompletionException.class,job::join);
+        assertThrows(CompletionException.class,()->uses.reserve(actor,id,"heal","rivecore.command.heal",external,true).join());
+        assertEquals(1000,balance());
+        assertTrue(ledger.history(id,0).join().isEmpty());
+    }
+
     @Test void lowFundsAndPendingRefundOverflowFailClosed() throws Exception {
         ledger.adjust(Actor.CONSOLE,id,"set",249,"coins").join();
         assertThrows(CompletionException.class,()->run(()->calls++).join());

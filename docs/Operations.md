@@ -54,6 +54,8 @@ IP association is off by default. Set a private, randomly generated RIVE_ADDRESS
 
 ## Economy and utilities
 
+See [utility prices, cooldowns, Vault and recovery](UtilityCosts.md) for opt-in billing.
+
 Configure currency codes, initial balances and transfer limits in economy.yml before first use. Currency uses two decimal places. The initial amount is a virtual balance until the first write. Changing it changes untouched accounts. /pay player amount [currency], /balance [player] [currency], /eco give|take|set player amount [currency], /eco reset player [currency], /transactions [player], /baltop [currency], /paytoggle. Trusted API integrations must reuse a UUID on transfer retries.
 
 Player commands use rivecore.command.<label>. Other targets require .others. Mode switches also require rivecore.command.gamemode.<mode>. /sudo is console only and accepts a single allowlisted read-only RiveCore command. /createkit <name> snapshots occupied storage slots. /kit <name> requires rivecore.kit.<name>. Leave one free storage slot per stack. The server validates the item array and checks space before reserving a claim. It checks permission, connection and space again just before delivery. A failed or cancelled delivery releases its own reservation. Concurrent claims for the same kit cannot overwrite a pending reservation. Wait for confirmation before trying another kit.
