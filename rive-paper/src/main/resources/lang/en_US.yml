@@ -37,6 +37,8 @@ hidden-chat: '<yellow>You are vanished. Use staff chat or disable vanish before 
 staff-enter: '<aqua><value> went on duty.'
 staff-leave: '<gray><value> went off duty.'
 ticket: '<yellow>New ticket <value>'
+ticket-chat: '<gray>Reported chat message • <white><value>'
+ticket-chat-expired: '<gray>This chat evidence has expired or is unavailable.'
 ticket-open: '<yellow>Open ticket <value>'
 ticket-claimed: '<aqua>Assigned ticket <value>'
 ticket-closed: '<green>Resolved ticket <value>'

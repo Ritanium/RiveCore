@@ -32,18 +32,27 @@ public final class Tickets implements ReportService {
                 r.getString(5),r.getInt(6),r.getLong(7),r.getString(8),r.getLong(9),r.getString(10),r.getString(11),r.getString(12));
     }
     public CompletableFuture<UUID> submit(Actor actor,String target,String category,String message,int priority,String evidence) {
-        String subject=target.isEmpty()?"":Inputs.accountId(target);
-        String kind=Inputs.name(category);
-        String body=Inputs.text(message);
-        if (actor.id().equals(subject) || priority<0) throw new IllegalArgumentException("invalid");
         if (!evidence.isEmpty()) {
             var uri=java.net.URI.create(Inputs.text(evidence));
             if (!"https".equals(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null)
                 throw new IllegalArgumentException("invalid");
         }
+        return submit(actor,target,category,message,priority,evidence,null);
+    }
+    public CompletableFuture<UUID> submitChat(Actor actor,ChatArchive.Snapshot snapshot,String reason,int priority) {
+        if (actor.console()) throw new IllegalArgumentException("player");
+        return submit(actor,snapshot.author().toString(),"chat",reason,priority,snapshot.reference(),snapshot);
+    }
+    private CompletableFuture<UUID> submit(Actor actor,String target,String category,String message,int priority,
+                                            String evidence,ChatArchive.Snapshot snapshot) {
+        String subject=target.isEmpty()?"":Inputs.accountId(target);
+        String kind=Inputs.name(category);
+        String body=Inputs.text(message);
+        if (actor.id().equals(subject) || priority<0) throw new IllegalArgumentException("invalid");
         var id=UUID.randomUUID();
         return journal.change(actor,id.toString(),"report.create","",tx->{
             long now=System.currentTimeMillis();
+            if (snapshot!=null) snapshot.verify(tx,journal.server(),now);
             if (tx.first("SELECT id FROM reports WHERE creator=? AND (created>? OR (target=? AND category=? AND resolved=0))",
                     r->r.getString(1),actor.id(),now-cooldown,subject,kind).isPresent()) throw new IllegalArgumentException("limit");
             if (tx.update("INSERT INTO reports VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",id,actor.id(),subject,kind,body,

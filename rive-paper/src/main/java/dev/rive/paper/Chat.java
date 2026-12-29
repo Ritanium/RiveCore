@@ -14,6 +14,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import io.papermc.paper.chat.ChatRenderer;
 import dev.rive.common.Inputs;
+import dev.rive.storage.ChatArchive;
 
 final class Chat implements Listener {
     private final Map<UUID,ChatRules.Window> messages=new ConcurrentHashMap<>();
@@ -24,10 +25,12 @@ final class Chat implements Listener {
     private final int radius;
     private final boolean clickable,mentionSounds;
     private final String format,join,quit;
-    private final long retention;
+    private final ChatArchive archive;
+    private final Reports reports;
+    private final Map<UUID,ChatInbox> inboxes=new ConcurrentHashMap<>();
     private volatile long cooldown;
     private volatile boolean locked;
-    Chat(RiveCore app) {
+    Chat(RiveCore app,Reports reports) {
         this.app=app;
         var cfg=app.cfg.load("chat");
         format=Objects.requireNonNull(cfg.getString("format"));
@@ -46,7 +49,7 @@ final class Chat implements Listener {
         clickable=cfg.getBoolean("click-to-message",true) && app.routes.enabled("msg");
         cooldown=cfg.getLong("cooldown-ms");
         radius=cfg.getInt("local-radius");
-        retention=TimeUnit.DAYS.toMillis(cfg.getInt("snapshot-days"));
+        long retention=TimeUnit.DAYS.toMillis(cfg.getInt("snapshot-days"));
         if (cooldown<0 || radius<1 || radius>2048 || retention<0) throw new IllegalArgumentException("chat");
         new CommandSpy(app,cfg.getStringList("spy-commands"));
         Bukkit.getPluginManager().registerEvents(this,app);
@@ -70,13 +73,43 @@ final class Chat implements Listener {
         }));
         r.add("chat","clearchat","",c->c.intent(null,Chat::clear));
         r.add("chat","chatfilter","",c->c.line(rules.filters()));
-        if (retention>0) {
-            r.add("chat","chatlog","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->c.sensitive(id,app.db.read(tx->
-                    tx.rows("SELECT message FROM chat_snapshots WHERE player=? ORDER BY recorded DESC LIMIT 30",rs->rs.getString(1),id)),c::line)));
+        archive=retention>0?new ChatArchive(app.db,retention,java.time.Clock.systemUTC()):null;
+        this.reports=archive!=null && reports!=null && reports.archive(archive)?reports:null;
+        if (this.reports!=null)
+            r.add("chat","chatreport","command.chatreport","[latest <reason>]",this::report,c->List.of("latest"));
+        if (archive!=null) {
+            r.add("chat","chatlog","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->
+                    c.sensitive(id,archive.history(id),c::line)));
             Bukkit.getScheduler().runTaskTimer(app,()->{
-                if (app.ready) app.db.write(tx->tx.update("DELETE FROM chat_snapshots WHERE recorded<?",System.currentTimeMillis()-retention));
+                if (app.ready) archive.purge().exceptionally(failure->{
+                    app.getLogger().warning("Chat retention cleanup failed");return 0;
+                });
             },200,72000);
         }
+    }
+    private void report(Routes.Call c) {
+        var player=c.player();
+        if (!app.routes.available(player,"report")) throw new IllegalArgumentException("denied");
+        var inbox=inboxes.get(player.getUniqueId());
+        var rows=inbox==null?List.<ChatInbox.Entry>of():inbox.recent(System.currentTimeMillis());
+        if (rows.isEmpty()) {c.say("empty","");return;}
+        if (c.args.length>0) {
+            if (!c.arg(0).equals("latest")) throw new IllegalArgumentException("usage");
+            reports.chat(c,rows.getFirst().message(),Inputs.text(c.tail(1)));
+            return;
+        }
+        var buttons=rows.stream().map(entry->{
+            String title=entry.displayedName()+" • "+entry.message().text();
+            return new Menus.Button(title,Material.PAPER,()->app.menus.input(player,"reason",input->{
+                String reason=Inputs.text(input);
+                app.menus.confirm(player,title+" • "+reason,()->c.safe(()->{
+                    if (inboxes.get(player.getUniqueId())!=inbox || !inbox.recent(System.currentTimeMillis()).contains(entry))
+                        throw new IllegalArgumentException("conflict");
+                    reports.chat(c,entry.message(),reason);
+                }));
+            }));
+        }).toList();
+        app.menus.show(player,"chatreport",buttons,0);
     }
     static void clear() {
         var lines=Component.text("\n".repeat(100));
@@ -117,8 +150,14 @@ final class Chat implements Listener {
         String text=PlainTextComponentSerializer.plainText().serialize(e.message());
         var recipients=e.viewers().stream().filter(Player.class::isInstance).map(Player.class::cast).map(Player::getUniqueId).toList();
         if (e.viewers().size()==1 && e.viewers().contains(e.getPlayer())) return;
-        if (retention>0) app.db.write(tx->tx.update("INSERT INTO chat_snapshots VALUES (?,?,?,?,?)",
-                UUID.randomUUID(),id,text,System.currentTimeMillis(),app.db.server()));
+        if (archive!=null) {
+            var delivered=reports==null?List.<ChatInbox>of():recipients.stream().map(inboxes::get).filter(Objects::nonNull).toList();
+            archive.record(id,text).whenComplete((message,error)->{
+                if (error!=null) {app.getLogger().warning("Chat snapshot unavailable");return;}
+                var entry=new ChatInbox.Entry(view.name(),message);
+                delivered.forEach(inbox->inbox.receive(entry));
+            });
+        }
         if (app.network!=null && view.channel().equals("global")) app.network.chat("global",view.name()+" • "+text);
         var mentions=mentionSounds?ChatRules.mentions(text):Set.<String>of();
         if (!mentions.isEmpty()) app.main(()->{
@@ -140,12 +179,14 @@ final class Chat implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGH) public void join(PlayerJoinEvent e) {
         var view=app.identity.get(e.getPlayer().getUniqueId());
-        messages.put(e.getPlayer().getUniqueId(),rules.new Window());
+        var id=e.getPlayer().getUniqueId();
+        messages.put(id,rules.new Window());
+        if (reports!=null) inboxes.put(id,new ChatInbox(id));
         if (view!=null && e.joinMessage()!=null) e.joinMessage(render(join,view,Component.empty(),false));
     }
     @EventHandler(priority=EventPriority.HIGH) public void quit(PlayerQuitEvent e) {
         var id=e.getPlayer().getUniqueId();
-        messages.remove(id);app.nearby.remove(id);
+        messages.remove(id);inboxes.remove(id);app.nearby.remove(id);
         var view=app.identity.get(id);
         if (view!=null && e.quitMessage()!=null) e.quitMessage(render(quit,view,Component.empty(),false));
     }

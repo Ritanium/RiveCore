@@ -4,6 +4,7 @@ import dev.rive.api.ReportService;
 import dev.rive.api.ReportService.Report;
 import org.bukkit.Material;
 import dev.rive.storage.Tickets;
+import dev.rive.storage.ChatArchive;
 import dev.rive.common.Inputs;
 import java.util.*;
 import org.bukkit.Bukkit;
@@ -14,6 +15,7 @@ import org.bukkit.plugin.ServicePriority;
 final class Reports {
     private final RiveCore app;
     private final Tickets tickets;
+    private ChatArchive archive;
     private final YamlConfiguration cfg;
     Reports(RiveCore app) {
         this.app=app;
@@ -45,7 +47,16 @@ final class Reports {
         routes.add("reports","reports","command.reports","[closed] [page]",this::queue,c->List.of("closed"));
         routes.add("reports","reportinfo","<id>",c->{
             var id=id(c);
-            c.sensitive(id,tickets.report(id),t->c.line(t.orElseThrow()));
+            c.sensitive(id,tickets.report(id),t->{
+                var report=t.orElseThrow();
+                c.line(report);
+                if (archive!=null && app.routes.enabled("chatlog") && report.evidence().startsWith("chat:") && c.can(chatPermission()))
+                    c.await(archive.evidence(report),text->{
+                        c.require(chatPermission());
+                        if (text.isPresent()) c.say("ticket-chat",text.get());
+                        else c.say("ticket-chat-expired","");
+                    });
+            });
         });
         routes.add("reports","claimreport","<id>",c->c.await(tickets.process(c.actor(),id(c),false,""),c::line));
         routes.add("reports","closereport","<id> <resolution>",c->
@@ -54,6 +65,16 @@ final class Reports {
             var ticket=id(c);
             c.await(app.profiles.resolve(c.arg(1)),staff->c.await(tickets.assign(c.actor(),ticket,staff),c::line));
         },c->c.args.length==2?c.names():List.of());
+    }
+    private String chatPermission() {return app.cfg.permissions.getOrDefault("chatlog","rivecore.command.chatlog");}
+    boolean archive(ChatArchive source) {
+        archive=source;
+        return cfg.isInt("categories.chat") && app.routes.enabled("report");
+    }
+    void chat(Routes.Call c,ChatArchive.Snapshot message,String reason) {
+        if (!app.routes.available(c.player(),"report") || !app.routes.available(c.player(),"chatreport"))
+            throw new IllegalArgumentException("denied");
+        c.await(tickets.submitChat(c.actor(),message,reason,cfg.getInt("categories.chat")),id->c.say("done",id));
     }
     private static UUID id(Routes.Call c) {return UUID.fromString(Inputs.accountId(c.arg(0)));}
     private void queue(Routes.Call c) {

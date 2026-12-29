@@ -130,6 +130,14 @@ A per-connection window tracks up to 64 accepted messages for duplicate and burs
 
 `spy-commands` defaults to an empty list. Set a list of RiveCore labels such as `[spawn, home, warp]` to register `/commandspy`. Grant `rivecore.command.commandspy` only to authorized staff. Monitoring is opt-in for the current connection and reports visible players' matching labels, omitting all arguments. Paper or other plugins can log command content independently.
 
+### Reporting chat
+
+Retaining public messages is opt-in. Set `snapshot-days` in `chat.yml` to a positive number, enable the reports module, and configure a `chat` priority in `reports.yml`. Allow both `rivecore.command.report` and `rivecore.command.chatreport`. Use `/chatreport` to select a message, enter a reason and confirm. `/chatreport latest <reason>` submits the most recent eligible message directly.
+
+Players can report up to the last 30 messages they received from other players on this backend during the past five minutes and this connection. A snapshot becomes eligible after SQL confirms the write. Private messages, shadow-muted chat, staff channels and Redis broadcasts from other backends are excluded. Reporting keeps an expiring reference. Staff need `/reportinfo` and `/chatlog` access to see the associated text. The creator's history contains their reason and the resolution. Normal ticket priority, duplicate and cooldown rules apply.
+
+The originating server purges its expired snapshots hourly. Evidence reads check expiry even before cleanup. Keep retention settings consistent across backends and arrange separate cleanup for retired servers. Turning off snapshots stops collection and the local cleanup task. Publish the retention policy to players.
+
 ## Presentation
 
 Use /chat server, local or global. Local range snapshots refresh each second. Global relay requires Redis. Public text is inserted as an Adventure component. Only trusted configuration and rank templates are parsed. Public chat logging defaults off. Review local rules and retention before enabling it. The display module takes ownership of scoreboards while enabled. Set refresh-ticks and separate animation frames with | in scoreboard.yml. /settings toggles the sidebar. Particle effects require tags and cosmetics.enabled. /nick and /disguise change the presentation for this session, not the account identity. Vanilla nametags, commands, login and other plugins may still expose real names. No skin or authentication-profile rewriting is performed.

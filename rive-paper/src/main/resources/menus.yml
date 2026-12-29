@@ -41,5 +41,6 @@ kits: Kits
 perms: Permissions
 tags: Tags
 chat: Chat channel
+chatreport: Report recent chat
 scopes: [local]
 durations: [30m, 1d, 7d, 30d, permanent]

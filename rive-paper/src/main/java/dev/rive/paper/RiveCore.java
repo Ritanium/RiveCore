@@ -65,11 +65,11 @@ public final class RiveCore extends JavaPlugin implements Listener {
             }
             if (cfg.enabled("teleportation")) travel=new Travel(this);
             if (cfg.enabled("staff")) staff=new Staff(this);
-            if (cfg.enabled("reports")) new Reports(this);
+            var reports=cfg.enabled("reports")?new Reports(this):null;
             if (cfg.enabled("network")) network=new Network(this);
             identity=new Identity(this);
             if (cfg.enabled("chat")) {
-                var chat=new Chat(this);
+                var chat=new Chat(this,reports);
                 Bukkit.getScheduler().runTaskTimer(this,()->Bukkit.getOnlinePlayers().forEach(chat::updateLocal),20,20);
             }
             displays=new Displays(this);

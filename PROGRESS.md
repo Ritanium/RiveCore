@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 7 follow-up · chat. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 7 follow-up · chat reports. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 7 follow-up — chat reporting.** Let players report recently received public messages only when retention and reports are enabled. Verify author, recipient, expiry and ticket evidence, then address disguise, tag, cosmetic and display gaps.
+**Phase 7 follow-up — disguises.** Validate nicknames and collisions, implement permission-bound visual ranks and staff inspection, and assess supported skin changes. Test presentation and identity with two clients. Then continue tags, cosmetics and display controls.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **7 follow-up · chat reports** [Chat reports](docs/Operations.md) link tickets to retained messages without copying content. Limit the menu to 30 received messages in the last five minutes on the same connection and backend. 118 tests and Gradle build passed. Paper 93 clients verified self-exclusion, reporting the latest received message, clean history, cleared selection after reconnect, and evidence hidden until chat-log rights were granted. Literal MiniMessage tags remained text. Remote Redis messages and full inventory click testing remain outside this check.
 - **7 follow-up · chat** [Chat controls](docs/Operations.md) add bounded per-player duplicate and burst checks, Unicode comparisons, letter-only caps checking, whole-name mentions, rank templates, suggested messages and opt-in command labels. 114 tests and the build passed. Private proxy clients verified the suggestion, command argument omission, duplicate and caps rejection, solo global relay and a shadow mute on both backends without chat-history leakage. Only disposable offline clients were used.
 - **6 follow-up · remote actions** Schema 20 adds [opt-in remote actions](docs/Operations.md) for TPS, MSPT, server info and chat clear. Bind a one-use request to the session, peer list and permissions on both backends. Redis carries only IDs and destinations. No arbitrary command input. All 109 tests and three provider races passed, as did archives and packaged HTTPS. Private Paper and Velocity tests verified metrics, server info, a remote chat clear, missing permission, extra argument, wrong peer and unknown action. Later formatted metric replies and the online count passed the build. A missing completion after a crash needs audit review.
 - **6 follow-up · server groups** [Groups](docs/Operations.md) restrict transfers to configured members and route by occupancy among live available servers. Added filtered status views and aligned Discord status with host expiry. 106 tests, package verification and packaged HTTPS passed. Verified unknown group refusal and two signed group transfers in the private two-backend proxy test. Direct names remain usable without a network heartbeat. Capacity is a snapshot, not a slot reservation.
@@ -61,7 +62,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
-| 7 | Adventure chat, command spy, tags, displays, nicknames and optional placeholders | Chat reports, skins, full cosmetics and visual privacy checks |
+| 7 | Adventure chat, command spy, chat reports, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
 | 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
