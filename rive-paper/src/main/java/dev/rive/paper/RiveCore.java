@@ -174,6 +174,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 kits==null?CompletableFuture.completedFuture(null):kits.stop(),
                 utilities==null?CompletableFuture.completedFuture(null):utilities.stop());
         if (displays!=null) displays.close();
+        if (identity!=null) identity.close();
         if (unregisterHooks!=null) unregisterHooks.run();
         if (staffLogin!=null) staffLogin.close();
         if (transfers!=null) transfers.close();

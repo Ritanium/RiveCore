@@ -1,3 +1,7 @@
 version: 1
 reserved: [admin, console, server, staff, owner, moderator, system]
 random-prefix: Guest
+# Requires rivecore.disguise.rank.<id>. Staff and hidden ranks are always excluded.
+visual-ranks: [default]
+# Each skin needs a lowercase key, a quoted 64-character texture hash and an optional classic or slim model.
+skins: {}

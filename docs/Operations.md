@@ -140,7 +140,21 @@ The originating server purges its expired snapshots hourly. Evidence reads check
 
 ## Presentation
 
-Use /chat server, local or global. Local range snapshots refresh each second. Global relay requires Redis. Public text is inserted as an Adventure component. Only trusted configuration and rank templates are parsed. Public chat logging defaults off. Review local rules and retention before enabling it. The display module takes ownership of scoreboards while enabled. Set refresh-ticks and separate animation frames with | in scoreboard.yml. /settings toggles the sidebar. Particle effects require tags and cosmetics.enabled. /nick and /disguise change the presentation for this session, not the account identity. Vanilla nametags, commands, login and other plugins may still expose real names. No skin or authentication-profile rewriting is performed.
+Use /chat server, local or global. Local range snapshots refresh each second. Global relay requires Redis. Public text is inserted as an Adventure component. Only trusted configuration and rank templates are parsed. Public chat logging defaults off. Review local rules and retention before enabling it. The display module takes ownership of scoreboards while enabled. Set refresh-ticks and separate animation frames with | in scoreboard.yml. /settings toggles the sidebar. Particle effects require tags and cosmetics.enabled.
+
+### Disguises
+
+Upgrade shared databases to schema 21 before using the new writers. In `disguise.yml`, reserve sensitive names in addition to the defaults. Nicknames contain 3–16 ASCII letters, digits or underscores. The plugin checks current SQL account names, local online names and local active or pending aliases case-insensitively. A real local account joining takes precedence. Former account names and aliases on other backends are not reserved. Add important names to `reserved` on every backend.
+
+- `/nick <name>` selects a name. `/disguise [name|random] [rank]` can generate a name using `random-prefix` followed by five digits. A visual rank must appear under `visual-ranks` and requires `rivecore.disguise.rank.<id>`. The internal permissions module must be on. Hidden and staff-marked ranks are excluded. Choose public ranks carefully.
+- `/unnick` removes the alias and visual rank. `/undisguise` also clears the skin. Selections end at logout or loss of the required permission. The commands affect presentation only. Account lookups, permission checks, moderation, money and audit records continue using real identities. Commands, login, vanilla features and other plugins may reveal those identities.
+- Inspection requires `rivecore.staff.mode` and the command's own permission. `/realname <alias>` shows the currently visible account, visual rank and UUID. `/disguisehistory <account>` lists the latest 50 accepted requests across servers. Both reads are audited. The request log can include a selection that was superseded, disconnected or lost permission before application. A dash indicates an alias removal.
+
+#### Optional skins
+
+No skin is bundled. Add only textures you have permission to use. Define `skins.<id>.hash` as a quoted 64-character lowercase hexadecimal Minecraft texture identifier, and optionally set `skins.<id>.model` to `slim` or `classic`. Restart and grant both `rivecore.command.skin` and `rivecore.disguise.skin.<id>`. Use `/skin <id>` or `/skin off`. The server accepts no user-supplied URLs.
+
+The [Paper player profile API](https://jd.papermc.io/paper/26.4.1/org/bukkit/entity/Player.html) refreshes the profile for viewers. RiveCore changes only textures and restores the previous property when it still owns the override. [Modified textures](https://jd.papermc.io/paper/26.4.1/org/bukkit/profile/PlayerTextures.html) lose their signature. Clients requiring signed textures may ignore them. Verify rendering in staging. No profile-name swap or client-side anonymity is provided.
 
 PlaceholderAPI 2.12.3 is optional. Available placeholders are %rivecore_rank%, %rivecore_rank_prefix%, %rivecore_rank_suffix%, %rivecore_rank_weight%, %rivecore_displayname%, %rivecore_tag%, %rivecore_ping%, %rivecore_server%, %rivecore_online% and %rivecore_network_online%. The snapshot updates every ten seconds. Hidden and unavailable subjects return empty values. Viewer-independent placeholders exclude private balances, activity, sanctions, vanish state and staff records.
 

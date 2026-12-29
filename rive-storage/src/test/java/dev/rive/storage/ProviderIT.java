@@ -30,6 +30,8 @@ class ProviderIT {
             assertEquals(1,new Profiles(other).leave(alice,session,System.currentTimeMillis()+1).join());
             primary.preview(tx->tx.update("UPDATE players SET username=? WHERE id=?","Rollback",alice)).join();
             assertEquals("Player",new Profiles(other).find(alice).join().orElseThrow().name());
+            new DisguiseHistory(primary).request(new Actor(alice.toString(),"Player"),"disguise","River","default",null).join();
+            assertEquals("default",new DisguiseHistory(other).recent(alice).join().getFirst().rank());
             var version=LiveChanges.after(other,0).join().revision();
             access.issue(Actor.CONSOLE,alice,"mod",0,Long.MAX_VALUE,"hub","Unicode ✓").join();
             assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());

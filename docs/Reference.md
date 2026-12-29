@@ -1,6 +1,6 @@
 # RiveCore command and permission reference
 
-Generated at Paper registration. Changes to this file are overwritten. The 184 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
+Generated at Paper registration. Changes to this file are overwritten. The 185 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
 
 | Usage | Module | Configured aliases | Short label registered | Entry permission |
 |---|---|---|---|---|
@@ -33,7 +33,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 184 e
 | `/delwarp <name>` | `teleportation` | — | Yes | `rivecore.command.delwarp` |
 | `/demote <player> <track> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/difficulty <value>` | `essentials` | — | Yes | `rivecore.command.difficulty` |
-| `/disguise [nickname]` | `disguise` | — | Yes | `rivecore.command.disguise` |
+| `/disguise [nickname\|random] [rank]` | `disguise` | — | Yes | `rivecore.command.disguise` |
 | `/disguisehistory <player>` | `disguise` | — | Yes | `rivecore.command.disguisehistory` |
 | `/eco <give\|take\|set\|reset> <player> [amount] [currency]` | `economy` | — | Yes | `rivecore.economy.admin` |
 | `/editpunishment <id> [<keep\|duration> <reason>]` | `moderation` | — | Yes | `rivecore.punishment.edit` |
@@ -88,7 +88,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 184 e
 | `/mutechat` | `chat` | — | Yes | `rivecore.command.mutechat` |
 | `/namecolor <#rrggbb\|off>` | `chat` | — | Yes | `rivecore.command.namecolor` |
 | `/near` | `essentials` | — | Yes | `rivecore.command.near` |
-| `/nick [nickname]` | `disguise` | — | Yes | `rivecore.command.nick` |
+| `/nick <nickname>` | `disguise` | — | Yes | `rivecore.command.nick` |
 | `/night` | `essentials` | — | Yes | `rivecore.command.night` |
 | `/notes <player> [note]` | `staff` | — | Yes | `rivecore.command.notes` |
 | `/ogrant <player> <rank> <duration> [scope=server] [delay=duration] <reason>` | `permissions` | — | Yes | `rivecore.grant.manage` |
@@ -131,6 +131,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 184 e
 | `/setworldspawn` | `essentials` | — | Yes | `rivecore.command.setworldspawn` |
 | `/shadowmute <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.shadowmute` |
 | `/shutdown` | `essentials` | — | Yes | `rivecore.command.shutdown` |
+| `/skin <id\|off>` | `disguise` | — | Yes | `rivecore.command.skin` |
 | `/skull <value>` | `essentials` | — | Yes | `rivecore.command.skull` |
 | `/slowchat <duration\|off>` | `chat` | — | Yes | `rivecore.command.slowchat` |
 | `/smithing` | `essentials` | — | Yes | `rivecore.command.smithing` |
@@ -171,11 +172,11 @@ Generated at Paper registration. Changes to this file are overwritten. The 184 e
 | `/tree` | `essentials` | — | Yes | `rivecore.command.tree` |
 | `/unban <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unban` |
 | `/unblacklist <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unblacklist` |
-| `/undisguise [nickname]` | `disguise` | — | Yes | `rivecore.command.undisguise` |
+| `/undisguise` | `disguise` | — | Yes | `rivecore.command.undisguise` |
 | `/unfreeze <player>` | `staff` | — | Yes | `rivecore.staff.freeze` |
 | `/ungrant <player> <id> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/unmute <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unmute` |
-| `/unnick [nickname]` | `disguise` | — | Yes | `rivecore.command.unnick` |
+| `/unnick` | `disguise` | — | Yes | `rivecore.command.unnick` |
 | `/unrestrict <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unrestrict` |
 | `/uptime` | `essentials` | — | Yes | `rivecore.command.uptime` |
 | `/vanish` | `staff` | — | Yes | `rivecore.staff.vanish` |
@@ -326,6 +327,7 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.command.setwarp` | `/setwarp` |
 | `rivecore.command.setworldspawn` | `/setworldspawn` |
 | `rivecore.command.shutdown` | `/shutdown` |
+| `rivecore.command.skin` | `/skin` |
 | `rivecore.command.skull` | `/skull` |
 | `rivecore.command.slowchat` | `/slowchat` |
 | `rivecore.command.smithing` | `/smithing` |
@@ -373,6 +375,7 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.command.world` | `/world` |
 | `rivecore.cosmetic.<effect>` | `Select and display a cosmetic` |
 | `rivecore.discord.moderate` | `Confirm Discord moderation` |
+| `rivecore.disguise.rank.default` | `Display the default rank with /disguise` |
 | `rivecore.economy.admin` | `/eco, Adjust another account` |
 | `rivecore.grant.assign.<rank>` | `Delegate a lower rank on this server` |
 | `rivecore.grant.manage` | `/demote, /grant, /grantinfo, /grants, /ogrant, /promote, /ungrant, Issue and revoke grants` |
