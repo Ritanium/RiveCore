@@ -13,3 +13,7 @@ The server companion is `rive-velocity/build/libs/RiveCore-Velocity.jar`. The st
 Read the [changelog](CHANGELOG.md), [license status](LICENSE), [third-party notices](THIRD_PARTY_NOTICES) and [release checklist](docs/Release.md) before sharing any artifacts.
 
 See [architecture and upstream references](docs/Architecture.md). Configuration is generated under plugins/RiveCore. Restart after structural changes. `rivecore reload` rereads language strings. Administrative operations should use UUIDs for offline users.
+
+## Contributors
+
+- OpenAI Codex assisted with implementation, testing, and documentation.
