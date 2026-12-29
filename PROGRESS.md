@@ -1,10 +1,10 @@
-# RiveCore handoff · 2026-12-28
+# RiveCore handoff · 2026-12-29
 
-**Verified through Phase 9i. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9j. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9j — rehearse backup and restore.** Exercise the documented offline SQLite recovery process using a separate disposable directory, a populated schema, integrity and logical checks and isolation after restore. Follow with packaging, notices and release checks.
+**Phase 9k — package notices and release guidance.** Inventory actual runtime components, preserve upstream notices, record the absence of an owner-selected license, publish changelog and troubleshooting instructions, then complete a fresh release verification build.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9j** 60 default tests passed including a populated SQLite offline restore with integrity, foreign keys, service reads and isolated writes. On private loopback, MariaDB and MySQL logical dumps and a stopped PostgreSQL 18.7 cluster copy preserved schema 13, 40 transfers, 84 audit rows, Unicode grant data and balances. Confirmed writes stayed in the restored databases. The PostgreSQL package lacked pg_dump and pg_restore. Production backups and point-in-time recovery remain untested.
 - **9i** Added [private viewer-aware placeholders](docs/PlaceholderAPI.md), staff count and batched metric reads. 59 tests passed. On Paper 93 the PlaceholderAPI 2.12.3 compile JAR lacked bStats. Verified the published release digest and passed the public, self and unauthorized checks using two players. All three SQL provider suites passed schema 13, duty, audit and metrics assertions.
 - **9h** Added rank, grant, audit, chat and tag reads and ISO time filters for /audit. Notifications run after connection release on the SQL worker. All 57 default tests passed. The [independent fixture](docs/DeveloperAPI.md) discovered 13 services on Paper 93 and checked grant notifications plus profile, rank, grant and audit reads. Console audit filters included and excluded the test grant at the expected boundaries.
 - **9g** Paper writes REFERENCE.md with enabled commands, overrides, aliases and additional permission checks. 53 default tests passed. All 175 default labels matched /rivecore help on Paper 93. Saved the [generated sample](docs/Reference.md) with 210 indexed permission names and templates.
@@ -44,7 +45,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Signed proxy transfers, SQL presence and cache refresh, optional Redis | Live proxy transfers, prolonged outages, remote TLS and server groups |
 | 7 | Adventure chat, tags, displays, nicknames and optional placeholders | Skins, full cosmetics and visual privacy checks |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, rehearse restore, complete event coverage, licensing, notices, changelog and release gates |
+| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, complete event coverage, licensing, notices, changelog and release gates |
 
 ## Architecture and known limitations
 

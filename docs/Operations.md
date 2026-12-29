@@ -10,6 +10,15 @@ The default SQLite database uses one pooled connection. Store it on local disk. 
 
 Stop all writers and take a backup before upgrading. With SQLite copy the closed database and its sidecars. Use pg_dump with pg_restore, mariadb-dump with mariadb, or mysqldump with mysql for remote storage. Restore into an empty database and verify counts plus a test user's history before switching over. Run schema creation on one instance first. MySQL-family DDL can implicitly commit. In case of a failed upgrade restore the backup and previous JAR together before retrying. Never edit schema_versions to bypass a failed migration.
 
+### Offline recovery rehearsal
+
+1. Stop Paper backends, the web process and any other writers. Keep the matching plugin builds, SQL driver versions, configuration, worlds and secrets available in protected storage. Restrict access to backups like the live database. Record the schema version, row counts and representative profile, grant, balance and case IDs.
+2. For SQLite close every process first. Copy core.db and any adjacent -wal, -shm or -journal files together. Retain one untouched backup and restore a second copy into an empty folder. For server SQL prefer the provider's backup utilities and a separate restore database. This project's JSON export only carries a subset of tables.
+3. Open only the restored target on an isolated server. Disable external notifications, Redis and proxy links. Verify the configured JDBC endpoint before starting. Check integrity, schema, counts, known users, sanctions, grant scope, account totals, ticket state and audit history. Test one write on the restored copy. Confirm the original was unchanged.
+4. Keep public logins locked until checks pass and all backend versions agree. If verification fails, stop the new writers and restore the previous application, configuration and matching data. Protect login factor secrets and invalidate exposed session credentials.
+
+Run `./gradlew :rive-storage:test --tests dev.rive.storage.RestoreTest --rerun-tasks` for the automated closed SQLite test. It copies real fixture files into fresh directories, checks integrity and foreign keys, then compares application reads before and after an isolated write. The test never opens a configured production database.
+
 ## Troubleshooting
 
 If the ready line does not appear, leave the server private and inspect YAML versions, database permissions, disk space and pool errors. An unavailable backend locks new logins. Do not use Bukkit reload. Native library access warnings from SQLite on Java 25 are distinct from failed tests. Do not grant native access indiscriminately.
