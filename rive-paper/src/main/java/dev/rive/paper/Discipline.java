@@ -35,18 +35,17 @@ final class Discipline implements Listener {
         if (retention<86400000L) throw new IllegalArgumentException("retention");
         Bukkit.getPluginManager().registerEvents(this,app);
         Bukkit.getServicesManager().register(PunishmentService.class,store,app,ServicePriority.Normal);
+        new CaseCommands(app,store);
         for (String label:List.of("ban","tempban","mute","tempmute","blacklist","ipban","kick","warn","shadowmute",
                 "unban","unmute","unblacklist","restrict","unrestrict","punish","history","punishments","staffhistory",
-                "punishmentinfo","evidence","alts")) {
+                "alts")) {
             if (secret.isEmpty() && (label.equals("ipban") || label.equals("alts"))) continue;
             String kind=label.replaceFirst("^temp","");
             String permission=switch (kind) {
-                case "punishments","staffhistory","punishmentinfo" -> "history";
+                case "punishments","staffhistory" -> "history";
                 default -> kind;
             };
             String args=switch(label) {
-                case "punishmentinfo" -> "<id>";
-                case "evidence" -> "<id> [https-url]";
                 case "history","punishments","staffhistory","alts","punish" -> "<player>";
                 case "tempban","tempmute","restrict" -> "<player> <duration> [-s] <reason>";
                 default -> "<player> [-s] <reason>";
@@ -120,19 +119,12 @@ final class Discipline implements Listener {
     }
     private void command(Routes.Call c) {
         String label=c.label();
-        if (label.equals("punishmentinfo") || label.equals("evidence")) {
-            var id=UUID.fromString(c.arg(0));
-            if (label.equals("punishmentinfo")) c.sensitive(id,store.details(id),item -> c.line(item.orElseThrow()));
-            else if (c.args.length>1) c.await(store.evidence(c.actor(),id,c.arg(1)),c::line);
-            else c.sensitive(id,store.evidence(id),c::line);
-            return;
-        }
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (label) {
                 case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),rows -> {
                     if (label.equals("punishments") && c.sender instanceof org.bukkit.entity.Player p)
-                        app.menus.select(p,"history",rows.stream().map(this::detail).toList(),s ->
-                                p.performCommand("punishmentinfo "+s.substring(s.length()-36)));
+                        app.menus.show(p,"history",rows.stream().map(item -> new Menus.Button(detail(item),
+                                org.bukkit.Material.BOOK,() -> p.performCommand("rivecore:punishmentinfo "+item.id()))).toList(),0);
                     else c.line(rows);
                 });
                 case "alts" -> c.sensitive(id,store.associations(id),c::line);
@@ -144,7 +136,7 @@ final class Discipline implements Listener {
                     var options=List.of("ban","mute","kick","warn","blacklist","shadowmute").stream()
                             .filter(k -> c.can("rivecore.punishment."+k)).toList();
                     menu.select(p,"punish",options,kind -> menu.input(p,"reason",why ->
-                            menu.confirm(p,kind+" "+id+" "+why,() -> p.performCommand(kind+" "+id+" "+text(why)))));
+                            menu.confirm(p,kind+" "+id+" "+why,() -> p.performCommand("rivecore:"+kind+" "+id+" "+text(why)))));
                 }
                 default -> {
                     boolean timed=label.startsWith("temp") || label.equals("restrict");

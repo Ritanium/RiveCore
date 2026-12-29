@@ -67,6 +67,13 @@ final class Config {
             var config = new YamlConfiguration();
             config.load(file);
             if (config.getInt("version") != 1) throw new IllegalStateException("Unsupported version " + name);
+            if (name.equals("menus")) {
+                try (var stream=Objects.requireNonNull(plugin.getResource("menus.yml"))) {
+                    var defaults=new YamlConfiguration();
+                    defaults.load(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8));
+                    config.setDefaults(defaults);
+                }
+            }
             return config;
         } catch (Exception e) { throw new IllegalStateException("Invalid file " + name, e); }
     }

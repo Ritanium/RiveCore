@@ -38,6 +38,10 @@ final class Routes {
                     : p.isPermissionSet(node) && p.hasPermission(node) && p.getEffectivePermissions().stream()
                         .anyMatch(info -> info.getAttachment()!=null && info.getValue() && info.getPermission().equals(node))));
     }
+    boolean available(Player player,String label) {
+        var entry = entries.get(label);
+        return entry!=null && allowed(player,entry.node());
+    }
     List<String> help(CommandSender sender) {
         return entries.values().stream().filter(e -> allowed(sender,e.node())).map(Entry::label).sorted().toList();
     }

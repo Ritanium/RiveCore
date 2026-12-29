@@ -16,6 +16,13 @@ global: Global
 punish: Apply punishment
 reports: Reports
 history: History
+case-info: Punishment details
+case-edit: Edit case
+case-revoke: Revoke case
+case-keep: Keep current expiry
+case-evidence: Evidence
+evidence-add: Add evidence
+evidence-input: Enter one HTTPS link in chat, or type cancel
 ranks: Ranks
 warps: Warps
 homes: Homes

@@ -41,6 +41,79 @@ public final class Moderation implements PunishmentService {
     @Override public CompletableFuture<Optional<Case>> details(UUID id) {
         return db.read(tx -> tx.first("SELECT * FROM punishments WHERE id=?",Moderation::row,id));
     }
+    public record Statistics(String kind,long total,long active,long revoked) {}
+
+    public CompletableFuture<List<Statistics>> statistics(UUID issuer) {
+        return db.read(tx -> {
+            var query = "SELECT kind,COUNT(*),"
+                    +"SUM(CASE WHEN revoked_at=0 AND created<=? AND expires>? THEN 1 ELSE 0 END),"
+                    +"SUM(CASE WHEN revoked_at<>0 THEN 1 ELSE 0 END) FROM punishments "
+                    +"WHERE scope IN ('*',?) "+(issuer==null ? "" : "AND issuer=? ")+"GROUP BY kind ORDER BY kind";
+            long now = System.currentTimeMillis();
+            Object[] args = issuer==null ? new Object[]{now,now,journal.server()} : new Object[]{now,now,journal.server(),issuer};
+            return tx.rows(query,r -> new Statistics(r.getString(1),r.getLong(2),r.getLong(3),r.getLong(4)),args);
+        });
+    }
+
+    static Case current(Sql tx,Case expected) throws SQLException {
+        var stored = tx.first("SELECT * FROM punishments WHERE id=?",Moderation::row,expected.id());
+        if (stored.isEmpty() || !stored.get().equals(expected) || expected.revokedAt()!=0)
+            throw new IllegalArgumentException("conflict");
+        return stored.get();
+    }
+
+    private void authorize(Sql tx,Actor actor,Case item,String action,String permission) throws SQLException {
+        var staff = access.guard(tx,actor,item.player(),"rivecore.punishment."+action);
+        if (staff==null) return;
+        if (!item.scope().equals(journal.server()) || !staff.check("rivecore.punishment."+permission).allowed()
+                || item.silent() && !staff.check("rivecore.punishment.silent").allowed())
+            throw new IllegalArgumentException("denied");
+    }
+
+    public CompletableFuture<Case> edit(Actor actor,Case expected,String duration,String reason) {
+        return journal.change(actor,expected.player().toString(),"punish.edit",Inputs.text(reason),tx -> {
+            Case item = current(tx,expected);
+            authorize(tx,actor,item,"edit",item.kind());
+            long expires = item.expires();
+            if (!duration.equals("keep")) {
+                long now = System.currentTimeMillis();
+                if (item.created()>now || expires<=now || Set.of("warn","kick").contains(item.kind()))
+                    throw new IllegalArgumentException("conflict");
+                expires = Inputs.until(duration,now);
+            }
+            if (expires==item.expires() && reason.equals(item.reason())) throw new IllegalArgumentException("conflict");
+            if (tx.update("UPDATE punishments SET reason=?,expires=? WHERE id=? AND revoked_at=0",reason,expires,item.id())!=1)
+                throw new IllegalArgumentException("conflict");
+            var changed = tx.first("SELECT * FROM punishments WHERE id=?",Moderation::row,item.id()).orElseThrow();
+            return new Delta<>(changed,item.toString(),changed.toString());
+        });
+    }
+
+    static String reversal(String kind) {
+        return switch (kind) {
+            case "ban","ipban" -> "unban";
+            case "mute","shadowmute" -> "unmute";
+            case "blacklist","restrict" -> "un"+kind;
+            case "warn","kick" -> kind;
+            default -> throw new IllegalArgumentException("invalid");
+        };
+    }
+
+    Case revokeCase(Sql tx,Actor actor,Case item,String reason) throws SQLException {
+        authorize(tx,actor,item,"revoke",reversal(item.kind()));
+        if (tx.update("UPDATE punishments SET revoked_by=?,revoked_at=?,revoke_reason=? WHERE id=? AND revoked_at=0",
+                actor.id(),System.currentTimeMillis(),reason,item.id())!=1) throw new IllegalArgumentException("conflict");
+        return tx.first("SELECT * FROM punishments WHERE id=?",Moderation::row,item.id()).orElseThrow();
+    }
+
+    public CompletableFuture<Case> revokeCase(Actor actor,Case expected,String reason) {
+        return journal.change(actor,expected.player().toString(),"punish.revoke",Inputs.text(reason),tx -> {
+            var item = current(tx,expected);
+            var changed = revokeCase(tx,actor,item,reason);
+            return new Delta<>(changed,item.toString(),changed.toString());
+        });
+    }
+
     public CompletableFuture<Case> issue(Actor actor,UUID player,String kind,long expiry,String scope,boolean silent,String reason) {
         if (!Set.of("ban","blacklist","ipban","mute","shadowmute","warn","kick","restrict").contains(kind))
             throw new IllegalArgumentException("invalid");
@@ -77,13 +150,20 @@ public final class Moderation implements PunishmentService {
         if (!"https".equals(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null) throw new IllegalArgumentException("invalid");
         return journal.change(actor,id.toString(),"punish.evidence","",tx -> {
             var item=tx.first("SELECT * FROM punishments WHERE id=?",Moderation::row,id).orElseThrow();
-            access.guard(tx,actor,item.player(),"rivecore.punishment.evidence");
-            tx.update("INSERT INTO punishment_evidence VALUES (?,?,?,?,?)",UUID.randomUUID(),id,actor.id(),url,System.currentTimeMillis());
-            return new Delta<>(url,"",url);
+            var staff = access.guard(tx,actor,item.player(),"rivecore.punishment.evidence");
+            if (staff!=null && !item.scope().equals("*") && !item.scope().equals(journal.server()))
+                throw new IllegalArgumentException("denied");
+            var evidenceId = UUID.randomUUID();
+            tx.update("INSERT INTO punishment_evidence VALUES (?,?,?,?,?)",evidenceId,id,actor.id(),url,System.currentTimeMillis());
+            return new Delta<>(url,"",evidenceId.toString());
         });
     }
     public CompletableFuture<List<String>> evidence(UUID id) {
-        return db.read(tx -> tx.rows("SELECT url FROM punishment_evidence WHERE punishment=? ORDER BY recorded DESC LIMIT 50",
-                r -> r.getString(1),id));
+        return db.read(tx -> {
+            if (tx.first("SELECT id FROM punishments WHERE id=?",r->r.getString(1),id).isEmpty())
+                throw new IllegalArgumentException("invalid");
+            return tx.rows("SELECT url FROM punishment_evidence WHERE punishment=? ORDER BY recorded DESC,id LIMIT 50",
+                    r -> r.getString(1),id);
+        });
     }
 }

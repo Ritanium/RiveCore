@@ -1,6 +1,6 @@
 # RiveCore command and permission reference
 
-Generated at Paper registration. Changes to this file are overwritten. The 177 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
+Generated at Paper registration. Changes to this file are overwritten. The 180 entries below reflect enabled features and configured overrides. Use the registered namespaced label if another plugin owns a short label. A public entry may still require a player or permission for specific actions.
 
 | Usage | Module | Configured aliases | Short label registered | Entry permission |
 |---|---|---|---|---|
@@ -33,6 +33,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 177 e
 | `/disguise [nickname]` | `disguise` | — | Yes | `rivecore.command.disguise` |
 | `/disguisehistory <player>` | `disguise` | — | Yes | `rivecore.command.disguisehistory` |
 | `/eco <give\|take\|set\|reset> <player> [amount] [currency]` | `economy` | — | Yes | `rivecore.economy.admin` |
+| `/editpunishment <id> [<keep\|duration> <reason>]` | `moderation` | — | Yes | `rivecore.punishment.edit` |
 | `/effect <player> <effect> [seconds] [level]` | `essentials` | — | Yes | `rivecore.command.effect` |
 | `/enchant <enchantment> [level]` | `essentials` | — | Yes | `rivecore.command.enchant` |
 | `/enderchest [player]` | `essentials` | — | Yes | `rivecore.command.enderchest` |
@@ -99,6 +100,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 177 e
 | `/punish <player>` | `moderation` | — | Yes | `rivecore.punishment.punish` |
 | `/punishmentinfo <id>` | `moderation` | — | Yes | `rivecore.punishment.history` |
 | `/punishments <player>` | `moderation` | — | Yes | `rivecore.punishment.history` |
+| `/punishmentstats [staff]` | `moderation` | — | Yes | `rivecore.punishment.stats` |
 | `/rain` | `essentials` | — | Yes | `rivecore.command.rain` |
 | `/ram` | `essentials` | — | Yes | `rivecore.command.ram` |
 | `/randomtp` | `staff` | — | Yes | `rivecore.command.randomtp` |
@@ -113,6 +115,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 177 e
 | `/request <message>` | `reports` | — | Yes | `rivecore.command.request` |
 | `/restart` | `essentials` | — | Yes | `rivecore.command.restart` |
 | `/restrict <player> <duration> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.restrict` |
+| `/revokepunishment <id> [reason]` | `moderation` | — | Yes | `rivecore.punishment.revoke` |
 | `/rivecore [help\|version\|status\|modules\|diagnostics\|debug\|reload\|editor\|migrate\|import\|export]` | `core` | `rive` | Yes | Public |
 | `/rtp` | `teleportation` | — | Yes | `rivecore.command.rtp` |
 | `/seen [player]` | `profiles` | — | Yes | `rivecore.command.seen` |
@@ -376,6 +379,7 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.policy.root` | `Edit ranks and rules or write through the panel` |
 | `rivecore.punishment.ban` | `/ban, /tempban, Moderation authority` |
 | `rivecore.punishment.blacklist` | `/blacklist, Moderation authority` |
+| `rivecore.punishment.edit` | `/editpunishment` |
 | `rivecore.punishment.evidence` | `/evidence, Moderation authority` |
 | `rivecore.punishment.history` | `/history, /punishmentinfo, /punishments, /staffhistory` |
 | `rivecore.punishment.ipban` | `Moderation authority` |
@@ -383,8 +387,10 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.punishment.mute` | `/mute, /tempmute, Moderation authority` |
 | `rivecore.punishment.punish` | `/punish` |
 | `rivecore.punishment.restrict` | `/restrict, Moderation authority` |
+| `rivecore.punishment.revoke` | `/revokepunishment` |
 | `rivecore.punishment.shadowmute` | `/shadowmute, Moderation authority` |
 | `rivecore.punishment.silent` | `Issue a silent sanction` |
+| `rivecore.punishment.stats` | `/punishmentstats` |
 | `rivecore.punishment.unban` | `/unban, Moderation authority` |
 | `rivecore.punishment.unblacklist` | `/unblacklist, Moderation authority` |
 | `rivecore.punishment.unmute` | `/unmute, Moderation authority` |

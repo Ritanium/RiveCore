@@ -41,7 +41,7 @@ final class Menus implements Listener {
         config = app.cfg.load("menus");
         Bukkit.getPluginManager().registerEvents(this,app);
     }
-    String label(String key) { return config.getString(key,key); }
+    String label(String key) { return Objects.toString(config.getString(key),key); }
     void show(Player p,String key,List<Button> buttons,int page) {
         if (!p.isOnline()) return;
         prompts.remove(p.getUniqueId());
@@ -71,8 +71,12 @@ final class Menus implements Listener {
     public void chat(AsyncChatEvent e) {
         var p = e.getPlayer();
         var prompt = prompts.remove(p.getUniqueId());
-        if (prompt==null || prompt.expiry()<System.currentTimeMillis()) return;
+        if (prompt==null) return;
         e.setCancelled(true);
+        if (prompt.expiry()<System.currentTimeMillis()) {
+            app.main(() -> { if (p.isOnline()) p.sendMessage(app.cfg.text("prompt-expired","")); });
+            return;
+        }
         String text = PlainTextComponentSerializer.plainText().serialize(e.originalMessage());
         if (!text.equalsIgnoreCase("cancel")) app.main(() -> {
             if (p.isOnline()) invoke(p,() -> prompt.answer().accept(text));
