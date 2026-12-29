@@ -1,90 +1,155 @@
 package dev.rive.paper;
 
 import java.util.*;
-import org.bukkit.*;
-import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.*;
-import org.bukkit.event.*;
-import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.scoreboard.*;
+import dev.rive.common.Policy.Rank;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.*;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.*;
+import org.bukkit.event.player.*;
 
 final class Displays implements Listener {
+    private enum Metric {OFF,HEALTH,PING,LEVEL}
     private final RiveCore app;
-    private final Map<UUID,Scoreboard> boards=new HashMap<>();
-    private final Map<UUID,Scoreboard> original=new HashMap<>();
-    private final YamlConfiguration cfg;
-    private int frame;
+    private final Map<UUID,ViewerBoard> boards=new HashMap<>();
+    private final Map<UUID,ViewerTab> tabs=new HashMap<>();
+    private final Map<UUID,ViewerBoard.Member> members=new HashMap<>();
+    private final Set<UUID> yielded=new HashSet<>();
+    private final DisplayLayout.Templates layouts;
+    private final boolean sidebar,tablist,tags;
+    private final Metric metric;
+    private final Component below;
+    private int step;
+    private Map<String,Rank> sorted;
+    private final Map<Integer,Integer> orders=new HashMap<>();
+
+    // Derive order from the configured ranks. A hidden player's login must not move anyone else.
+    private int order(Identity.View view) {
+        if (app.permissions==null) return 1;
+        var ranks=app.permissions.visualRanks();
+        if (sorted!=ranks) {
+            orders.clear();
+            ranks.values().stream().filter(rank->!rank.hidden()).map(Rank::weight).distinct().sorted()
+                    .forEach(weight->orders.put(weight,orders.size()+1));
+            sorted=ranks;
+        }
+        return orders.getOrDefault(view.rank().weight(),1);
+    }
+
     Displays(RiveCore app) {
         this.app=app;
-        cfg=app.cfg.load("scoreboard");
+        var cfg=app.cfg.load("scoreboard");
+        layouts=DisplayLayout.load(cfg,app.db.server());
+        sidebar=cfg.getBoolean("sidebar",true);
+        tablist=cfg.getBoolean("tablist");
+        tags=cfg.getBoolean("nametags");
+        metric=Metric.valueOf(cfg.getString("below-name.metric","off").toUpperCase(Locale.ROOT));
+        below=metric==Metric.OFF?null:MiniMessage.miniMessage().deserialize(cfg.getString("below-name.label",""));
         Bukkit.getPluginManager().registerEvents(this,app);
-        if (app.cfg.enabled("display")) Bukkit.getScheduler().runTaskTimer(app,this::refresh,40,Math.max(10,cfg.getInt("refresh-ticks")));
+        Bukkit.getScheduler().runTaskTimer(app,this::refresh,40,Math.max(10,cfg.getInt("refresh-ticks",40)));
     }
-    private Component render(String s,Identity.View v,int count) {
-        String[] frames=s.split("\\|",-1);
-        return MiniMessage.miniMessage().deserialize(frames[Math.floorMod(frame,frames.length)],
-                Placeholder.unparsed("server",app.db.server()),Placeholder.unparsed("rank",v.rank().displayName()),
-                Placeholder.unparsed("online",Integer.toString(count)),Placeholder.component("name",v.display()));
+    private TagResolver placeholders(Player p,Identity.View v,int count) {
+        return TagResolver.resolver(Placeholder.unparsed("server",app.db.server()),
+                Placeholder.unparsed("world",p.getWorld().getName()),Placeholder.unparsed("rank",v.rank().displayName()),
+                Placeholder.unparsed("online",Integer.toString(count)),Placeholder.component("name",v.display()),
+                Placeholder.component("prefix",v.prefix()),Placeholder.component("suffix",v.suffix()),
+                Placeholder.component("tag",v.tag()),Placeholder.unparsed("ping",Integer.toString(p.getPing())),
+                Placeholder.unparsed("level",Integer.toString(p.getLevel())),
+                Placeholder.unparsed("health",Integer.toString((int)Math.ceil(p.getHealth()))));
     }
     private void refresh() {
         if (!app.ready) return;
-        frame++;
-        int count=(int)Bukkit.getOnlinePlayers().stream().filter(p->app.staff==null || !app.staff.vanished(p.getUniqueId())).count();
-        for (var p:Bukkit.getOnlinePlayers()) {
+        var players=Bukkit.getOnlinePlayers();
+        int count=0;
+        for (var p:players) {
+            var view=app.identity.get(p.getUniqueId());
+            if (view==null) continue;
+            if (app.staff==null || !app.staff.vanished(p.getUniqueId())) count++;
+            if (tags || below!=null) updateMember(p,view);
+        }
+        for (var p:players) {
             UUID id=p.getUniqueId();
             var view=app.identity.get(id);
             if (view==null) continue;
-            if (cfg.getBoolean("tablist")) {
-                p.sendPlayerListHeaderAndFooter(render(cfg.getString("header",""),view,count),render(cfg.getString("footer",""),view,count));
-                p.playerListName(view.prefix().append(view.display()).append(view.suffix()));
-                p.setPlayerListOrder(Math.max(1,view.rank().weight()+1));
+            var layout=layouts.forWorld(p.getWorld().getName());
+            var options=view.options();
+            boolean showSidebar=sidebar && options.sidebar();
+            var values=showSidebar || tablist && options.tablist()?placeholders(p,view,count):TagResolver.empty();
+            if (tablist) {
+                var tab=tabs.computeIfAbsent(id,key->new ViewerTab(p));
+                tab.presentation(p,view,order(view));
+                if (options.tablist()) tab.banner(p,layout.header().render(step,values),layout.footer().render(step,values));
+                else tab.clear(p);
             }
-            if (!view.sidebar()) {restore(p);continue;}
-            var board=boards.computeIfAbsent(id,key->{
-                original.put(key,p.getScoreboard());
-                var created=Bukkit.getScoreboardManager().getNewScoreboard();
-                created.registerNewObjective("rive",Criteria.DUMMY,render(cfg.getString("title",""),view,count)).setDisplaySlot(DisplaySlot.SIDEBAR);
-                p.setScoreboard(created);
-                return created;
-            });
-            var objective=Objects.requireNonNull(board.getObjective("rive"));
-            var path="worlds."+p.getWorld().getName();
-            var lines=cfg.getStringList(cfg.isList(path)?path:"lines");
-            objective.displayName(render(cfg.getString("title",""),view,count));
-            for(int i=0;i<15;i++) {
-                String entry="line"+i;
-                if (i>=lines.size()) {
-                    if (objective.getScore(entry).isScoreSet()) board.resetScores(entry);
-                } else {
-                    var score=objective.getScore(entry);
-                    var text=render(lines.get(i),view,count);
-                    if (!text.equals(score.customName())) {score.setScore(15-i);score.customName(text);}
+            if (yielded.contains(id)) continue;
+            var board=boards.get(id);
+            if (board!=null && !board.owns(p)) {
+                boards.remove(id);
+                yielded.add(id);
+                continue;
+            }
+            if (!showSidebar && !tags && !(below!=null && options.below())) {
+                if (board!=null) {boards.remove(id);board.restore(p);}
+                continue;
+            }
+            boolean fresh=board==null;
+            if (fresh) board=new ViewerBoard(p,tags,below);
+            if (board.options(options) || fresh) {
+                for (var other:players) {
+                    var member=members.get(other.getUniqueId());
+                    if (member!=null && p.canSee(other)) board.member(member);
                 }
             }
-            if (cfg.getBoolean("nametags")) {
-                var members=new HashSet<String>();
-                for (var other:Bukkit.getOnlinePlayers()) {
-                    var member=app.identity.get(other.getUniqueId());
-                    if (member==null || !p.canSee(other)) continue;
-                    String key=other.getName();
-                    members.add(key);
-                    var team=board.getTeam(key);
-                    if (team==null) {team=board.registerNewTeam(key);team.addEntry(key);}
-                    if (!team.prefix().equals(member.prefix())) team.prefix(member.prefix());
-                    if (!team.suffix().equals(member.suffix())) team.suffix(member.suffix());
-                }
-                for (var team:board.getTeams()) if (!members.contains(team.getName())) team.unregister();
-            }
+            board.sidebar(showSidebar?layout:null,step,values);
+            if (fresh) {boards.put(id,board);board.attach(p);}
+        }
+        step++;
+    }
+    // A changed appearance should hide a real nametag immediately, even on a slow animation cycle.
+    void changed(Player p,Identity.View view) {
+        if (tags || below!=null) updateMember(p,view);
+        var tab=tabs.get(p.getUniqueId());
+        if (tab!=null) tab.presentation(p,view,order(view));
+    }
+    private void updateMember(Player p,Identity.View v) {
+        int value=switch (metric) {
+            case OFF->0;
+            case HEALTH->(int)Math.ceil(p.getHealth());
+            case PING->p.getPing();
+            case LEVEL->p.getLevel();
+        };
+        var member=new ViewerBoard.Member(p.getName(),v.prefix(),v.suffix(),!v.name().equals(p.getName()),value);
+        if (member.equals(members.put(p.getUniqueId(),member))) return;
+        for (var viewer:Bukkit.getOnlinePlayers()) {
+            var board=boards.get(viewer.getUniqueId());
+            if (board!=null && viewer.canSee(p)) board.member(member);
+        }
+    }
+    @EventHandler public void hide(PlayerHideEntityEvent event) {
+        var board=boards.get(event.getPlayer().getUniqueId());
+        if (board!=null && event.getEntity() instanceof Player p) board.remove(p.getName());
+    }
+    @EventHandler public void show(PlayerShowEntityEvent event) {
+        var board=boards.get(event.getPlayer().getUniqueId());
+        if (board!=null && event.getEntity() instanceof Player p) {
+            var member=members.get(p.getUniqueId());
+            if (member!=null) board.member(member);
         }
     }
     private void restore(Player p) {
-        var board=boards.remove(p.getUniqueId());
-        var previous=original.remove(p.getUniqueId());
-        if (board!=null && p.getScoreboard()==board) p.setScoreboard(previous);
+        UUID id=p.getUniqueId();
+        var board=boards.remove(id);
+        if (board!=null) board.restore(p);
+        var tab=tabs.remove(id);
+        if (tab!=null) tab.restore(p);
+        yielded.remove(id);
     }
-    @EventHandler public void quit(PlayerQuitEvent e) {restore(e.getPlayer());}
+    @EventHandler public void quit(PlayerQuitEvent event) {
+        var p=event.getPlayer();
+        restore(p);
+        if (members.remove(p.getUniqueId())!=null) for (var board:boards.values()) board.remove(p.getName());
+    }
     void close() {Bukkit.getOnlinePlayers().forEach(this::restore);}
 }

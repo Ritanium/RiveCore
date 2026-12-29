@@ -126,7 +126,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/serverinfo` | `essentials` | — | Yes | `rivecore.command.serverinfo` |
 | `/sethome [name]` | `teleportation` | — | Yes | `rivecore.command.sethome` |
 | `/setspawn` | `teleportation` | — | Yes | `rivecore.command.setspawn` |
-| `/settings` | `profiles` | — | Yes | `rivecore.command.settings` |
+| `/settings [sidebar\|tablist\|nametags\|below-name] [on\|off]` | `profiles` | — | Yes | `rivecore.command.settings` |
 | `/setwarp <name>` | `teleportation` | — | Yes | `rivecore.command.setwarp` |
 | `/setworldspawn` | `essentials` | — | Yes | `rivecore.command.setworldspawn` |
 | `/shadowmute <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.shadowmute` |

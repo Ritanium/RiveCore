@@ -140,7 +140,27 @@ The originating server purges its expired snapshots hourly. Evidence reads check
 
 ## Presentation
 
-Use /chat server, local or global. Local range snapshots refresh each second. Global relay requires Redis. Public text is inserted as an Adventure component. Only trusted configuration and rank templates are parsed. Public chat logging defaults off. Review local rules and retention before enabling it. The display module takes ownership of scoreboards while enabled. Set refresh-ticks and separate animation frames with | in scoreboard.yml. /settings toggles the sidebar. Particle effects require tags and cosmetics.enabled.
+Use /chat server, local or global. Local range snapshots refresh each second. Global relay requires Redis. Public text is inserted as an Adventure component. Only trusted configuration and rank templates are parsed. Public chat logging defaults off. Review local rules and retention before enabling it.
+
+### Scoreboard and tablist
+
+The display module defaults off. Enable it in modules.yml only where RiveCore should manage player scoreboards or the tablist. In [scoreboard.yml](../rive-paper/src/main/resources/scoreboard.yml), `sidebar`, `nametags` and `tablist` are independent. Set `below-name.metric` to `health` (rounded up), `level`, `ping` or `'off'`. The label is static MiniMessage. With only tablist enabled, RiveCore leaves scoreboards alone.
+
+Each field inherits from the root, the server, the shared world and finally the server's world, in that order. Old world lists override just the sidebar lines. Use up to 15 lines and separate animation frames with `|`. The refresh interval is at least ten ticks. Layout placeholders include `<server>`, `<world>`, `<online>`, `<name>`, `<rank>`, `<prefix>`, `<suffix>`, `<tag>`, `<health>`, `<level>` and `<ping>`.
+
+```yaml
+servers:
+  hub:
+    title: '<gold>Welcome|<yellow>Welcome'
+    worlds:
+      spawn:
+        header: '<aqua><server>'
+        lines: ['<name>', '<gray>Online <white><online>']
+```
+
+`/settings` toggles the sidebar. Use `/settings sidebar|tablist|nametags|below-name [on|off]` to choose a stored preference. The tablist preference controls the viewer's header and footer. List names and visual rank ordering apply to everyone on the backend. Hidden players do not count toward the public total. Visibility events remove and restore teams and scores for individual viewers. When RiveCore controls nametags, it hides the vanilla account label during a nickname disguise. It also suppresses the below-name score for an alias. Team entries still use real account identifiers.
+
+A viewer keeps the same private scoreboard while it is needed. RiveCore yields if another plugin replaces it. Disable competing managers before enabling this module. On shutdown it restores the previous board and tab fields it still owns. Test combinations in staging.
 
 ### Tags and effects
 

@@ -15,7 +15,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 
 final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api.TagService {
     record View(String name,Rank rank,Component prefix,Component suffix,Component display,Component tag,
-                TextColor chatColor,boolean bypass,String channel,String effect,boolean sidebar) {}
+                TextColor chatColor,boolean bypass,String channel,String effect,DisplayLayout.Options options) {}
     private final Map<UUID,View> views=new ConcurrentHashMap<>();
     private final Map<UUID,Map<String,String>> prefs=new HashMap<>();
     private final Disguises disguises;
@@ -51,10 +51,12 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
             if (!color.equals("off") && !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("invalid");
             save(c,cmd,color);
         });
-        routes.add("profiles","settings","",c->{
-            var view=get(c.player().getUniqueId());
-            save(c,"sidebar",String.valueOf(view==null || !view.sidebar));
-        });
+        routes.add("profiles","settings","command.settings","[sidebar|tablist|nametags|below-name] [on|off]",c->{
+            if (c.args.length>2) throw new IllegalArgumentException("usage");
+            var values=prefs.getOrDefault(c.player().getUniqueId(),Map.of());
+            String key=c.opt(0,"sidebar");
+            save(c,key,String.valueOf(DisplayLayout.Options.update(values,key,c.opt(1,"toggle"))));
+        },c->c.args.length<=1?DisplayLayout.Options.KEYS:List.of("on","off"));
     }
     private void tagCommand(Routes.Call c) {
         Player p=c.player();
@@ -140,8 +142,9 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
                 app.routes.available(p,"chatcolor")?color(values.getOrDefault("chatcolor","off")):null,
                 app.routes.allowed(p,"rivecore.bypass.chatfilter"),channels.getOrDefault(id,"server"),
                 cosmetics!=null && cosmetics.allowed(p,effect)?effect:"off",
-                Boolean.parseBoolean(values.getOrDefault("sidebar","true")));
-        views.put(id,view);
+                DisplayLayout.Options.read(values));
+        var previous=views.put(id,view);
+        if (app.displays!=null && !view.equals(previous)) app.displays.changed(p,view);
         if (app.cfg.enabled("disguise")) p.displayName(component);
     }
     @EventHandler public void join(PlayerJoinEvent e) {

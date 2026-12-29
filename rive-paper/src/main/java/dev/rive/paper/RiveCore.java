@@ -72,7 +72,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 var chat=new Chat(this,reports);
                 Bukkit.getScheduler().runTaskTimer(this,()->Bukkit.getOnlinePlayers().forEach(chat::updateLocal),20,20);
             }
-            displays=new Displays(this);
+            if (cfg.enabled("display")) displays=new Displays(this);
             if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
                 var hook=new Placeholders(this);
                 if (!hook.register()) throw new IllegalStateException("PlaceholderAPI");

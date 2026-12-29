@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 7 follow-up · tags and cosmetics. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 7 follow-up · display controls. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 7 follow-up — display controls.** Add server and world layout overrides, below-name objectives, separate visibility preferences and efficient updates. Check alias and vanish privacy, restore state on disable, then continue Phase 8.
+**Phase 8 follow-up — browser and session checks.** Test the packaged HTTPS panel in an isolated desktop and mobile browser with disposable editor and viewer accounts. Check expiry, dirty edits, conflict handling, sign out, narrow layouts and role-based actions. Fix any issues, then continue Discord, security and import coverage.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Phase 5 tickets clean build with :rive-web:installDist and --no-build-cache succeeded in 51 s. All 100 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 30, storage 57 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
+- Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 21, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
 - [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **7 follow-up · display controls** [Scoreboard and tablist](docs/Operations.md) add server/world overrides, below-name metrics and viewer preferences. Per-viewer teams react to visibility changes. Clean build, all 133 tests, archive checks and packaged HTTPS passed. Two Paper 93 clients verified layout layers, animation with static lines sent once, real-name score suppression on alias, VIP → default → VIP sort order, vanish counts and removal, and persisted sidebar and banner settings. No graphical client or competing display plugin verified.
 - **7 follow-up · tags and cosmetics** [Tags and effects](docs/Operations.md) add categorized preview menus, per-feature controls, bounded projectile work and visible-owner particles. Fixed color reset. Build and 129 tests passed. Two private Paper 93 clients verified preview without saving, denied preview and selection, filtered menus, saved and cleared tags, name color reset and cosmetics off by default. With effects enabled, both received animated frames and a PvP message using the alias. Verified four idle particles each second, a 20-particle kill burst and a gap during vanish. Actual menu clicks, sound playback and projectile flight remain unverified.
 - **7 follow-up · disguises** [Disguises](docs/Operations.md) now reserve local aliases while SQL checks known names. Added permission-bound visual ranks, staff-only audited inspection and optional profile textures. Schema 21 records requests. All 124 tests, build and three provider runs passed. Two Paper 93 clients verified reserved and duplicate names, randomization, revoked rank, inspection denial and grant, VIP rendering, original UUID and username, a texture packet with a dummy hash and reset. No real skin rendering verified. Alias reservations are backend-local. Saved the default 185-command reference.
 - **7 follow-up · chat reports** [Chat reports](docs/Operations.md) link tickets to retained messages without copying content. Limit the menu to 30 received messages in the last five minutes on the same connection and backend. 118 tests and Gradle build passed. Paper 93 clients verified self-exclusion, reporting the latest received message, clean history, cleared selection after reconnect, and evidence hidden until chat-log rights were granted. Literal MiniMessage tags remained text. Remote Redis messages and full inventory click testing remain outside this check.
@@ -64,7 +65,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
-| 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Client rendering, display controls and visual privacy checks |
+| 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations](docs/Migration.md) | Browser review, real Discord and authenticator testing, forwarding and additional source formats |
 | 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
 

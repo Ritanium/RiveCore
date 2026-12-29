@@ -1,6 +1,13 @@
 version: 1
 # Display is disabled in modules.yml until explicitly enabled.
 refresh-ticks: 40
+sidebar: true
+# Layout overrides may contain title, lines, header, footer and worlds.
+servers: {}
+# Optional below-name metric. Values are off, health, level or ping.
+below-name:
+  metric: 'off'
+  label: '<red>♥'
 title: '<gradient:#2dd4bf:#60a5fa>RiveCore</gradient>'
 lines:
   - '<gray>Rank <white><rank>'

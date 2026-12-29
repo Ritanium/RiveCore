@@ -67,7 +67,7 @@ final class Disguises {
     }
     private Rank visual(Player p,String key) {
         if (app.permissions==null || !ranks.contains(key) || !app.routes.allowed(p,RANK+key)) return null;
-        var rank=app.permissions.visualRank(key);
+        var rank=app.permissions.visualRanks().get(key);
         return publicRank(rank)?rank:null;
     }
     private void check(Player p,Aliases.Alias alias,String skin) {

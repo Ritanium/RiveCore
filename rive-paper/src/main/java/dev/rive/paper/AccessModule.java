@@ -112,7 +112,7 @@ final class AccessModule implements Listener {
     Map<String,String> context(Player p) {
         return Map.of("world",p.getWorld().getName().toLowerCase(Locale.ROOT),"server",app.db.server());
     }
-    Rank visualRank(String id) {return graph.ranks().get(id);}
+    Map<String,Rank> visualRanks() {return graph.ranks();}
     Rank presentation(UUID player) {
         var policy = active.get(player);
         return policy == null ? graph.get("default") : policy.presentation();
