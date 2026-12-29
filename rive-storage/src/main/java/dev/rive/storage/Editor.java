@@ -17,7 +17,13 @@ public final class Editor {
     public record Session(Actor actor,String server,boolean write,Set<String> protectedIds,long expiry) {
         public Session { protectedIds=Inputs.protectedIds(protectedIds); }
     }
-    public record Edit(String kind,String owner,String node,String action,String context,String duration) {}
+    public record Edit(String kind,String owner,String node,String action,String context,String duration) {
+        public Edit {
+            if (kind==null || owner==null || node==null || action==null || context==null || duration==null ||
+                    kind.length()>6 || owner.length()>48 || node.length()>160 || action.length()>6 ||
+                    context.length()>220 || duration.length()>32) throw new IllegalArgumentException("invalid");
+        }
+    }
     public record Preview(long revision,List<Policy.Rule> rules,Map<String,Set<String>> parents) {}
     private static String token() {
         var bytes=new byte[32];
@@ -76,8 +82,11 @@ public final class Editor {
             long version=revision(tx);
             var graph=Access.graph(tx);
             var rules=switch (kind) {
-                case "user" -> Access.load(tx,UUID.fromString(owner),graph).direct();
-                case "rank" -> graph.rules().stream().filter(r->r.owner().equals(owner)).toList();
+                case "user" -> Access.load(tx,UUID.fromString(Inputs.accountId(owner)),graph).direct();
+                case "rank" -> {
+                    var id=graph.get(Inputs.name(owner)).id();
+                    yield graph.rules().stream().filter(r->r.owner().equals(id)).toList();
+                }
                 default -> throw new IllegalArgumentException("invalid");
             };
             return new Preview(version,rules,graph.parents());
@@ -145,13 +154,15 @@ public final class Editor {
         };
     }
     public CompletableFuture<Integer> apply(String key,Session session,long version,List<Edit> edits) {
-        if (edits==null || edits.isEmpty() || edits.size()>100) throw new IllegalArgumentException("invalid");
+        if (edits==null || edits.isEmpty() || edits.size()>100 || edits.stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException("invalid");
+        var batch=List.copyOf(edits);
         return secured(key,session,"").change(session.actor,session.actor.id(),"permission.panel","editor",tx->{
             var current=session;
             if (version!=revision(tx)) throw new ConcurrentModificationException();
             var before=new ArrayList<String>();
             long now=System.currentTimeMillis();
-            for (var edit:edits) {
+            for (var edit:batch) {
                 if (edit.kind.equals("parent")) {
                     String child=Inputs.name(edit.owner),parent=Inputs.name(edit.node);
                     var graph=Access.graph(tx);
@@ -181,7 +192,7 @@ public final class Editor {
                 }
             }
             Access.graph(tx);
-            return new Delta<>(edits.size(),before.toString(),edits.toString());
+            return new Delta<>(batch.size(),before.toString(),batch.toString());
         });
     }
 }

@@ -18,11 +18,30 @@ public class WebSmoke {
         return result.body();
     }
     public static void main(String[] args) throws Exception {
+        String jdbc=System.getenv("RIVE_JDBC_URL");
+        String prefix="jdbc:sqlite:"+java.nio.file.Path.of(".work","web-smoke-").toAbsolutePath();
+        if (jdbc==null || !jdbc.startsWith(prefix) || !jdbc.substring(prefix.length()).matches("[a-f0-9-]{36}\\.db"))
+            throw new IllegalArgumentException("Run through tests/web-test.mjs with a disposable SQLite database");
         System.setProperty("javax.net.ssl.trustStorePassword",System.getenv("RIVE_KEYSTORE_PASSWORD"));
-        try (var http=HttpClient.newHttpClient();var db=new Database(new Settings("local",System.getenv("RIVE_JDBC_URL"),"","",2),Logger.getAnonymousLogger())) {
+        try (var http=HttpClient.newHttpClient();var db=new Database(new Settings("local",jdbc,"","",2),Logger.getAnonymousLogger())) {
             db.open().join();
             var access=new Access(db,List.of());
             access.seed(Map.of("default",0,"moderator",600),List.of()).join();
+            if (Arrays.equals(args,new String[]{"--browser"})) {
+                // Used only by the local browser runner. Capture stdout in memory and never log the links.
+                for (var name:List.of("EditorOne","EditorTwo","Viewer")) {
+                    var account=new Actor(UUID.randomUUID().toString(),name);
+                    var id=UUID.fromString(account.id());
+                    new Profiles(db).join(id,name,UUID.randomUUID(),System.currentTimeMillis()).join();
+                    access.set(Actor.CONSOLE,"user",account.id(),"rivecore.admin.editor",true,Map.of(),Long.MAX_VALUE).join();
+                    if (!name.equals("Viewer")) {
+                        access.set(Actor.CONSOLE,"user",account.id(),"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+                        access.issue(Actor.CONSOLE,id,"moderator",0,Long.MAX_VALUE,"local","browser fixture").join();
+                    }
+                    System.out.println("browser-"+name+"="+new Editor(db).issue(account,Set.of()).join());
+                }
+                return;
+            }
             var user=new Actor(UUID.randomUUID().toString(),"Tester");
             access.set(Actor.CONSOLE,"user",user.id(),"rivecore.admin.editor",true,Map.of(),Long.MAX_VALUE).join();
             var code=new Editor(db).issue(user,List.of()).join();

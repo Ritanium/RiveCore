@@ -15,12 +15,17 @@ web.stdout.pipe(process.stdout)
 web.stderr.pipe(process.stdout)
 let started=false
 process.exitCode=1
-const timer=setTimeout(()=>web.kill(),45000)
+const browser=process.argv.includes('--browser')
+const timer=setTimeout(()=>web.kill(),browser?120000:45000)
 web.stdout.on('data',b=>{
   if(!started && b.toString().includes('Started Web')){
     started=true
     const result=spawnSync('java',['-Djavax.net.ssl.trustStore='+ks,'-cp',cp,'tests/WebSmoke.java'],{env,stdio:'inherit'})
     process.exitCode=result.status??1
+    if (browser && !process.exitCode) {
+      const ui=spawnSync(process.execPath,['rive-web/ui/tests/panel-browser.mjs'],{env,stdio:'inherit',timeout:90000})
+      process.exitCode=ui.status??1
+    }
     web.kill()
   }
 })
