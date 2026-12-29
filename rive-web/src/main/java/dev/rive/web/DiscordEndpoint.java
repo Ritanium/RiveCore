@@ -103,10 +103,13 @@ final class DiscordEndpoint implements AutoCloseable {
                 if (!Set.of("action","input").contains(name) || !option.path("value").isString() ||
                         options.put(name,option.path("value").asString())!=null) throw new SecurityException();
             }
-            var result=new DiscordAccounts(db,guild).dispatch(root.path("id").asString(""),user,
+            var accounts=new DiscordAccounts(db,guild);
+            var result=accounts.dispatch(root.path("id").asString(""),user,
                     options.getOrDefault("action",""),options.getOrDefault("input",""),roles,current).get(2,TimeUnit.SECONDS);
-            if (!result.roles().isEmpty()) worker.execute(()->sync(user,result.roles()));
+            if (result.batch()!=null) worker.execute(()->sync(accounts,result.batch()));
             reply(res,result.message());
+        } catch (RejectedExecutionException ex) {
+            reply(res,"The role queue is full. Try again later.");
         } catch (TimeoutException ex) {
             reply(res,"Timed out. Check the account or pending action before trying again.");
         } catch (InterruptedException ex) {
@@ -120,17 +123,21 @@ final class DiscordEndpoint implements AutoCloseable {
         res.getOutputStream().write(mapper.writeValueAsBytes(Map.of("type",4,"data",
                 Map.of("flags",64,"content",message,"allowed_mentions",Map.of("parse",List.of())))));
     }
-    private void sync(String user,List<DiscordAccounts.Role> changes) {
-        for (var role:changes) {
+    private void sync(DiscordAccounts accounts,DiscordAccounts.RoleBatch batch) {
+        for (var role:batch.changes()) {
             try {
-                var endpoint=URI.create("https://discord.com/api/v10/guilds/"+guild+"/members/"+user+"/roles/"+role.id());
+                if (!accounts.current(batch,role,roles).get(2,TimeUnit.SECONDS)) {
+                    LOG.warning("Discarded a stale Discord role update");
+                    return;
+                }
+                var endpoint=URI.create("https://discord.com/api/v10/guilds/"+guild+"/members/"+batch.discord()+"/roles/"+role.id());
                 var request=HttpRequest.newBuilder(endpoint).header("Authorization","Bot "+bot)
                         .method(role.add()?"PUT":"DELETE",HttpRequest.BodyPublishers.noBody())
                         .timeout(Duration.ofSeconds(5)).build();
                 int status=http.send(request,HttpResponse.BodyHandlers.discarding()).statusCode();
                 if (status!=204) {LOG.warning("Discord role update failed with status "+status);return;}
             } catch (InterruptedException ex) {Thread.currentThread().interrupt();return;}
-            catch (IOException | RuntimeException ex) {LOG.warning("Discord role update failed");return;}
+            catch (IOException | RuntimeException | TimeoutException | ExecutionException ex) {LOG.warning("Discord role update failed");return;}
         }
     }
     @Override public void close() {

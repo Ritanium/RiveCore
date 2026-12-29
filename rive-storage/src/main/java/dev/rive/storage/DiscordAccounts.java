@@ -14,8 +14,12 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 public final class DiscordAccounts {
     public record Request(String id,UUID player,String discord,String command,String arguments,long expires) {}
     public record Role(String id,boolean add) {}
-    public record Reply(String message,List<Role> roles) {
-        Reply(String message) {this(message,List.of());}
+    public record RoleBatch(String guild,String discord,String player,String server,long linked,long expires,List<Role> changes) {
+        public RoleBatch {changes=List.copyOf(changes);}
+    }
+    public record Reply(String message,RoleBatch batch) {
+        Reply(String message) {this(message,null);}
+        public List<Role> roles() {return batch==null?List.of():batch.changes();}
     }
     private static final SecureRandom RANDOM=new SecureRandom();
     private final Database db;
@@ -66,7 +70,28 @@ public final class DiscordAccounts {
             throw new SecurityException();
         tx.update("INSERT INTO discord_receipts VALUES (?,?)",interaction,now+180000);
     }
-    private record Link(String player,String server) {}
+    private record Link(String player,String server,long linked) {}
+    private static boolean granted(Policy.Account account,String rank,String server,long now) {
+        return account.grants().stream().anyMatch(g->g.rank().equals(rank) && g.status(now).equals("active")
+                && (g.scope().equals("*") || g.scope().equals(server)));
+    }
+    /** Re-read authority on the delivery worker immediately before each HTTP operation. */
+    public CompletableFuture<Boolean> current(RoleBatch batch,Role role,Map<String,String> mapping) {
+        if (!guild.equals(batch.guild) || !batch.changes.contains(role)) return CompletableFuture.completedFuture(false);
+        var rank=mapping.entrySet().stream().filter(e->role.id.equals(e.getValue())).map(Map.Entry::getKey).findFirst();
+        if (rank.isEmpty()) return CompletableFuture.completedFuture(false);
+        return db.read(tx->{
+            if (System.currentTimeMillis()>=batch.expires) return false;
+            var account=Access.load(tx,UUID.fromString(batch.player),Access.graph(tx));
+            boolean linked=tx.first("SELECT 1 FROM discord_links WHERE guild_id=? AND discord_id=? AND player=? AND server_name=? AND linked=?",
+                    r->true,guild,batch.discord,batch.player,batch.server,batch.linked).isPresent();
+            long now=System.currentTimeMillis();
+            if (!linked || now>=batch.expires) return false;
+            var policy=account.at(Map.of("server",batch.server),now);
+            return policy.check("rivecore.command.discord").allowed() && policy.check("rivecore.discord.roles").allowed()
+                    && role.add==granted(account,rank.get(),batch.server,now);
+        });
+    }
     public CompletableFuture<Reply> dispatch(String interaction,String discord,String operation,String input,
                                                Map<String,String> mappedRoles,Set<String> currentRoles) {
         snowflake(interaction);
@@ -113,11 +138,11 @@ public final class DiscordAccounts {
                         if (mappedRoles.isEmpty()) throw new SecurityException();
                         var changes=new ArrayList<Role>();
                         mappedRoles.forEach((rank,id)->{
-                            boolean present=account.grants().stream().anyMatch(g->g.rank().equals(rank) &&
-                                    g.status(now).equals("active") && (g.scope().equals("*") || g.scope().equals(link.server)));
+                            boolean present=granted(account,rank,link.server,now);
                             if (present!=currentRoles.contains(id)) changes.add(new Role(id,present));
                         });
-                        reply=new Reply(changes.isEmpty()?"Roles already match.":"Role update queued.",List.copyOf(changes));
+                        reply=changes.isEmpty()?new Reply("Roles already match."):new Reply("Role update queued.",
+                                new RoleBatch(guild,discord,link.player,link.server,link.linked,now+30000,changes));
                     }
                     default -> {
                         if (operation.equals("staffchat")) {
@@ -147,10 +172,10 @@ public final class DiscordAccounts {
     }
     private Link lookup(Sql tx,String discord,String hash) throws SQLException {
         if (hash.isEmpty())
-            return tx.first("SELECT player,server_name FROM discord_links WHERE guild_id=? AND discord_id=?",
-                    r->new Link(r.getString(1),r.getString(2)),guild,discord).orElseThrow(SecurityException::new);
+            return tx.first("SELECT player,server_name,linked FROM discord_links WHERE guild_id=? AND discord_id=?",
+                    r->new Link(r.getString(1),r.getString(2),r.getLong(3)),guild,discord).orElseThrow(SecurityException::new);
         return tx.first("SELECT player,server_name FROM discord_pending WHERE guild_id=? AND discord_id=? AND code_hash=? AND expires>?",
-                r->new Link(r.getString(1),r.getString(2)),guild,discord,hash,System.currentTimeMillis()).orElseThrow(SecurityException::new);
+                r->new Link(r.getString(1),r.getString(2),0),guild,discord,hash,System.currentTimeMillis()).orElseThrow(SecurityException::new);
     }
     public CompletableFuture<List<Request>> pending(UUID player) {
         return db.read(tx->tx.rows("SELECT interaction_id,player,discord_id,command_name,arguments,expires FROM discord_requests WHERE guild_id=? AND server_name=? AND player=? AND expires>? ORDER BY expires LIMIT 1",
@@ -160,7 +185,8 @@ public final class DiscordAccounts {
     public CompletableFuture<Boolean> accept(Actor actor,Request request) {
         if (!request.player.toString().equals(actor.id())) throw new SecurityException();
         return db.change(actor,actor.id(),"discord.confirm",request.command,tx->{
-            if (!lookup(tx,request.discord,"").equals(new Link(actor.id(),db.server())) ||
+            var current=lookup(tx,request.discord,"");
+            if (!current.player.equals(actor.id()) || !current.server.equals(db.server()) ||
                     tx.update("DELETE FROM discord_requests WHERE interaction_id=? AND player=? AND guild_id=? AND discord_id=? AND server_name=? AND command_name=? AND arguments=? AND expires>?",
                             request.id,actor.id(),guild,request.discord,db.server(),request.command,request.arguments,System.currentTimeMillis())!=1)
                 throw new SecurityException();

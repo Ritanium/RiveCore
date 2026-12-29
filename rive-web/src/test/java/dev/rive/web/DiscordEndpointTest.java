@@ -81,6 +81,46 @@ class DiscordEndpointTest {
         new NetworkPresence(db,older,5).heartbeat(100,20,Set.of()).join();
         assertTrue(post(command("status","",3),0,false).getContentAsString().contains("No fresh"));
     }
+    @Test void queuedAssignmentsExpireAndRequireTheSameLinkAndBothPermissions() throws Exception {
+        post(command("link",accounts.begin(player,user).join(),1),0,false);
+        var mapping=Map.of("vip",app);
+        var id=UUID.fromString(player.id());
+        var grant=access.issue(Actor.CONSOLE,id,"vip",0,Long.MAX_VALUE,"hub","fixture").join();
+        var batch=accounts.dispatch("90000000000000006",user,"roles","",mapping,Set.of()).join().batch();
+        var add=batch.changes().getFirst();
+        assertTrue(add.add());
+        assertTrue(accounts.current(batch,add,mapping).join());
+        assertFalse(accounts.current(batch,add,Map.of("vip",channel)).join());
+        assertFalse(accounts.current(batch,new DiscordAccounts.Role(app,false),mapping).join());
+        assertFalse(accounts.current(new DiscordAccounts.RoleBatch(guild,user,player.id(),"hub",
+                batch.linked(),1,batch.changes()),add,mapping).join());
+        for (var permission:List.of("rivecore.command.discord","rivecore.discord.roles")) {
+            access.set(Actor.CONSOLE,"user",player.id(),permission,false,Map.of(),Long.MAX_VALUE).join();
+            assertFalse(accounts.current(batch,add,mapping).join());
+            access.set(Actor.CONSOLE,"user",player.id(),permission,true,Map.of(),Long.MAX_VALUE).join();
+            assertTrue(accounts.current(batch,add,mapping).join());
+        }
+        access.revoke(Actor.CONSOLE,id,grant,"fixture").join();
+        assertFalse(accounts.current(batch,add,mapping).join());
+        access.issue(Actor.CONSOLE,id,"vip",0,Long.MAX_VALUE,"*","fixture").join();
+        assertTrue(accounts.current(batch,add,mapping).join());
+        accounts.unlink(player).join();
+        assertFalse(accounts.current(batch,add,mapping).join());
+        post(command("link",accounts.begin(player,user).join(),7),0,false);
+        assertFalse(accounts.current(batch,add,mapping).join());
+    }
+    @Test void queuedRemovalChecksTheOriginalBackendAndNewGrants() throws Exception {
+        post(command("link",accounts.begin(player,user).join(),1),0,false);
+        var mapping=Map.of("vip",app);
+        var id=UUID.fromString(player.id());
+        access.issue(Actor.CONSOLE,id,"vip",0,Long.MAX_VALUE,"arena","other backend").join();
+        var batch=accounts.dispatch("90000000000000008",user,"roles","",mapping,Set.of(app)).join().batch();
+        var remove=batch.changes().getFirst();
+        assertFalse(remove.add());
+        assertTrue(accounts.current(batch,remove,mapping).join());
+        access.issue(Actor.CONSOLE,id,"vip",0,Long.MAX_VALUE,"hub","current backend").join();
+        assertFalse(accounts.current(batch,remove,mapping).join());
+    }
     @Test void requiresConfirmationAndInvalidatesOnUnlink() throws Exception {
         post(command("link",accounts.begin(player,user).join(),1),0,false);
         assertTrue(post(command("warn",UUID.randomUUID()+" test",2),0,false).getContentAsString().contains("denied"));

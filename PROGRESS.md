@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 8 follow-up · panel. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 8 follow-up · Discord role delivery. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 8 follow-up — Discord.** Recheck the account link, command and role permissions and active scoped grant before queued role changes. Exercise expiration, unlink and revoked authority locally without contacting Discord. Then check staff login through the proxy and remaining migration formats.
+**Phase 8 follow-up — staff entry.** Test pre-world authentication and staff CIDR checks through the private modern-forwarding Velocity fixture. Use only synthetic factors, verify a backend switch requires a fresh factor and confirm fail-closed behavior. Then address unverified migration formats.
 
 ## Build and verification
 
@@ -24,6 +24,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **8 follow-up · Discord role delivery** [Discord role delivery](docs/Discord.md) now binds queued operations to the original account link for 30 seconds and verifies both permissions and grant scope again before each change. Build and 136 tests passed. Local tests covered stale mappings, expiry, revocations, other backends, new grants, unlink and relink. No live Discord requests. Changes in flight can still finish. Reconciliation remains on demand.
 - **8 follow-up · panel** [Web panel](docs/Web.md) now clears expired sessions even with unsaved edits. Added mobile section selection, labeled mobile records, state comparisons and conflict review. 134 tests and the build passed. Packaged HTTPS and three isolated Chrome contexts verified viewer controls, edit removal, canceled navigation, a 409 and reviewed retry, simulated client expiry, audit, theme and sign-out. Checked widths from 320 to 1360 pixels. The optional browser runner requires Chrome or RIVE_CHROME. No deployment or real operator credentials.
 - **7 follow-up · display controls** [Scoreboard and tablist](docs/Operations.md) add server/world overrides, below-name metrics and viewer preferences. Per-viewer teams react to visibility changes. Clean build, all 133 tests, archive checks and packaged HTTPS passed. Two Paper 93 clients verified layout layers, animation with static lines sent once, real-name score suppression on alias, VIP → default → VIP sort order, vanish counts and removal, and persisted sidebar and banner settings. No graphical client or competing display plugin verified.
 - **7 follow-up · tags and cosmetics** [Tags and effects](docs/Operations.md) add categorized preview menus, per-feature controls, bounded projectile work and visible-owner particles. Fixed color reset. Build and 129 tests passed. Two private Paper 93 clients verified preview without saving, denied preview and selection, filtered menus, saved and cleared tags, name color reset and cosmetics off by default. With effects enabled, both received animated frames and a PvP message using the alias. Verified four idle particles each second, a 20-particle kill burst and a gap during vanish. Actual menu clicks, sound playback and projectile flight remain unverified.
