@@ -27,6 +27,12 @@ ogrant <uuid> moderator permanent scope=local initial staff assignment
 permission user <uuid> check rivecore.punishment.mute server=local
 ```
 
+## Rank metadata and display
+
+Edit via `/rank setdisplay vip Founding Member`, `/rank sethidden moderator true`, `/rank setstaff moderator true` or `/rank setdonor vip true`. Display names are plain text. Use `/rank setmeta vip team community` for a custom string and `/rank unsetmeta vip team` to remove it. Keys are normalized to lower case. The reserved keys are `display_name`, `hidden`, `staff` and `donor`. Metadata is available to authorized policy editors, audit readers, trusted API clients and native exports. Do not put secrets in metadata.
+
+Staff and donor flags are descriptive and grant no permissions. Hidden ranks retain their rules and authority. For public rank text, hover, colour, prefix, suffix, ordering and placeholders, RiveCore chooses the highest visible directly granted rank or default. The default rank must stay visible. Hiding a rank is independent of hiding a player. Server-specific grants already select the appropriate membership by backend.
+
 ## Promotion and demotion
 
 Use `/promote <player> <track> [reason]` or `/demote <player> <track> [reason]`. Configure tracks in ranks.yml from first to highest and restart. The order is explicit. Omit the default rank. List each rank only once per track. After renaming or deleting a rank, update any track that refers to it. A missing rank blocks changes on that track.

@@ -26,6 +26,8 @@ class InterchangeTest {
         try (var db=database(); var tools=new Migrations(db,imports)) {
             var access=new Access(db,List.of());
             access.edit(Actor.CONSOLE,"create","guide","").join();
+            access.edit(Actor.CONSOLE,"setdisplay","guide","Tour Guide").join();
+            access.edit(Actor.CONSOLE,"setmeta","guide","team guides").join();
             access.set(Actor.CONSOLE,"user",player.toString(),"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
             access.set(Actor.CONSOLE,"rank","guide","tour.*",true,Map.of("server","hub"),Long.MAX_VALUE).join();
             access.issue(Actor.CONSOLE,player,"guide",1,Long.MAX_VALUE,"*","test").join();
@@ -55,6 +57,8 @@ class InterchangeTest {
             assertTrue(new Profiles(db).find(player).join().isEmpty());
             tools.apply(RIVECORE,"backup.json",preview.digest()).join();
             assertTrue(new Access(db,List.of()).account(player).join().at(Map.of("server","hub"),2).check("tour.lead").allowed());
+            var guide=new Access(db,List.of()).ranks().join().stream().filter(r->r.id().equals("guide")).findFirst().orElseThrow();
+            assertEquals(Map.of("display_name","Tour Guide","team","guides"),guide.metadata());
             assertEquals(349L,new Ledger(db,Map.of("coins",new Ledger.Currency(0,10000))).balance(player,"coins").join());
             var moderation=new Moderation(db,new Access(db,List.of()));
             var item=moderation.active(player,"").join().getFirst();

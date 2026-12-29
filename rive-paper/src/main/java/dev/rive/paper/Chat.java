@@ -63,7 +63,7 @@ final class Chat implements Listener {
     }
     private Component render(String template,Identity.View view,Component msg) {
         return MiniMessage.miniMessage().deserialize(template,
-                Placeholder.component("name",view.display().hoverEvent(Component.text(view.rank().id()))),
+                Placeholder.component("name",view.display().hoverEvent(Component.text(view.rank().displayName()))),
                 Placeholder.component("prefix",view.prefix()),Placeholder.component("suffix",view.suffix()),
                 Placeholder.component("tag",view.tag()),Placeholder.component("message",view.chatColor()==null?msg:msg.color(view.chatColor())));
     }

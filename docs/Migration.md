@@ -39,6 +39,8 @@ Supported user fields are last-account-name, nonnegative money with at most two 
 
 ## RiveCore JSON interchange
 
+Schema 15 adds the optional `rank_metadata` array with `rank_id`, `meta_key` and `meta_value` strings. Back up before applying a snapshot. Older RiveCore builds reject unknown tables. Upgrade the destination before transferring metadata.
+
 On the local console use `rivecore export backup.json`. Copy the resulting file from plugins/RiveCore/exports into the isolated destination's imports directory. Use `rivecore migrate rivecore backup.json` and then `rivecore import rivecore backup.json DIGEST`. The permission command also accepts the import and export subcommands. The export never replaces a file. Protect the directory with host filesystem permissions. Check the snapshot command result and verify the file before using it. An audit entry records SQL snapshot generation even if later file writing fails.
 
 This is a data transfer format. Take a full SQL backup to recover sessions, audit, transactions and settings. Exports omit IP bans and their evidence, address history, root assignments, live credentials and web sessions. All other transferred records may be sensitive. Apply only administrator-controlled files. Native kit bytes are for the same Paper version. Validation checks array framing and size but does not decode the embedded Minecraft item data. Never accept kits or rich text from untrusted sources.

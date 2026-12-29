@@ -11,7 +11,7 @@ Storage starts asynchronously. On the primary thread look up `Bukkit.getServices
 | RiveAPI | Access profiles and subscribe to local commits. |
 | ProfileService | Find a UUID or look up the last recorded name. Ambiguous matches fail. Played time counts completed sessions in milliseconds. |
 | PermissionService | Check a node against a copied context map. Include the lower-case server and world. Only ALLOW permits access. Recheck after changes and expiry. |
-| RankService | List definitions with parents in descending weight order or resolve the primary contextual rank for a UUID. |
+| RankService | List immutable definitions, parents, metadata and flags in descending weight order or resolve the true contextual primary rank. This trusted API includes hidden ranks. |
 | GrantService | Look up a grant ID or read the 50 most recent grants for a player. Evaluate activity at a time and server, including revocation. |
 | PunishmentService | Read the 50 latest cases or fetch one ID. Scope and time determine activity. |
 | EconomyService | Read balance and 20-row history pages. Values are integer hundredths. Pay using a unique request UUID and reuse it only for identical retries. |
@@ -44,3 +44,27 @@ Observations are best effort. Callback work may already be queued when you unsub
 ## Loopback service test
 
 Run `./gradlew :rive-paper:serviceCheckJar :rive-paper:shadowJar`. Only for a disposable private Paper server, place `rive-paper/build/fixtures/RiveServiceCheck.jar` beside RiveCore.jar. Enable the network module with the default local server ID and keep optional remote connections off. Start with a fresh database. Wait for “Discovered all 13 services”. Grant the offline test UUID from the console with `ogrant bb5f4590-d8e9-3b38-a12f-0947cf4bc540 vip permanent scope=local test`. Run `node tests/client.mjs RiveTest` on the same host with the private loopback fixture described in Operations. Check for “Service reads and callback passed”. Exclude the check plugin from deployments.
+
+### Permission attachment test
+
+For a separate fixture run, set `RIVE_TEST_SCENARIO=attachments` on the disposable server and enable the network module without proxy or Redis. Use fresh data. For the presentation check install the [runtime PlaceholderAPI plugin](PlaceholderAPI.md). The check plugin declares two default-false permissions and samples the connected player's actual Paper permission result every four ticks.
+
+Before connecting RiveTest, use these console commands. Replace ID with the test UUID above.
+
+```
+rank sethidden moderator true
+rank setdisplay vip Founding Member
+ogrant ID vip permanent scope=local test
+ogrant ID moderator permanent scope=local test
+permission group moderator set rivecheck.case.blocked false world=world
+```
+
+Run the test client in the default world. After the initial state is printed, execute these commands approximately 2, 5 and 12 seconds after join.
+
+```
+permission group moderator set rivecheck.case.* true server=local
+permission user ID settemp rivecheck.case.blocked true 4s world=world
+permission group moderator unset rivecheck.case.* server=local
+```
+
+Expect 00, 10, 11, 10 and 00 before the client disconnects. The first digit represents the wildcard-only permission. The second represents the exact world denial and temporary override. With PlaceholderAPI, the fixture also checks that the visible rank, display name and weight reflect VIP. Remove the test plugin and environment variable after testing.

@@ -38,9 +38,14 @@ public final class Access implements PermissionService, RankService, GrantServic
                 contexts(r.getString(5).split(",")),r.getLong(6));
     }
     public static Graph graph(Sql tx) throws SQLException {
+        var metadata=new HashMap<String,Map<String,String>>();
+        for (var row:tx.rows("SELECT rank_id,meta_key,meta_value FROM rank_metadata",
+                r->List.of(r.getString(1),r.getString(2),r.getString(3))))
+            metadata.computeIfAbsent(row.getFirst(),id->new TreeMap<>()).put(row.get(1),row.get(2));
         var ranks = new TreeMap<String,Rank>();
         for (var rank : tx.rows("SELECT * FROM ranks",r -> new Rank(r.getString(1),r.getInt(2),
-                r.getString(3),r.getString(4),r.getString(5)))) ranks.put(rank.id(),rank);
+                r.getString(3),r.getString(4),r.getString(5),metadata.getOrDefault(r.getString(1),Map.of()))))
+            ranks.put(rank.id(),rank);
         var edges = new TreeMap<String,Set<String>>();
         for (var edge : tx.rows("SELECT * FROM rank_inheritance",r -> Map.entry(r.getString(1),r.getString(2))))
             edges.computeIfAbsent(edge.getKey(),k -> new TreeSet<>()).add(edge.getValue());
@@ -62,7 +67,7 @@ public final class Access implements PermissionService, RankService, GrantServic
         return account(id).thenApply(a -> a.at(copy,System.currentTimeMillis()).check(key));
     }
     private static Definition definition(Graph graph,Rank rank) {
-        return new Definition(rank.id(),rank.weight(),rank.prefix(),rank.suffix(),rank.color(),graph.parents().get(rank.id()));
+        return new Definition(rank.id(),rank.weight(),rank.prefix(),rank.suffix(),rank.color(),graph.parents().get(rank.id()),rank.metadata());
     }
     @Override public CompletableFuture<List<Definition>> ranks() {
         return db.read(tx->{
@@ -147,6 +152,7 @@ public final class Access implements PermissionService, RankService, GrantServic
                     if (id.equals("default") || tx.first("SELECT id FROM rank_grants WHERE rank_id=? AND revoked_at=0 AND ends>?",
                             r -> r.getString(1),id,System.currentTimeMillis()).isPresent())
                         throw new IllegalArgumentException("conflict");
+                    tx.update("DELETE FROM rank_metadata WHERE rank_id=?",id);
                     tx.update("DELETE FROM rank_inheritance WHERE child=? OR parent=?",id,id);
                     tx.update("DELETE FROM permission_rules WHERE kind='rank' AND owner_id=?",id);
                     tx.update("DELETE FROM ranks WHERE id=?",id);
@@ -156,6 +162,7 @@ public final class Access implements PermissionService, RankService, GrantServic
                     if (id.equals("default") || before.ranks().containsKey(next)) throw new IllegalArgumentException("conflict");
                     var rank = before.get(id);
                     tx.update("INSERT INTO ranks VALUES (?,?,?,?,?)",next,rank.weight(),rank.prefix(),rank.suffix(),rank.color());
+                    tx.update("UPDATE rank_metadata SET rank_id=? WHERE rank_id=?",next,id);
                     tx.update("UPDATE rank_inheritance SET child=? WHERE child=?",next,id);
                     tx.update("UPDATE rank_inheritance SET parent=? WHERE parent=?",next,id);
                     tx.update("UPDATE permission_rules SET owner_id=? WHERE kind='rank' AND owner_id=?",next,id);
@@ -166,6 +173,21 @@ public final class Access implements PermissionService, RankService, GrantServic
                     String parent = before.get(name(input)).id();
                     tx.update("DELETE FROM rank_inheritance WHERE child=? AND parent=?",id,parent);
                     if (operation.equals("inherit")) tx.update("INSERT INTO rank_inheritance VALUES (?,?)",id,parent);
+                }
+                case "setdisplay","sethidden","setstaff","setdonor","setmeta","unsetmeta" -> {
+                    String[] fields=input.split(" ",2);
+                    String meta=switch(operation) {
+                        case "setdisplay" -> "display_name";
+                        case "setmeta","unsetmeta" -> name(fields[0]);
+                        default -> operation.substring(3);
+                    };
+                    boolean unset=operation.equals("unsetmeta");
+                    if ((unset && fields.length!=1) || (operation.equals("setmeta") && fields.length!=2))
+                        throw new IllegalArgumentException("usage");
+                    String value=operation.equals("setmeta")?fields[1]:input;
+                    if (!unset) Rank.validateMetadata(id,meta,value);
+                    tx.update("DELETE FROM rank_metadata WHERE rank_id=? AND meta_key=?",id,meta);
+                    if (!unset) tx.update("INSERT INTO rank_metadata VALUES (?,?,?)",id,meta,value);
                 }
                 case "setweight" -> tx.update("UPDATE ranks SET weight=? WHERE id=?",Integer.parseInt(input),id);
                 case "setprefix" -> tx.update("UPDATE ranks SET prefix=? WHERE id=?",text(input),id);

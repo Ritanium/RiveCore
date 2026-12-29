@@ -28,7 +28,7 @@ final class AccessModule implements Listener {
     private volatile Graph graph;
     private final java.util.concurrent.atomic.AtomicLong graphLoads=new java.util.concurrent.atomic.AtomicLong();
     private static final List<String> OPERATIONS = List.of("create","delete","rename","list","info","editor","setprefix",
-            "setsuffix","setcolor","setweight","inherit","uninherit");
+            "setsuffix","setcolor","setweight","inherit","uninherit","setdisplay","sethidden","setstaff","setdonor","setmeta","unsetmeta");
     AccessModule(RiveCore app) {
         this.app = app;
         store = app.access;
@@ -112,9 +112,9 @@ final class AccessModule implements Listener {
     Map<String,String> context(Player p) {
         return Map.of("world",p.getWorld().getName().toLowerCase(Locale.ROOT),"server",app.db.server());
     }
-    Rank primary(UUID player) {
+    Rank presentation(UUID player) {
         var policy = active.get(player);
-        return policy == null ? graph.get("default") : policy.primary();
+        return policy == null ? graph.get("default") : policy.presentation();
     }
     boolean allowed(Player p,String node) {
         var id = p.getUniqueId();
@@ -186,12 +186,13 @@ final class AccessModule implements Listener {
             var m=app.menus;
             var choices=new ArrayList<Menus.Button>();
             choices.add(new Menus.Button(m.label("create"),org.bukkit.Material.ANVIL,
-                    () -> m.input(p,"input",v -> p.performCommand("rank create "+name(v)))));
+                    () -> m.input(p,"input",v -> p.performCommand("rivecore:rank create "+name(v)))));
             for (String id : new TreeSet<>(ranks()))
                 choices.add(new Menus.Button(id,org.bukkit.Material.valueOf(m.label("rank")),
-                    () -> m.select(p,"ranks",List.of("setprefix","setsuffix","setcolor","setweight","inherit","rename"),
+                    () -> m.select(p,"ranks",List.of("setprefix","setsuffix","setcolor","setweight","inherit","rename","setdisplay","sethidden",
+                            "setstaff","setdonor","setmeta","unsetmeta"),
                         action -> m.input(p,"input",v -> m.confirm(p,id+" "+v,
-                            () -> p.performCommand("rank "+action+" "+id+" "+text(v)))))));
+                            () -> p.performCommand("rivecore:rank "+action+" "+id+" "+text(v)))))));
             m.show(p,"ranks",choices,0);
             return;
         }

@@ -4,3 +4,8 @@ main: dev.rive.check.ServiceCheck
 api-version: '26.4.1'
 depend: [RiveCore]
 softdepend: [PlaceholderAPI]
+permissions:
+  rivecheck.case.visible:
+    default: false
+  rivecheck.case.blocked:
+    default: false

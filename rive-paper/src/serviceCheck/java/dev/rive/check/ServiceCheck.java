@@ -41,6 +41,32 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
     @EventHandler public void joined(PlayerJoinEvent event) {
         if (!event.getPlayer().getName().equals("RiveTest")) return;
         var id=event.getPlayer().getUniqueId();
+        if ("attachments".equals(System.getenv("RIVE_TEST_SCENARIO"))) {
+            var player=event.getPlayer();
+            var seen=new ArrayList<String>();
+            Bukkit.getScheduler().runTaskTimer(this,task->{
+                if (!player.isOnline()) {
+                    task.cancel();
+                    if (!seen.equals(List.of("00","10","11","10","00")))
+                        getLogger().severe("Unexpected permission transitions "+seen);
+                    else getLogger().info("Attachment transitions passed");
+                    return;
+                }
+                String state=(player.hasPermission("rivecheck.case.visible")?"1":"0")+
+                        (player.hasPermission("rivecheck.case.blocked")?"1":"0");
+                if (seen.isEmpty() || !seen.getLast().equals(state)) {
+                    seen.add(state);
+                    getLogger().info("Attachment state "+state);
+                }
+            },2L,4L);
+            if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+                Bukkit.getScheduler().runTaskLater(this,()->{
+                    PlaceholderCheck.hiddenRank();
+                    getLogger().info("Hidden rank presentation passed");
+                },280L);
+            }
+            return;
+        }
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI"))
             Bukkit.getScheduler().runTaskLater(this,()->{
                 PlaceholderCheck.run();

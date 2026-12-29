@@ -80,6 +80,7 @@ final class Placeholders extends PlaceholderExpansion implements Listener, Relat
             if (v==null || hidden(id)) {data.remove(id);continue;}
             var values=new HashMap<String,String>();
             values.put("rank",v.rank().id());
+            values.put("rank_display",v.rank().displayName());
             values.put("rank_prefix",v.rank().prefix());
             values.put("rank_suffix",v.rank().suffix());
             values.put("rank_weight",""+v.rank().weight());

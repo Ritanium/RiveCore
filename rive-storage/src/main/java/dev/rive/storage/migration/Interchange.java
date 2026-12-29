@@ -16,6 +16,7 @@ final class Interchange {
     enum Table {
         PLAYERS(1,"id username lookup_name first_join last_seen played"),
         RANKS(1,"id weight prefix suffix color"),
+        RANK_METADATA(2,"rank_id meta_key meta_value"),
         RANK_INHERITANCE(2,"child parent"),
         PERMISSION_RULES(4,"owner_id kind node context_key allowed expires"),
         RANK_GRANTS(1,"id player rank_id issuer reason created starts ends scope revoked_by revoked_at"),
@@ -128,6 +129,8 @@ final class Interchange {
                 }
                 case "scope" -> {if (!v.equals("*")) canonical(v);}
                 case "server_name","label","child","parent","rank_id","currency","kit" -> canonical(v);
+                case "meta_key" -> canonical(v);
+                case "meta_value" -> dev.rive.common.Policy.Rank.validateMetadata(values.get(0).toString(),values.get(1).toString(),v);
                 case "node" -> check(Inputs.node(v).equals(v) && !v.equals("rivecore.policy.root"),"invalid or protected node");
                 case "context_key" -> check(Inputs.encode(Inputs.contexts(v.split(","))).equals(v),"noncanonical context");
                 case "allowed","silent_flag" -> {
@@ -186,13 +189,14 @@ final class Interchange {
                 return true;
             },Arrays.copyOf(args,t.keys));
             if (existing.isPresent()) {
-                check(existing.get() && (t==Table.RANKS || t==Table.PERMISSION_RULES || t==Table.RANK_INHERITANCE),
+                check(existing.get() && (t==Table.RANKS || t==Table.RANK_METADATA || t==Table.PERMISSION_RULES || t==Table.RANK_INHERITANCE),
                         "destination conflict in "+t.table);
                 plan.warn("Identical existing policy rows retained");
                 continue;
             }
             if (t==Table.PLAYERS)
                 check(tx.first("SELECT id FROM players WHERE lookup_name=?",r->true,args[2]).isEmpty(),"username collision");
+            if (t==Table.RANK_METADATA) requireRank(tx,args[0]);
             if (t==Table.RANK_INHERITANCE) {
                 requireRank(tx,args[0]);
                 requireRank(tx,args[1]);

@@ -107,7 +107,8 @@ public final class Editor {
     public CompletableFuture<String> manage(String key,Session session,Management request) {
         String op=request.operation;
         String permission=switch (op) {
-            case "rank.create","rank.rename","rank.setweight","rank.setprefix","rank.setsuffix","rank.setcolor","rank.delete" -> "rivecore.rank.manage";
+            case "rank.create","rank.rename","rank.setweight","rank.setprefix","rank.setsuffix","rank.setcolor","rank.delete",
+                    "rank.setdisplay","rank.sethidden","rank.setstaff","rank.setdonor","rank.setmeta","rank.unsetmeta" -> "rivecore.rank.manage";
             case "grant.create","grant.revoke" -> "rivecore.grant.manage";
             case "report.claim" -> "rivecore.command.claimreport";
             case "report.resolve" -> "rivecore.command.closereport";

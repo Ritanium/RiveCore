@@ -94,6 +94,38 @@ class ManagementTest {
         assertEquals(1,ledger.history(player,0).join().size());
         assertEquals(50,ledger.adjust(Actor.CONSOLE,player,"reset",0,"coins").join());
     }
+    @Test void hiddenMembershipRetainsAuthorityWithoutDisclosingItsPresentation() {
+        allow("rivecore.rank.manage",true);
+        apply("rank.setdisplay","vip","Founding member");
+        apply("rank.setdonor","vip","true");
+        apply("rank.sethidden","mod","true");
+        apply("rank.setstaff","mod","true");
+        apply("rank.setmeta","mod","team appeals");
+        access.set(Actor.CONSOLE,"rank","mod","internal.test",true,Map.of(),Long.MAX_VALUE).join();
+        access.issue(Actor.CONSOLE,player,"mod",0,Long.MAX_VALUE,"hub","staff").join();
+        var initial=access.account(player).join().at(Map.of("server","hub"),1);
+        assertEquals("default",initial.presentation().id());
+        assertTrue(initial.check("internal.test").allowed());
+        assertEquals(10,initial.authority());
+        var privateRank=access.primary(player,Map.of("server","hub")).join();
+        assertEquals("mod",privateRank.id());
+        assertTrue(privateRank.hidden());
+        assertTrue(privateRank.staff());
+        assertEquals("appeals",privateRank.metadata().get("team"));
+        assertThrows(UnsupportedOperationException.class,()->privateRank.metadata().clear());
+        access.issue(Actor.CONSOLE,player,"vip",0,Long.MAX_VALUE,"hub","member").join();
+        var actual=access.account(player).join().at(Map.of("server","hub"),1);
+        assertEquals("Founding member",actual.presentation().displayName());
+        assertEquals("mod",actual.primary().id());
+        assertTrue(access.ranks().join().stream().anyMatch(r->r.id().equals("vip") && r.donor()));
+        assertThrows(CompletionException.class,()->apply("rank.setmeta","default","hidden true"));
+        assertThrows(CompletionException.class,()->apply("rank.sethidden","vip","invalid"));
+        apply("rank.rename","vip","member");
+        assertEquals("Founding member",access.account(player).join().at(Map.of("server","hub"),1).presentation().displayName());
+        apply("rank.unsetmeta","member","display_name");
+        assertEquals("member",access.account(player).join().at(Map.of("server","hub"),1).presentation().displayName());
+    }
+
     @Test void moderationAndReportsShareGameRulesAndAudit() {
         allow("rivecore.punishment.*",true);
         allow("rivecore.command.claimreport",true);

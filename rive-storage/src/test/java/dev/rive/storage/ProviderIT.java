@@ -41,6 +41,13 @@ class ProviderIT {
             assertEquals("grant.create",new AuditTrail(other).search(new dev.rive.api.AuditService.Query(
                     dev.rive.api.AuditService.Field.SUBJECT,alice.toString(),0,Long.MAX_VALUE,1)).join().getFirst().action());
 
+            access.edit(Actor.CONSOLE,"setdisplay","mod","Moderation Team").join();
+            access.edit(Actor.CONSOLE,"sethidden","mod","true").join();
+            var policy=new Access(other,List.of()).account(alice).join().at(Map.of("server","hub"),1);
+            assertEquals("Moderation Team",policy.primary().displayName());
+            assertEquals("default",policy.presentation().id());
+            assertEquals(100,policy.authority());
+
             var expiryTime=new java.util.concurrent.atomic.AtomicLong(10);
             var feed=new Observations(other,expiryTime::get);
             var observed=new CopyOnWriteArrayList<dev.rive.api.RiveAPI.Change>();

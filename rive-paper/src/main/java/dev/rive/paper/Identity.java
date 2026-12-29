@@ -122,7 +122,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
     void refresh(Player p) {
         var id=p.getUniqueId();
         var values=prefs.getOrDefault(id,Map.of());
-        Rank rank=app.permissions==null?new Rank("default",0,"","","white"):app.permissions.primary(id);
+        Rank rank=app.permissions==null?new Rank("default",0,"","","white"):app.permissions.presentation(id);
         String nick=nicks.getOrDefault(id,p.getName());
         String tag=values.getOrDefault("tag","off");
         var mm=MiniMessage.miniMessage();

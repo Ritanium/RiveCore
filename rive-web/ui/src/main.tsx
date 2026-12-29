@@ -43,6 +43,12 @@ type Action = {id:string,label:string,value?:string,duration?:boolean,reason?:bo
 const actions:Record<string,Action[]> = {
   ranks:[{id:'rank.create',label:'Create rank'},{id:'rank.rename',label:'Rename rank',value:'New name'},
     {id:'rank.setweight',label:'Set weight',value:'Weight'},{id:'rank.setprefix',label:'Set prefix',value:'Prefix'},
+    {id:'rank.setdisplay',label:'Set display name',value:'Display name'},
+    {id:'rank.sethidden',label:'Set hidden',value:'true or false'},
+    {id:'rank.setstaff',label:'Set staff label',value:'true or false'},
+    {id:'rank.setdonor',label:'Set donor label',value:'true or false'},
+    {id:'rank.setmeta',label:'Set metadata',value:'Key and value separated by a space'},
+    {id:'rank.unsetmeta',label:'Remove metadata',value:'Key'},
     {id:'rank.setsuffix',label:'Set suffix',value:'Suffix'},{id:'rank.setcolor',label:'Set color',value:'Color'},
     {id:'rank.delete',label:'Delete rank'}],
   grants:[{id:'grant.create',label:'Grant rank',value:'Rank',duration:true,reason:true},

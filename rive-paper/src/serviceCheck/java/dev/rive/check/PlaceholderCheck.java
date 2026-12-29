@@ -5,6 +5,11 @@ import org.bukkit.Bukkit;
 import java.util.Objects;
 
 final class PlaceholderCheck {
+    static void hiddenRank() {
+        var player=Objects.requireNonNull(Bukkit.getPlayerExact("RiveTest"));
+        var text=PlaceholderAPI.setPlaceholders(player,"%rivecore_rank%|%rivecore_rank_display%|%rivecore_rank_weight%");
+        if (!text.equals("vip|Founding Member|100")) throw new IllegalStateException("Unexpected public rank");
+    }
     static void run() {
         var subject=Objects.requireNonNull(Bukkit.getPlayerExact("RiveTest"));
         var viewer=Objects.requireNonNull(Bukkit.getPlayerExact("SecondTest"));

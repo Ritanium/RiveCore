@@ -59,7 +59,7 @@ final class Displays implements Listener {
     private Component render(String s,Identity.View v,int count) {
         String[] frames=s.split("\\|",-1);
         return MiniMessage.miniMessage().deserialize(frames[Math.floorMod(frame,frames.length)],
-                Placeholder.unparsed("server",app.db.server()),Placeholder.unparsed("rank",v.rank().id()),
+                Placeholder.unparsed("server",app.db.server()),Placeholder.unparsed("rank",v.rank().displayName()),
                 Placeholder.unparsed("online",Integer.toString(count)),Placeholder.component("name",v.display()));
     }
     private void refresh() {

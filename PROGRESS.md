@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-29
 
-**Verified through Phase 9k + rank tracks. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9k + rank metadata. Development build only.** Start with `git status --short` and `git log -1 --stat`. The latest local commit includes this handoff. [SPEC.md](SPEC.md) is the original acceptance checklist. There is no project AGENTS.md or SPECIFICATION.md. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 2 follow-up — implement rank metadata and hidden rank presentation.** Add display name, staff, donor, hidden and custom metadata with audited edits and read API. Preserve hierarchy and authorization, prevent hidden identifiers from reaching user-facing displays and include metadata in native transfers. Then revisit attachment behavior and Phase 3 moderation gaps.
+**Phase 3 follow-up — case-specific moderation.** Add guarded punishment editing and revocation by case ID, history statistics and evidence UI. Then implement appeals and optional template escalation, refresh command references and continue remaining feature gaps in order.
 
 ## Build and verification
 
@@ -18,12 +18,13 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 - Phase 9k clean build with :rive-web:installDist and --no-build-cache succeeded in 1 min 39 s. All 60 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 12, storage 35 and web 3. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
-- Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 14, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
+- Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 15, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
 - [CI](.github/workflows/verify.yml) and [Compose](compose.yaml) YAML parsed locally. Docker is absent and GitHub Actions was not run. Follow [operator instructions](docs/Operations.md) to repeat the explicit service tests. Compose uses MariaDB 11.4.14 and Redis 7.4.12, which still need verification.
 - Earlier private Paper 26.4.1-93 runs verified startup, commands, joins, expiry, grants, sanctions, homes, tickets, duty, vanish, LuckPerms import, a native kit round trip and cooldown, one-use login recovery, a panel ban applied within five seconds without Redis, CIDR rejection and shutdown. Velocity 4.4.1 build 1 loaded and stopped separately. Packaged HTTPS smoke passed with `node tests/web-test.mjs` after `:rive-web:installDist`. The HTTPS check ran again after the 9k clean build. No public deployments or live Discord calls were made.
 
 ## Development checkpoints
 
+- **9k + rank metadata** Schema 15 adds rank flags, display name and custom metadata, privileged service reads and web and command editing. Native export/import retains metadata. 73 tests and all three SQL providers passed. Paper 93 with PlaceholderAPI 2.12.3 showed the visible VIP name and weight below a hidden moderator. An independent plugin observed actual permission transitions 00, 10, 11, 10, 00 on one client. See [fixture instructions](docs/DeveloperAPI.md).
 - **9k + rank tracks** [Promotion and demotion](docs/Permissions.md) move one step in a serialized transaction. Validate track, scope, both delegated ranks and immunity. Preserve expiry and reject conflicts. 72 tests passed including rollback. On Paper 93 a connected player alternated denied/allowed as expected across default, vip, mvp, vip and default. Verified read.grants metadata. Regenerated 177-command default sample.
 - **9k + command audit** [Command audit](docs/Security.md) now gates sensitive reads on committed metadata, distinguishes requested actions from committed changes and records handler denials without arguments. 67 tests passed, including refused audit inserts, private result suppression and rollback. Brigadier-hidden attempts, non-command lookups and final game-world outcomes are separate limits.
 - **9k + lifecycle events** Schema 14 indexes expiry time and ID. Added [local lifecycle notifications](docs/DeveloperAPI.md). 66 tests passed with tied expiry pages, revocation, observation and rollback checks. All three SQL providers passed schema 14. Paper 93 with the independent fixture observed a loaded profile, server discovery, grant and mute expiry and actual vanish/unvanish. Delivery is best effort and scoped to active subscribers.
@@ -43,7 +44,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | Phase | Implemented and saved | Remaining or unverified |
 |---|---|---|
 | 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, final game-action outcomes and coverage review |
-| 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Richer metadata and attachment tests |
+| 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
 | 3 | Login and chat sanctions, history, evidence and keyed IP association | Appeals, editing, escalation and menus |
 | 4 | Utilities, travel, kits, messaging and integer economy | Vault, costs, cooldowns and gameplay tests |
 | 5 | Staff tools, visibility, duty, notes and ticket claims | Live transfers, third-party inventory and teleport hooks, privacy tests |

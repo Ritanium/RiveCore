@@ -5,7 +5,24 @@ import java.util.*;
 import static dev.rive.common.Inputs.*;
 
 public final class Policy {
-    public record Rank(String id, int weight, String prefix, String suffix, String color) {}
+    public record Rank(String id,int weight,String prefix,String suffix,String color,Map<String,String> metadata) {
+        public Rank(String id,int weight,String prefix,String suffix,String color) {
+            this(id,weight,prefix,suffix,color,Map.of());
+        }
+        public Rank {
+            metadata=Map.copyOf(metadata);
+            metadata.forEach((key,value)->validateMetadata(id,key,value));
+        }
+        public static void validateMetadata(String id,String key,String value) {
+            if (!name(key).equals(key)) throw new IllegalArgumentException("invalid");
+            text(value);
+            if (Set.of("hidden","staff","donor").contains(key)) bool(value);
+            if (id.equals("default") && key.equals("hidden") && value.equals("true"))
+                throw new IllegalArgumentException("invalid");
+        }
+        public boolean hidden() { return "true".equals(metadata.get("hidden")); }
+        public String displayName() { return metadata.getOrDefault("display_name",id); }
+    }
     public record Rule(String owner, String pattern, boolean allow, Map<String,String> context, long expiry) {
         public Rule { context = Map.copyOf(context); }
     }
@@ -80,7 +97,7 @@ public final class Policy {
     private final Map<String,String> context;
     private final long now;
     private long next = Long.MAX_VALUE;
-    private final Rank primary;
+    private final Rank primary,presentation;
     private final int authority;
     private Policy(Account account, Map<String,String> context, long now) {
         this.context = Map.copyOf(context);
@@ -96,6 +113,8 @@ public final class Policy {
         }
         var order = Comparator.comparingInt(Rank::weight).thenComparing(Rank::id);
         primary = depth.keySet().stream().map(graph::get).max(order).orElseThrow();
+        presentation = !primary.hidden()?primary:depth.keySet().stream().map(graph::get)
+                .filter(rank->!rank.hidden()).max(order).orElseThrow();
         var queue = new ArrayDeque<>(depth.keySet());
         while (!queue.isEmpty()) {
             String child = queue.remove();
@@ -117,6 +136,7 @@ public final class Policy {
         if (prior==null || ORDER.compare(candidate,prior)>0) winners.put(r.pattern,candidate);
     }
     public Rank primary() { return primary; }
+    public Rank presentation() { return presentation; }
     public int authority() { return authority; }
     public long expires() { return next; }
     public Result check(String key) {

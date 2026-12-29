@@ -8,7 +8,8 @@ Use the complete names below with an online subject. The cache refreshes every 2
 
 | Placeholder | Value |
 |---|---|
-| `%rivecore_rank%` | Primary rank ID |
+| `%rivecore_rank%` | Highest visible direct rank ID or default |
+| `%rivecore_rank_display%` | Visible rank display name or ID |
 | `%rivecore_rank_prefix%` | Configured prefix template |
 | `%rivecore_rank_suffix%` | Configured suffix template |
 | `%rivecore_rank_weight%` | Integer weight |
