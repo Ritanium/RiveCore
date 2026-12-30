@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · wildcard expansion. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · 24-client profile workload. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — SPEC.md §28 larger workload.** Add an opt-in 24-client loopback profile workload using the existing Paper fixture. Check every response, inspect JFR for profile network calls and server-thread waits, check for SQL queue rejections and record results in docs/Performance.md.
+**Phase 9 — SPEC.md §28 permission invalidation.** Bound account reload work when a rank changes or the live SQL poll reports several subjects. Batch permission rules and current grants, preserve session and newer-request checks, verify individual vs bulk results on all providers and exercise a group change on Paper.
 
 ## Build and verification
 
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · 24-client profile workload** The [profile runner](docs/Performance.md#separate-24-client-runs) accepts `--clients 24` and checks SQL worker diagnostics through the last batch. Two fresh Paper runs completed 480 opens each. The repeat had 44 ms median and 83 ms P95. No recorded profile socket calls, server-thread waits with plugin frames or rejected SQL jobs. The clean panel regression and [wildcard expansion workflow](https://github.com/Ritanium/RiveCore/actions/runs/52750658255) passed.
 - **9 follow-up · wildcard expansion** Restricted registry scans to active wildcards. Expansion shares validation and policy selection, orders resolved keys and keeps explicit denials. The [allocation benchmark](docs/Performance.md#wildcard-permission-expansion) matched the previous permission order and values. The repeat measured 1.006 ms per scoped map and 1.199 ms per global map. Randomized policy comparisons and both live regressions passed. [The preceding attachment checkpoint](https://github.com/Ritanium/RiveCore/actions/runs/52749812742) passed Actions.
 - **9 follow-up · registered permission attachments** Paper 93 with the separate service plugin observed `00 → 10 → 11 → 10 → 00` on the real permission checks for a server wildcard, a world denial, a temporary user override, its expiry and wildcard removal. [The new `--attachments` scenario](docs/DeveloperAPI.md#permission-attachment-test) also verifies hidden moderator presentation through PlaceholderAPI. Both private service scenarios passed. [The fixed workflow](https://github.com/Ritanium/RiveCore/actions/runs/52749485501) passed the hosted Chrome and service checks.
 - **9 follow-up · panel browser verification** [The initial Actions run](https://github.com/Ritanium/RiveCore/actions/runs/52749031710) stopped during browser account creation. The fixture used an HTTP client even for database-only calls. Locally, a mismatched Java trust store reproduced setup failure and the isolated fixture created all three accounts with the same test condition. Failure reports now include Java exception types and source locations without printing sign-in links. [The previous API-only workflow](https://github.com/Ritanium/RiveCore/actions/runs/52748901568) passed.
@@ -100,7 +101,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Live signed proxy transfers, selector menu, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
 | 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations including AdvancedBan](docs/Migration.md) | Live Discord and authenticator testing, remote forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, SQL queue recovery, two- and twelve-client Paper profiles, browser revocation, CI and Compose checks on GitHub | Profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
+| 9 | Clean packages, provider and Redis tests, SQL queue recovery, two-, twelve- and 24-client Paper profiles, browser revocation, CI and Compose checks on GitHub | Profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
 

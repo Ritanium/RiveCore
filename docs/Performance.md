@@ -10,7 +10,9 @@ From the repository root, run `node tests/profile-menus.mjs` with Node 26 and a 
 
 The fixture creates a new whitelisted flat world and SQLite database under `.work/profile-*`. It uses loopback only, a 1,600 MiB heap limit and four visible processors. Two clients each open and close a profile once to warm up. The harness then starts a 30-second JFR recording and sends 20 synchronized batches of `/profile --menu` at 1.5-second intervals. After the first measurement it admits ten more clients, warms up all twelve and repeats on the same JVM. Each client waits for its own account name and session line before closing the inventory. A timeout fails the test. The fixture stops Paper when finished.
 
-Reported request latency starts when the client submits a command and ends when the profile contents arrive, observed at 10 ms intervals. It includes scheduling, SQL, rendering, local transport and client polling. The first batch starts just after `jcmd` returns. Use `server.log` in the printed directory to inspect five console diagnostics and tick queries per recording. The test runs the [JFR reader](../tests/ServerProfile.java) on each recording. Socket reads and writes have a zero duration threshold in this fixture. The reader counts socket events on any thread whose stack includes Paper's CraftPlayerProfile or the Minecraft session service. The client script fails if it detects one. The launcher also flags session service lookup errors in Paper output. Keep raw recordings, logs and databases private.
+To measure a single group, run `node tests/profile-menus.mjs --clients 24`. Choose an integer from 1 to 24. This limit bounds the private test workload. The default remains two clients followed by twelve. Each run checks five periodic SQL diagnostics and one final diagnostic after the last batch. Missing samples or any worker rejection fail the test.
+
+Reported request latency starts when the client submits a command and ends when the profile contents arrive, observed at 10 ms intervals. It includes scheduling, SQL, rendering, local transport and client polling. The first batch starts just after `jcmd` returns. Use `server.log` in the printed directory to inspect the diagnostics and five tick queries per recording. The test runs the [JFR reader](../tests/ServerProfile.java) on each recording. Socket reads and writes have a zero duration threshold in this fixture. The reader counts socket events on any thread whose stack includes Paper's CraftPlayerProfile or the Minecraft session service. The client script fails if it detects one. The launcher also flags session service lookup errors in Paper output. Keep raw recordings, logs and databases private.
 
 ### Local results on Paper 26.4.1 build 93
 
@@ -27,6 +29,21 @@ Reported request latency starts when the client submits a command and ends when 
 An earlier run using SkullMeta for heads without textures recorded 40 and 240 socket events with profile lookup frames. The larger workload logged 18 HTTP 429 responses. The fix sets a static profile component after item metadata, with the player's UUID, name and any existing textures. The repeat recorded no matching socket events or lookup failures. The repeat used a lower socket recording threshold, so avoid comparing total socket counts or attributing latency differences to the change.
 
 The RiveCore SQL queue was empty at all ten console samples and its rejection counter stayed at zero. JFR recorded no server-thread waits with RiveCore frames. The largest tick P99 in the smaller run came from the first 100-tick window, including time before the measured batches. These short local tests do not establish a throughput limit or predict production performance. JFR sampling and stack depth can miss activity.
+
+### Separate 24-client runs
+
+Two fresh Paper 93 fixtures each completed 480 measured opens over 30 seconds. These runs used the same heap and processor limits as above. The repeat also sampled the cumulative SQL rejection count after the final batch.
+
+| Measurement | First run | Repeat |
+|---|---:|---:|
+| Median / P95 / maximum latency | 53 / 76 / 94 ms | 44 / 83 / 96 ms |
+| Mean of periodic tick averages | 2.18 ms | 2.38 ms |
+| Largest P99 from five 100-tick samples | 102.6 ms | 109.8 ms |
+| Longest GC pause | 17.08 ms | 10.80 ms |
+| Main-thread samples with RiveCore frames | 49 of 151 | 42 of 175 |
+| Recorded socket events with profile lookup frames | 0 of 7,884 | 0 of 8,683 |
+
+Both largest P99 values came from the first sample including startup of the recording. The maximum P99 in later samples was 37.1 ms. The SQL queue was empty at every sample, with zero rejections. Neither recording showed server-thread waits with RiveCore frames. Treat these as synthetic local observations and repeat with the target hardware, database, network and plugin set.
 
 ## Private Paper profile
 

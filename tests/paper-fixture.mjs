@@ -5,10 +5,12 @@ import {once} from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 
+export const profileClientLimit=24
+
 export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false,serviceCheck}={}) {
   assert.ok(['decision','profile'].includes(prefix))
   assert.ok([undefined,'placeholder-overrides','attachments'].includes(serviceCheck))
-  assert.ok(accounts.length>=1 && accounts.length<=12)
+  assert.ok(accounts.length>=1 && accounts.length<=(prefix==='profile'?profileClientLimit:3))
   assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
     'Clear test client overrides before running the isolated Paper fixture')
   const cache='.work/server'
