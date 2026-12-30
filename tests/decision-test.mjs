@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
+import {stripVTControlCharacters} from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
@@ -74,6 +75,28 @@ async function until(check,description,limit=6500) {
   } while(Date.now()<deadline)
   throw Error('Timed out waiting for '+description)
 }
+async function inventory(stage) {
+  // Ask Paper itself, independently of the client's cached inventory packets.
+  let response=''
+  function collect(chunk) { response=(response+chunk).slice(-8192) }
+  server.stdout.on('data',collect)
+  try {
+    server.stdin.write('minecraft:execute at RiveTest unless entity @e[type=minecraft:item,distance=..3] unless items entity RiveTest player.cursor * run minecraft:data get entity RiveTest Inventory\n')
+    return await until(()=>stripVTControlCharacters(response).match(/RiveTest has the following entity data: (\[.*\])\r?\n/)?.[1],
+      'no nearby drops, empty cursor and inventory data '+stage)
+  } finally {
+    server.stdout.off('data',collect)
+  }
+}
+async function deniedClicks(menu,expected) {
+  // Quick move, secondary click, hotbar swap, throw, double click and pickup from the player inventory.
+  for (const [slot,mode,button] of [[1,1,0],[1,0,1],[1,2,0],[1,4,1],[1,6,0],[81,1,0],[81,0,0]]) {
+    menu.click(slot,mode,button)
+    await pause(140)
+    menu.expect('Inspect player',['SecondTest'])
+    assert.equal(await inventory('after '+[slot,mode,button]),expected)
+  }
+}
 async function permission(id,node,value=true) {
   consoleCommand('permission user '+id+' set rivecore.'+node+' '+value)
   await until(()=>one("SELECT allowed FROM permission_rules WHERE kind='user' AND owner_id=? AND node=?",id,'rivecore.'+node)?.allowed===Number(value),node)
@@ -116,6 +139,11 @@ async function run() {
   await permission(issuer,'staff.vanish')
   const a=await join(accounts[0].name)
   let b=await join(accounts[1].name)
+  server.stdin.write('minecraft:item replace entity RiveTest hotbar.0 with minecraft:stone 17\n')
+  server.stdin.write('minecraft:item replace entity RiveTest hotbar.8 with minecraft:diamond 5\n')
+  const expected=await inventory('before interaction')
+  assert.match(expected,/Slot: 0b, id: "minecraft:stone", count: 17/)
+  assert.match(expected,/Slot: 8b, id: "minecraft:diamond", count: 5/)
   b.command('warn '+subject+' test warning')
   const id=await until(()=>one('SELECT id FROM punishments WHERE player=?',subject)?.id,'local warning')
   const current=()=>one('SELECT * FROM punishments WHERE id=?',id)
@@ -286,6 +314,8 @@ async function run() {
   const pick=()=>a.click('Inspect player','SecondTest',1)
   await staff()
   a.menu.expect('Inspect player',['SecondTest',Buffer.from(issuer.replaceAll('-',''),'hex')])
+  await deniedClicks(a.menu,expected)
+  assert.equal(audits('command.inspect'),0)
   await a.click('Inspect player','Back',51)
   await a.click('Staff tools','inspect',0)
   await pick()
@@ -329,6 +359,7 @@ async function run() {
   await a.message('Access denied')
   a.menu.closed()
   assert.equal(audits('command.inspect'),1)
+  assert.equal(await inventory('after leaving duty'),expected)
   console.log('Profile heads, return, inspection, visibility, reconnect, permission and duty checks passed')
   await pause(5000)
   await permissions(a,b,audits)
@@ -339,6 +370,12 @@ async function run() {
   a.command('permission menu user SecondTest')
   await until(()=>a.menu.matches('Direct permissions',[issuer]),'offline user permissions')
   await a.click('Direct permissions','Cancel',49)
+  assert.equal(await inventory('after normal actions'),expected)
+  a.leave()
+  await until(()=>!one('SELECT 1 FROM player_sessions WHERE player=? AND ended IS NULL',reviewer),'reviewer logout')
+  await join(accounts[0].name)
+  assert.equal(await inventory('after reconnect'),expected)
+  console.log('Server inventory and empty cursor verified through denied clicks, normal actions, duty exit and reconnect')
 }
 
 async function permissions(a,b,audits) {
