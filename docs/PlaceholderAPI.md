@@ -27,7 +27,7 @@ Ordinary single-player placeholders for the following keys always return empty. 
 
 Both players must be online, the request must run on the main thread and the viewer must see the subject. For another vanished player the viewer also needs `rivecore.staff.vanish.see`. The relevant module must be active. Snapshots are read asynchronously in groups of up to 128 accounts. On a failed refresh, values dependent on SQL are cleared.
 
-| Placeholder | Value | Viewer requirement |
+| Placeholder | Value | Default viewer requirement |
 |---|---|---|
 | `%rel_rivecore_balance%` | Default currency in decimal units | Self or `rivecore.command.balance.others` |
 | `%rel_rivecore_balance_formatted%` | Decimal units and currency ID | Same as balance |
@@ -38,6 +38,21 @@ Both players must be online, the request must run on the main thread and the vie
 | `%rel_rivecore_punishment_count%` | All recorded cases for the subject | `rivecore.punishment.history` |
 | `%rel_rivecore_reports_open%` | Network-wide unresolved tickets | `rivecore.command.reports` |
 
+The expansion reads command permissions at startup and checks the viewer on every request. Setting `permissions.balance` to `site.coins` in config.yml means that another account's balance requires `site.coins.others`. Both balance formats use the same permission. The other account fields follow `profile`, `seen` and `playtime` in the same way. The counters use the configured `history` and `reports` permissions directly, even for self.
+
+A disabled or unavailable command blocks its associated cross-account lookup or staff counter. Players can still read their own balance, first join, last seen and playtime when the corresponding module is active.
+
 The relational playtime value comes from the last SQL snapshot and excludes the active session. The ordinary `%rivecore_playtime%` stays empty. Use [the playtime command or profile card](Menus.md#player-profiles) for a total that includes the visible local session.
 
-For the [service fixture](DeveloperAPI.md), enable private relational support in the isolated test server, use default zero coins and whitelist SecondTest. Join SecondTest and RiveTest together using the two loopback clients. The check plugin verifies public, self and unauthorized relational renderings after 260 ticks.
+## Private verification
+
+Use the [isolated Paper test setup](Menus.md#two-reviewer-decision-test) and save the published plugin JAR as `.work/PlaceholderAPI-2.12.3.jar`. Run the following from the repository root.
+
+```sh
+./gradlew :rive-paper:serviceCheckJar :rive-paper:shadowJar
+node tests/decision-test.mjs --placeholders
+```
+
+This runs two test accounts with private relational support, custom permissions and disabled commands. It checks all 13 services as well as public, self and restricted placeholder values. Keep the check plugin off production servers.
+
+For the manual [service fixture](DeveloperAPI.md), enable private relational support in the isolated test server, use default zero coins and whitelist SecondTest. Join SecondTest and RiveTest together using the two loopback clients. The check plugin verifies public, self and unauthorized relational renderings after 260 ticks.

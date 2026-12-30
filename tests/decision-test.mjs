@@ -1,6 +1,7 @@
 // Run from the repository root. Requires an already accepted, cached Paper 26.4.1 fixture.
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import {stripVTControlCharacters} from 'node:util'
 import {paperFixture} from './paper-fixture.mjs'
 import {DatabaseSync} from 'node:sqlite'
@@ -18,7 +19,8 @@ const disableProfiles=process.argv.includes('--retention-disabled')
 const retention=disableProfiles || process.argv.includes('--retention')
 const customSpy=process.argv.includes('--social-spy')
 if (customSpy) accounts.push({name:'ThirdTest',uuid:'fa445202-7ae6-3f25-bde7-f95b62a28cb8'})
-const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles,customSpy})
+const placeholders=process.argv.includes('--placeholders')
+const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles,customSpy,placeholders})
 let db
 const clients=[]
 const consoleCommand=command=>server.stdin.write('rivecore:'+command+'\n')
@@ -89,6 +91,7 @@ async function run() {
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
   if (retention) return checkRetention()
   if (customSpy) return checkSocialSpy()
+  if (placeholders) return checkPlaceholders()
   if (process.argv.includes('--playtime')) return checkPlaytime()
   if (process.argv.includes('--settings')) return checkSettings()
   if (process.argv.includes('--duty-time')) return checkDutyTime()
@@ -576,6 +579,21 @@ async function guardPrompts(a,b,audits) {
   assert.equal(record().revoked_at,0)
   assert.equal(audits('appeal.deny'),1)
   console.log('Appeal denial recorded without revoking the warning')
+}
+
+async function checkPlaceholders() {
+  const logged=text=>readFileSync(dir+'/server.log','utf8').includes(text)
+  await until(()=>logged('Discovered all 13 services'),'service registration')
+  consoleCommand('ogrant '+reviewer+' vip permanent scope=local fixture')
+  await until(()=>one('SELECT 1 FROM rank_grants WHERE player=?',reviewer),'VIP grant')
+  // Old nodes for overridden or disabled commands must not grant access.
+  for (const node of ['command.balance.others','command.profile.others','command.seen.others','command.reports',
+      'test.playtime.others','test.history']) await permission(issuer,node)
+  await join(accounts[1].name)
+  await join(accounts[0].name)
+  await until(()=>logged('Service reads and callback passed'),'service reads and asynchronous callback',12000)
+  await until(()=>logged('Placeholder visibility passed'),'private placeholder permission checks',23000)
+  console.log('All 13 services, public and relational placeholders, custom nodes and disabled commands passed')
 }
 
 async function checkSocialSpy() {

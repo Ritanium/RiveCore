@@ -5,7 +5,7 @@ import {once} from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false}={}) {
+export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false,placeholders=false}={}) {
   assert.ok(['decision','profile'].includes(prefix))
   assert.ok(accounts.length>=1 && accounts.length<=12)
   assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
@@ -20,7 +20,7 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
   }
   fs.mkdirSync(dir+'/plugins')
   fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
-  if (retention || customSpy) {
+  if (retention || customSpy || placeholders) {
     let config=fs.readFileSync('rive-paper/src/main/resources/config.yml','utf8')
     if (retention) {
       assert.match(config,/^  name-retention-days: 0$/m)
@@ -28,12 +28,26 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
       config=config.replace('name-retention-days: 0','name-retention-days: 1')
         .replace('session-retention-days: 0','session-retention-days: 2')
     }
+    if (placeholders) {
+      assert.match(config,/^permissions: \{\}$/m)
+      assert.match(config,/^disabled-commands: \[\]$/m)
+      config=config.replace('permissions: {}','permissions: {profile: rivecore.test.profile, balance: rivecore.test.coins, playtime: rivecore.test.playtime, history: rivecore.test.history}')
+        .replace('disabled-commands: []','disabled-commands: [seen, reports]')
+      fs.copyFileSync('rive-paper/build/fixtures/RiveServiceCheck.jar',dir+'/plugins/RiveServiceCheck.jar')
+      fs.copyFileSync('.work/PlaceholderAPI-2.12.3.jar',dir+'/plugins/PlaceholderAPI.jar')
+    }
     if (customSpy) {
       assert.match(config,/^permissions: \{\}$/m)
       config=config.replace('permissions: {}','permissions: {socialspy: rivecore.test.monitor}')
     }
     fs.mkdirSync(dir+'/plugins/RiveCore')
     fs.writeFileSync(dir+'/plugins/RiveCore/config.yml',config)
+    if (placeholders) {
+      const modules=fs.readFileSync('rive-paper/src/main/resources/modules.yml','utf8')
+      assert.match(modules,/^network: false$/m)
+      fs.writeFileSync(dir+'/plugins/RiveCore/modules.yml',modules.replace('network: false','network: true'))
+      fs.writeFileSync(dir+'/plugins/RiveCore/placeholders.yml','version: 1\nprivate-relational: true\n')
+    }
     if (disableProfiles) {
       const modules=fs.readFileSync('rive-paper/src/main/resources/modules.yml','utf8')
       assert.match(modules,/^profiles: true$/m)
@@ -61,6 +75,7 @@ spawn-protection=0
 max-players=${accounts.length}
 `)
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('RIVE_')))
+  if (placeholders) env.RIVE_TEST_SCENARIO='placeholder-overrides'
   const log=fs.createWriteStream(dir+'/server.log')
   const server=spawn('java',['-Xmx1600m','-XX:ActiveProcessorCount=4','-jar',path.resolve('.work/paper.jar'),'--nogui'],{cwd:dir,env,windowsHide:true})
   const exited=once(server,'close')

@@ -20,5 +20,10 @@ final class PlaceholderCheck {
                 "%rel_rivecore_balance_formatted%|%rel_rivecore_vanished%|%rel_rivecore_first_join%");
         if (!publicValue.equals("vip||") || !own.equals("0.00 coins|false|") || !other.equals("||"))
             throw new IllegalStateException("Unexpected placeholder authorization or format");
+        if ("placeholder-overrides".equals(System.getenv("RIVE_TEST_SCENARIO"))) {
+            String configured=PlaceholderAPI.setRelationalPlaceholders(viewer,subject,
+                    "%rel_rivecore_playtime%|%rel_rivecore_punishment_count%|%rel_rivecore_last_seen%|%rel_rivecore_reports_open%");
+            if (!configured.equals("0|0||")) throw new IllegalStateException("Unexpected configured placeholder permissions");
+        }
     }
 }

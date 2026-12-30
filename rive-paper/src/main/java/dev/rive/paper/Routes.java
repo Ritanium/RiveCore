@@ -44,6 +44,10 @@ final class Routes {
                 || allowed(viewer,"rivecore.staff.vanish.see");
     }
     boolean enabled(String label) {return entries.containsKey(label);}
+    String commandNode(String label) {
+        var entry=entries.get(label);
+        return entry==null?null:entry.node();
+    }
     boolean available(Player player,String label) {
         var entry = entries.get(label);
         return entry!=null && allowed(player,entry.node());

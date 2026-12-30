@@ -19,10 +19,12 @@ final class Placeholders extends PlaceholderExpansion implements Listener, Relat
     private final Map<UUID,Map<String,String>> data=new ConcurrentHashMap<>();
     private final Map<UUID,PlaceholderMetrics.Stats> privateData=new HashMap<>();
     private final PlaceholderMetrics metrics;
+    private final PlaceholderAccess access;
     private boolean updating;
     private long open;
     Placeholders(RiveCore app) {
         this.app=app;
+        access=new PlaceholderAccess(app.routes::commandNode);
         var config=app.cfg.load("placeholders");
         if (!config.isBoolean("private-relational")) throw new IllegalArgumentException("private-relational");
         metrics=config.getBoolean("private-relational")?new PlaceholderMetrics(app.db):null;
@@ -43,7 +45,7 @@ final class Placeholders extends PlaceholderExpansion implements Listener, Relat
                 || !viewer.isOnline() || !subject.isOnline() || !viewer.canSee(subject)) return "";
         UUID id=subject.getUniqueId();
         boolean vanished=hidden(id);
-        if (!PlaceholderAccess.allowed(key,viewer.getUniqueId().equals(id),vanished,node->app.routes.allowed(viewer,node))) return "";
+        if (!access.allowed(key,viewer.getUniqueId().equals(id),vanished,node->app.routes.allowed(viewer,node))) return "";
         if (key.equals("vanished")) return app.staff==null?"":Boolean.toString(vanished);
         var info=privateData.get(id);
         if (info==null) return "";
