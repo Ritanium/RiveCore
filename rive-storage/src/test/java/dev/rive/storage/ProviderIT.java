@@ -145,7 +145,11 @@ class ProviderIT {
             assertEquals("example.view",rules.getFirst().pattern());
             assertFalse(rules.getFirst().allow());
             assertEquals(Map.of("server","game"),rules.getFirst().context());
-            assertEquals(1,new Profiles(other).leave(alice,session,System.currentTimeMillis()+1).join());
+            var viewer=new Profiles(other);
+            assertEquals("Player",viewer.names(alice).join().getFirst().name());
+            assertTrue(viewer.completedSessions(alice).join().isEmpty());
+            assertEquals(1,viewer.leave(alice,session,System.currentTimeMillis()+1).join());
+            assertEquals("hub",viewer.completedSessions(alice).join().getFirst().server());
             primary.preview(tx->tx.update("UPDATE players SET username=? WHERE id=?","Rollback",alice)).join();
             assertEquals("Player",new Profiles(other).find(alice).join().orElseThrow().name());
             new DisguiseHistory(primary).request(new Actor(alice.toString(),"Player"),"disguise","River","default",null).join();

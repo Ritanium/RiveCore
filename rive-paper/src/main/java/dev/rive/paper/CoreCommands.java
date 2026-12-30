@@ -114,7 +114,8 @@ final class CoreCommands {
             Runnable refresh=()->profileMenu(c,profile.id().toString());
             Runnable browse=()->app.menus.players(c,"profile-players",()->c.can(others),target->true,
                     target->profileMenu(c,target.getUniqueId().toString()),refresh);
-            app.menus.profile(c,profile,online,times,refresh,c.can(others)?browse:null);
+            var history=new ProfileHistory(app,c,profile,refresh);
+            app.menus.profile(c,profile,online,times,history.actions(c.can(others)?browse:null));
         });
     }
 

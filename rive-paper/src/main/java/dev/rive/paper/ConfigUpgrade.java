@@ -24,6 +24,13 @@ final class ConfigUpgrade {
             throw new IllegalArgumentException("locale");
         if ((yaml.getInt("version")==2 || yaml.contains("generate-reference")) && !yaml.isBoolean("generate-reference"))
             throw new IllegalArgumentException("generate-reference");
+        if (yaml.contains("profile-history")) {
+            var history=yaml.getConfigurationSection("profile-history");
+            if (history==null) throw new IllegalArgumentException("profile-history");
+            for (var key:history.getKeys(false))
+                if (!Set.of("names","sessions").contains(key) || !history.isBoolean(key))
+                    throw new IllegalArgumentException("profile-history."+key);
+        }
         if (yaml.contains("disabled-commands")) labels(yaml.get("disabled-commands"));
         for (String section:List.of("aliases","usage")) {
             if (!yaml.contains(section)) continue;

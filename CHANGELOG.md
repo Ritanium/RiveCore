@@ -10,6 +10,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Added authenticated network messages, optional Redis delivery, SQL change polling, staff login factors, reviewed imports and optional Discord workflows.
 - Direct changes to policy root, editor access or matching user wildcards now retire pending editor links and active sessions for the affected account. Issue a fresh link after changing these rules.
 - Bound evidence confirmations to the reviewed case and link list. Staff prompts recheck authorization before showing a confirmation.
+- Added searchable name and completed session histories to `/profile --menu`. Reviewing another account's history requires separate permissions and a committed audit record.
 - Freezing a player now closes the active RiveCore menu and cancels pending private input. Unfreezing cannot resume the interrupted action.
 - Bound inventory actions and prompts to their opening command. Grant and punishment menus save the reviewed reason literally. In-game grants use the local scope and rank creation now requires confirmation in the editor.
 - Added `/server --menu` with live capacity checks, permission-aware status details and group routing.

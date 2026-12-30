@@ -11,6 +11,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class ConfigUpgradeTest {
     @TempDir Path folder;
     private static byte[] bytes(String value) {return value.getBytes(StandardCharsets.UTF_8);}
+    @Test void historyDisplayControlsRejectTyposAndNonBooleans() throws Exception {
+        String root="version: 2\nserver: hub\ngenerate-reference: true\nprofile-history: ";
+        var config=ConfigUpgrade.parse(bytes(root+"{names: true, sessions: false}"));
+        assertFalse(config.getBoolean("profile-history.sessions",true));
+        for (String section:List.of("false","{sessions: 'false'}","{name: false}","{names: 0}"))
+            assertThrows(IllegalArgumentException.class,()->ConfigUpgrade.parse(bytes(root+section)));
+    }
     @Test void translationsAreValidatedBeforeUse() throws Exception {
         var english=Config.translations("version: 1\nline: 'default'\n");
         var local=Config.translations("version: 1\nprefix: 'Hallo'\n");

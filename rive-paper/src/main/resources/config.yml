@@ -5,6 +5,10 @@ generate-reference: true
 server: local
 locale: en_US
 # Root command changes and feature flags require a restart.
+# Profile history buttons show up to 100 records each. These switches affect display only.
+profile-history:
+  names: true
+  sessions: true
 disabled-commands: []
 aliases:
   rivecore: [rive]

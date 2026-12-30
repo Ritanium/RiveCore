@@ -46,6 +46,19 @@ directory:
   prompt: Enter up to 64 characters in chat to search, or type cancel
 profile: Player profile
 profile-players: Browse players
+profile-names: Name history
+profile-sessions: Session history
+profile-log:
+  name:
+    title: '<aqua><name>'
+    lore: ['<gray>Account <white><account>', '<gray>Recorded <white><recorded>']
+  session:
+    title: '<aqua><server>'
+    lore:
+      - '<gray>Account <white><account>'
+      - '<gray>Joined <white><start>'
+      - '<gray>Left <white><end>'
+      - '<gray>Duration <white><duration>'
 profile-card:
   name: '<aqua><name>'
   here: ['<green>Online on <server>', '<gray><uuid>']

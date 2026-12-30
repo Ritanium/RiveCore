@@ -36,6 +36,23 @@ public final class Profiles implements ProfileService, RiveAPI {
             return rows.stream().findFirst();
         });
     }
+    public record NameChange(String name,long recorded) {}
+    public record CompletedSession(String server,long started,long ended) {}
+
+    /** Bounded, single-account history for the in-game viewer. Never expose session tokens. */
+    public CompletableFuture<List<NameChange>> names(UUID id) {
+        return db.read(tx->List.copyOf(tx.rows(
+                "SELECT username,recorded FROM username_history WHERE player=? ORDER BY recorded DESC LIMIT 100",
+                r->new NameChange(r.getString(1),r.getLong(2)),id)));
+    }
+
+    public CompletableFuture<List<CompletedSession>> completedSessions(UUID id) {
+        return db.read(tx->List.copyOf(tx.rows(
+                "SELECT server_name,started,ended FROM player_sessions WHERE player=? AND ended IS NOT NULL "
+                        +"ORDER BY started DESC,id DESC LIMIT 100",
+                r->new CompletedSession(r.getString(1),r.getLong(2),r.getLong(3)),id)));
+    }
+
     public CompletableFuture<UUID> resolve(String key) {
         if (key.length() == 36) return CompletableFuture.completedFuture(UUID.fromString(key));
         return lookup(key).thenApply(p -> p.orElseThrow(() -> new IllegalArgumentException("unknown")).id());

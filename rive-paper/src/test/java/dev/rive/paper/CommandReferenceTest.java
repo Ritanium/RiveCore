@@ -17,6 +17,8 @@ class CommandReferenceTest {
         assertTrue(report.contains("`/profile [name\\|uuid]` | `profiles` | `who` | No | `site.profile`"));
         assertTrue(report.contains("`/rivecore help` | `core` | — | Yes | Public"));
         assertTrue(report.contains("`site.profile.others`"));
+        assertTrue(report.contains("`site.profile.names.others`"));
+        assertTrue(report.contains("`site.profile.sessions.others`"));
         assertTrue(report.contains("`rivecore.test`"));
         assertTrue(report.contains("`rivecore.grant.assign.<rank>`"));
         assertFalse(report.contains("rivecore.command.profile"));

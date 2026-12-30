@@ -19,6 +19,10 @@ final class CommandReference {
         if (!command.node.isEmpty()) permission(command.node,"/"+command.label);
         if (Set.of("profile","seen","whois","playtime","transactions","balance").contains(command.label))
             permission(command.node+".others","/"+command.label+" for another account");
+        if (command.label.equals("profile")) {
+            permission(command.node+".names.others","View another account's username history with /profile --menu");
+            permission(command.node+".sessions.others","View another account's completed sessions with /profile --menu");
+        }
     }
     void permission(String key,String purpose) {
         permissions.computeIfAbsent(key,k->new TreeSet<>()).add(purpose);

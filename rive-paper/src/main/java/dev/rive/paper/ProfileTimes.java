@@ -13,7 +13,7 @@ record ProfileTimes(String total,String session) {
         return new ProfileTimes(format(Math.addExact(profile.playedMillis(),elapsed)),format(elapsed));
     }
 
-    private static String format(long millis) {
+    static String format(long millis) {
         var duration=Duration.ofMillis(millis);
         return String.format(Locale.ROOT,"%dd %02dh %02dm %02ds",duration.toDays(),
                 duration.toHoursPart(),duration.toMinutesPart(),duration.toSecondsPart());

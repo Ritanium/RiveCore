@@ -335,7 +335,11 @@ async function run() {
   const reviewerClient=await join(accounts[0].name)
   assert.equal(await inventory('after reconnect'),expected)
   console.log('Server inventory and empty cursor verified through denied clicks, normal actions, duty exit and reconnect')
-  await interruptions(reviewerClient,await join(accounts[1].name),expected)
+  const observer=await join(accounts[1].name)
+  await interruptions(reviewerClient,observer,expected)
+  await pause(9500)
+  await profileHistory(reviewerClient,observer)
+  assert.equal(await inventory('after profile history'),expected)
 }
 
 async function interruptions(a,b,expected) {
@@ -563,6 +567,54 @@ async function guardPrompts(a,b,audits) {
   console.log('Appeal denial recorded without revoking the warning')
 }
 
+async function profileHistory(a,b) {
+  const profile='Player profile',names='Name history',sessions='Session history'
+  const count=action=>one('SELECT COUNT(*) AS n FROM audit_logs WHERE actor=? AND subject_id=? AND action_name=?',
+    reviewer,issuer,'read.profile-'+action).n
+  a.command('profile --menu SecondTest')
+  await until(()=>a.menu.matches(profile,[issuer]),'other account')
+  a.menu.expect(profile,[],[names,sessions])
+  await permission(reviewer,'command.profile.names.others')
+  await pause(900)
+  a.menu.click(47)
+  await until(()=>a.menu.matches(profile,[issuer,names]),'name history permission')
+  a.menu.expect(profile,[],[sessions])
+  await a.click(profile,names,45)
+  await until(()=>a.menu.matches(names,['Recorded','SecondTest']),'other account names')
+  assert.equal(count('names'),1)
+  b.command('vanish')
+  await b.message('true')
+  await a.click(names,'Search',47)
+  await a.message('Unknown player')
+  a.menu.closed()
+  b.leave()
+  await until(()=>!one('SELECT 1 FROM player_sessions WHERE player=? AND ended IS NULL',issuer),'completed sessions')
+  const token=one('SELECT id FROM player_sessions WHERE player=? ORDER BY started DESC LIMIT 1',issuer).id
+  await permission(reviewer,'command.profile.names.others',false)
+  await permission(reviewer,'command.profile.sessions.others')
+  await pause(900)
+  a.command('profile --menu SecondTest')
+  await until(()=>a.menu.matches(profile,['Not on this server',sessions]),'offline session permission')
+  a.menu.expect(profile,[],[names])
+  await a.click(profile,sessions,53)
+  await until(()=>a.menu.matches(sessions,['Joined','Left','Duration']),'completed session details')
+  a.menu.expect(sessions,['SecondTest','local'],[token,issuer,reviewer,'RiveTest'])
+  assert.equal(count('sessions'),1)
+  await a.click(sessions,'Search',47)
+  await a.message('Enter up to 64 characters')
+  a.command('chat>LOCAL')
+  await a.click(sessions,'Back to all',51)
+  await a.click(sessions,'Search',47)
+  await a.message('Enter up to 64 characters')
+  await permission(reviewer,'command.profile.sessions.others',false)
+  await pause(900)
+  a.command('chat>local')
+  await a.message('Access denied')
+  a.menu.closed()
+  assert.equal(count('sessions'),1)
+  console.log('Separate profile history grants, audit subjects, vanish, offline sessions, filtering and revocation passed')
+}
+
 async function profiles(a,b,audits) {
   const title='Player profile'
   const shown=async(id,online=true)=>{
@@ -577,7 +629,15 @@ async function profiles(a,b,audits) {
   await a.message('Access denied')
   a.command('profile --menu')
   await shown(reviewer)
-  a.menu.expect(title,['RiveTest'],['Browse players'])
+  a.menu.expect(title,['RiveTest','Name history','Session history'],['Browse players'])
+  await a.click(title,'Name history',45)
+  await a.click('Name history','RiveTest',51)
+  await shown(reviewer)
+  await a.click(title,'Session history',53)
+  await a.click('Session history','No entries to display',51)
+  await shown(reviewer)
+  assert.equal(audits('read.profile-names'),0)
+  assert.equal(audits('read.profile-sessions'),0)
   assert.equal(audits('read.profile'),0)
   await a.click(title,'Cancel',49)
   await permission(reviewer,'command.profile.others')

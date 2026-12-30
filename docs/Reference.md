@@ -302,7 +302,9 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.command.playtime.others` | `/playtime for another account` |
 | `rivecore.command.potion` | `/potion` |
 | `rivecore.command.profile` | `/profile` |
+| `rivecore.command.profile.names.others` | `View another account's username history with /profile --menu` |
 | `rivecore.command.profile.others` | `/profile for another account` |
+| `rivecore.command.profile.sessions.others` | `View another account's completed sessions with /profile --menu` |
 | `rivecore.command.rain` | `/rain` |
 | `rivecore.command.ram` | `/ram` |
 | `rivecore.command.randomtp` | `/randomtp` |

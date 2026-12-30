@@ -33,6 +33,47 @@ class DatabaseTest {
         assertEquals(10,after.playedMillis());
         assertEquals(2,db.read(tx -> tx.first("SELECT COUNT(*) FROM username_history",r -> r.getInt(1))).join().orElseThrow());
     }
+    @Test void profileHistoryOnlyContainsTheRequestedAccountAndCompletedLogins() {
+        var profiles=new Profiles(db);
+        var id=UUID.randomUUID();
+        var first=UUID.randomUUID();
+        var repeat=UUID.randomUUID();
+        profiles.join(id,"Ada",first,100).join();
+        profiles.leave(id,first,150).join();
+        profiles.join(id,"Ada",repeat,200).join();
+        profiles.leave(id,repeat,280).join();
+        profiles.join(id,"NewAda",UUID.randomUUID(),300).join();
+        var other=UUID.randomUUID();
+        var foreign=UUID.randomUUID();
+        profiles.join(other,"Private",foreign,400).join();
+        profiles.leave(other,foreign,450).join();
+        assertEquals(List.of(new Profiles.NameChange("NewAda",300),new Profiles.NameChange("Ada",100)),
+                profiles.names(id).join());
+        assertEquals(List.of(new Profiles.CompletedSession("test",200,280),new Profiles.CompletedSession("test",100,150)),
+                profiles.completedSessions(id).join());
+        assertTrue(profiles.names(UUID.randomUUID()).join().isEmpty());
+        assertTrue(profiles.completedSessions(UUID.randomUUID()).join().isEmpty());
+    }
+    @Test void profileHistoryBoundsBothQueriesBeforeRendering() {
+        var profiles=new Profiles(db);
+        var id=UUID.randomUUID();
+        profiles.join(id,"First",UUID.randomUUID(),1).join();
+        db.write(tx->{
+            for (int n=2;n<=103;n++) {
+                tx.update("INSERT INTO username_history VALUES (?,?,?)",id,"Player"+n,n);
+                tx.update("INSERT INTO player_sessions VALUES (?,?,?,?,?)",UUID.randomUUID(),id,"local",n,n+1);
+            }
+            return true;
+        }).join();
+        var names=profiles.names(id).join();
+        var sessions=profiles.completedSessions(id).join();
+        assertEquals(100,names.size());
+        assertEquals(100,sessions.size());
+        assertEquals(103,names.getFirst().recorded());
+        assertEquals(4,names.getLast().recorded());
+        assertEquals(103,sessions.getFirst().started());
+        assertEquals(4,sessions.getLast().started());
+    }
     @Test void directRulesAreScopedSortedAndIncludeExpiredValues() {
         var access=new Access(db,Set.of());
         access.seed(Map.of("default",0),List.of("group.test")).join();

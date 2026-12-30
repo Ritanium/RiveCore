@@ -20,9 +20,13 @@ The default `directory.icons.players` material is `PLAYER_HEAD`. Heads use a sta
 
 Run `/profile --menu [player]` in game, or use the configured `/playerinfo` and `/userinfo` aliases. The original text command remains available with `/profile [player]`. A lookup accepts an account name or UUID. **Refresh** reloads that account by UUID. Viewing another player and opening **Browse players** require the profile command's `.others` permission. Successful lookups of another account commit the same metadata audit as text reads before displaying the result.
 
+**Name history** and **Session history** are private by default. The first lists the newest 100 recorded account names, including the initial name. The second lists the newest 100 completed sessions with the server, UTC start and end, and credited duration. Search by name, server or timestamp. **Back** returns to the same account by UUID. Open sessions and session tokens are excluded.
+
+Another account's history requires the profile command's `.others` node plus `.names.others` or `.sessions.others` on the same base node. See [profile permissions](Permissions.md#profile-history). Each view checks permission and visibility before the read, again before display and on search or page navigation. Set `profile-history.names` or `profile-history.sessions` to `false` in `config.yml` and restart to hide that view for everyone. These settings affect display only. They leave stored history and cumulative playtime untouched.
+
 The card shows first join, last recorded activity and credited playtime. For visible local players it adds the current session once, using the same start time that will be credited on logout. It shows the online head and local server name. Players on other servers use the same card as offline accounts. Hidden local players return an unknown-player error. Closing a loading inventory discards its result. Refresh after a change in status.
 
-Edit `profile-card` in [menus.yml](../rive-paper/src/main/resources/menus.yml) to customize the MiniMessage labels and lore. The placeholders `<name>`, `<uuid>`, `<first>`, `<last>`, `<server>`, `<session>` and `<total>` insert literal values. Timestamps use UTC.
+Edit `profile-card` in [menus.yml](../rive-paper/src/main/resources/menus.yml) to customize the MiniMessage labels and lore. The placeholders `<name>`, `<uuid>`, `<first>`, `<last>`, `<server>`, `<session>` and `<total>` insert literal values. Timestamps use UTC. Customize history entries under `profile-log.name` and `profile-log.session` in the same file.
 
 ## Permission inspection
 

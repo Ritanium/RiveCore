@@ -141,7 +141,9 @@ final class Menus implements Listener {
         });
     }
 
-    void profile(Routes.Call call,Profile profile,Player online,ProfileTimes times,Runnable refresh,Runnable browse) {
+    record ProfileActions(Runnable refresh,Runnable browse,Runnable names,Runnable sessions) {}
+
+    void profile(Routes.Call call,Profile profile,Player online,ProfileTimes times,ProfileActions actions) {
         var viewer=call.player();
         var view=directoryView(call,"profile","");
         var values=TagResolver.resolver(
@@ -159,9 +161,14 @@ final class Menus implements Listener {
                 config.getStringList("profile-card.timestamps"),values,null);
         view.display(center+2,directoryIcon("playtime"),label("profile-card.playtime"),
                 config.getStringList(online==null?"profile-card.completed":"profile-card.current"),values,null);
-        view.put(layout.capacity()+layout.search(),new Button(label("profile-card.refresh"),directoryIcon("refresh"),refresh));
-        if (browse!=null) view.put(layout.capacity()+layout.back(),
-                new Button(label("profile-players"),directoryIcon("search"),browse));
+        int footer=layout.capacity();
+        view.put(footer+layout.search(),new Button(label("profile-card.refresh"),directoryIcon("refresh"),actions.refresh()));
+        if (actions.browse()!=null) view.put(footer+layout.back(),
+                new Button(label("profile-players"),directoryIcon("search"),actions.browse()));
+        if (actions.names()!=null) view.put(footer+layout.previous(),
+                new Button(label("profile-names"),directoryIcon("offline"),actions.names()));
+        if (actions.sessions()!=null) view.put(footer+layout.next(),
+                new Button(label("profile-sessions"),directoryIcon("dates"),actions.sessions()));
         viewer.openInventory(view.inventory);
     }
 
