@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · panel browser verification. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · registered permission attachments. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — permission attachments on Paper.** Automate the existing [attachment test](docs/DeveloperAPI.md#permission-attachment-test) with the private Paper fixture. Verify the exact sequence of effective wildcard, world denial, temporary override, expiry and removal through a second plugin. Check the public rank presentation while the higher rank is hidden.
+**Phase 9 — SPEC.md §28 wildcard expansion.** Benchmark the main-thread permission map calculation for a large third-party registry, remove avoidable pattern compilation and allocations and verify exact, nested, context, expiry and malformed node cases. Rerun the attachment scenario on Paper and record results in docs/Performance.md.
 
 ## Build and verification
 
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · registered permission attachments** Paper 93 with the separate service plugin observed `00 → 10 → 11 → 10 → 00` on the real permission checks for a server wildcard, a world denial, a temporary user override, its expiry and wildcard removal. [The new `--attachments` scenario](docs/DeveloperAPI.md#permission-attachment-test) also verifies hidden moderator presentation through PlaceholderAPI. Both private service scenarios passed. [The fixed workflow](https://github.com/Ritanium/RiveCore/actions/runs/52749485501) passed the hosted Chrome and service checks.
 - **9 follow-up · panel browser verification** [The initial Actions run](https://github.com/Ritanium/RiveCore/actions/runs/52749031710) stopped during browser account creation. The fixture used an HTTP client even for database-only calls. Locally, a mismatched Java trust store reproduced setup failure and the isolated fixture created all three accounts with the same test condition. Failure reports now include Java exception types and source locations without printing sign-in links. [The previous API-only workflow](https://github.com/Ritanium/RiveCore/actions/runs/52748901568) passed.
 - **9 follow-up · Chrome workflow** `node tests/web-test.mjs --browser` passed locally on the installed distribution along with the package checks. Enabled the same HTTPS and Chrome checks on pushes, pull requests and manual Actions runs. The browser test uses a disposable database, two editors and a viewer to check concurrent changes, authorization, expiration, revocation, mobile layouts and sign-out.
 - **9 follow-up · private placeholder permissions** Reproduced the disclosure on Paper with overridden permissions. Private lookups now use registered command nodes and check each viewer at render time. Disabled commands deny the linked staff counters and other-player lookups. [The two-client check](docs/PlaceholderAPI.md#private-verification) passed with all 13 services, custom permissions and disabled commands. [The private message push](https://github.com/Ritanium/RiveCore/actions/runs/52747999154) passed Actions.

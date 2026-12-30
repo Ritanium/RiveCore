@@ -14,13 +14,17 @@ const accounts=[
 ]
 const [reviewer,issuer]=accounts.map(a=>a.uuid)
 const subject=randomUUID()
-const interruptionsOnly=process.argv.includes('--interruptions')
-const disableProfiles=process.argv.includes('--retention-disabled')
-const retention=disableProfiles || process.argv.includes('--retention')
-const customSpy=process.argv.includes('--social-spy')
+const scenario=process.argv[2]
+assert.ok(process.argv.length<=3 && [undefined,'--interruptions','--retention','--retention-disabled',
+  '--social-spy','--placeholders','--attachments','--playtime','--settings','--duty-time'].includes(scenario),
+  'Use one supported fixture scenario at a time')
+const interruptionsOnly=scenario==='--interruptions'
+const disableProfiles=scenario==='--retention-disabled'
+const retention=disableProfiles || scenario==='--retention'
+const customSpy=scenario==='--social-spy'
 if (customSpy) accounts.push({name:'ThirdTest',uuid:'fa445202-7ae6-3f25-bde7-f95b62a28cb8'})
-const placeholders=process.argv.includes('--placeholders')
-const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles,customSpy,placeholders})
+const serviceCheck=scenario==='--placeholders'?'placeholder-overrides':scenario==='--attachments'?'attachments':undefined
+const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles,customSpy,serviceCheck})
 let db
 const clients=[]
 const consoleCommand=command=>server.stdin.write('rivecore:'+command+'\n')
@@ -91,10 +95,11 @@ async function run() {
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
   if (retention) return checkRetention()
   if (customSpy) return checkSocialSpy()
-  if (placeholders) return checkPlaceholders()
-  if (process.argv.includes('--playtime')) return checkPlaytime()
-  if (process.argv.includes('--settings')) return checkSettings()
-  if (process.argv.includes('--duty-time')) return checkDutyTime()
+  if (serviceCheck==='attachments') return checkAttachments()
+  if (serviceCheck==='placeholder-overrides') return checkPlaceholders()
+  if (scenario==='--playtime') return checkPlaytime()
+  if (scenario==='--settings') return checkSettings()
+  if (scenario==='--duty-time') return checkDutyTime()
   for (const {uuid} of accounts) {
     const rank=uuid===reviewer?'senior_moderator':'moderator'
     consoleCommand('ogrant '+uuid+' '+rank+' permanent scope=local fixture')
@@ -581,11 +586,57 @@ async function guardPrompts(a,b,audits) {
   console.log('Appeal denial recorded without revoking the warning')
 }
 
-async function checkPlaceholders() {
-  const logged=text=>readFileSync(dir+'/server.log','utf8').includes(text)
+const serviceLog=()=>readFileSync(dir+'/server.log','utf8')
+const logged=text=>serviceLog().includes('[RiveServiceCheck] '+text)
+async function grantServiceRank(rank) {
+  consoleCommand('ogrant '+reviewer+' '+rank+' permanent scope=local fixture')
+  await until(()=>one('SELECT 1 FROM rank_grants WHERE player=? AND rank_id=?',reviewer,rank),rank+' grant')
+}
+
+async function checkAttachments() {
   await until(()=>logged('Discovered all 13 services'),'service registration')
-  consoleCommand('ogrant '+reviewer+' vip permanent scope=local fixture')
-  await until(()=>one('SELECT 1 FROM rank_grants WHERE player=?',reviewer),'VIP grant')
+  const metadata=(rank,key)=>one('SELECT meta_value FROM rank_metadata WHERE rank_id=? AND meta_key=?',rank,key)?.meta_value
+  consoleCommand('rank sethidden moderator true')
+  await until(()=>metadata('moderator','hidden')==='true','hide moderator rank')
+  consoleCommand('rank setdisplay vip Founding Member')
+  await until(()=>metadata('vip','display_name')==='Founding Member','public VIP display')
+  await grantServiceRank('vip')
+  await grantServiceRank('moderator')
+  const blocked='rivecheck.case.blocked'
+  const worldRule=db.prepare('SELECT allowed,expires FROM permission_rules WHERE owner_id=? AND node=? AND context_key=?')
+  worldRule.setReadBigInts(true)
+  consoleCommand('permission group moderator set '+blocked+' false world=world')
+  await until(()=>worldRule.get('moderator',blocked,'world=world')?.allowed===0n,'world denial')
+  const player=await join(accounts[0].name)
+  const expected=[]
+  async function state(next) {
+    expected.push(next)
+    await until(()=>{
+      const seen=Array.from(serviceLog().matchAll(/\[RiveServiceCheck\] Attachment state ([01]{2})/g),m=>m[1])
+      assert.deepEqual(seen,expected.slice(0,seen.length),'unexpected Paper permission state')
+      return seen.length===expected.length
+    },'Paper permission states '+expected.join(', '),10000)
+  }
+  await state('00')
+  consoleCommand('permission group moderator set rivecheck.case.* true server=local')
+  await state('10')
+  consoleCommand('permission user '+reviewer+' settemp '+blocked+' true 4s world=world')
+  await state('11')
+  const expiry=worldRule.get(reviewer,blocked,'world=world').expires
+  assert.ok(expiry>Date.now(),'temporary rule should still be active')
+  await state('10')
+  assert.ok(Date.now()>=expiry,'temporary override ended early')
+  consoleCommand('permission group moderator unset rivecheck.case.* server=local')
+  await state('00')
+  await until(()=>logged('Hidden rank presentation passed'),'public placeholders show only the visible VIP rank',22000)
+  player.leave()
+  await until(()=>logged('Attachment transitions passed'),'all permission transitions through disconnect')
+  console.log('Registered wildcard, world denial, temporary override, expiry, removal and hidden rank presentation passed')
+}
+
+async function checkPlaceholders() {
+  await until(()=>logged('Discovered all 13 services'),'service registration')
+  await grantServiceRank('vip')
   // Old nodes for overridden or disabled commands must not grant access.
   for (const node of ['command.balance.others','command.profile.others','command.seen.others','command.reports',
       'test.playtime.others','test.history']) await permission(issuer,node)
