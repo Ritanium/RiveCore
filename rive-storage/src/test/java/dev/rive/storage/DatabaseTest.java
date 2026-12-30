@@ -18,6 +18,36 @@ class DatabaseTest {
         db.open().join();
     }
     @AfterEach void close() { db.close(); }
+    @Test void permissionBatchIsBoundedAndPreservesIndividualRulesAndGrants() {
+        var access=new Access(db,List.of());
+        var graph=access.seed(Map.of("default",0,"mod",100),List.of()).join();
+        var ids=java.util.stream.Stream.generate(UUID::randomUUID).limit(Access.ACCOUNT_BATCH_SIZE).toList();
+        var first=ids.getFirst();
+        var last=ids.getLast();
+        var outside=UUID.randomUUID();
+        long now=System.currentTimeMillis();
+        access.set(Actor.CONSOLE,"user",first.toString(),"feature.*",true,Map.of(),Long.MAX_VALUE).join();
+        access.set(Actor.CONSOLE,"user",last.toString(),"feature.test",false,Map.of("world","spawn"),Long.MAX_VALUE).join();
+        access.set(Actor.CONSOLE,"user",outside.toString(),"feature.test",true,Map.of(),Long.MAX_VALUE).join();
+        access.issue(Actor.CONSOLE,first,"mod",0,Long.MAX_VALUE,"test","active").join();
+        access.issue(Actor.CONSOLE,last,"mod",now+60000,Long.MAX_VALUE,"test","later").join();
+        access.issue(Actor.CONSOLE,last,"mod",0,now-10000,"*","expired").join();
+        var revoked=access.issue(Actor.CONSOLE,last,"mod",0,Long.MAX_VALUE,"*","old").join();
+        access.revoke(Actor.CONSOLE,last,revoked,"expired role").join();
+        access.issue(Actor.CONSOLE,outside,"mod",0,Long.MAX_VALUE,"test","unrelated").join();
+        db.read(tx->{
+            assertTrue(Access.loadBatch(tx,List.of(),graph).isEmpty());
+            assertEquals(Access.load(tx,first,graph),Access.loadBatch(tx,List.of(first),graph).get(first));
+            var values=Access.loadBatch(tx,ids,graph);
+            assertEquals(new HashSet<>(ids),values.keySet());
+            for (var id:ids) assertEquals(Access.load(tx,id,graph),values.get(id));
+            assertEquals("later",values.get(last).grants().getFirst().reason());
+            assertEquals(1,values.get(last).grants().size());
+            assertThrows(IllegalArgumentException.class,()->Access.loadBatch(tx,
+                    Collections.nCopies(Access.ACCOUNT_BATCH_SIZE+1,first),graph));
+            return true;
+        }).join();
+    }
     @Test void sessionsAreIdempotentAndSurviveRestart() {
         var p = new Profiles(db);
         var id = UUID.randomUUID();

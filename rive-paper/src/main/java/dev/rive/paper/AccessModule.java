@@ -96,21 +96,35 @@ final class AccessModule implements Listener {
             if (request!=graphLoads.get()) return;
             if (ex!=null) { app.failed(ex); close(); return; }
             graph = g;
-            Bukkit.getOnlinePlayers().forEach(p -> refresh(p.getUniqueId()));
+            refreshPlayers(List.copyOf(Bukkit.getOnlinePlayers()));
         }));
     }
     void refresh(UUID id) {
         var p = Bukkit.getPlayer(id);
-        if (p==null) return;
-        var token = UUID.randomUUID();
-        requests.put(id,token);
-        Graph snapshot = graph;
-        app.db.read(tx -> Access.load(tx,id,snapshot)).whenComplete((a,ex) -> app.main(() -> {
-            if (!p.isOnline() || !requests.remove(id,token)) return;
-            if (ex!=null) { remove(id); p.kick(app.cfg.text("unavailable","")); return; }
-            cache.put(id,a);
-            apply(p);
-        }));
+        if (p!=null) refreshPlayers(List.of(p));
+    }
+    void refreshAccounts(Set<UUID> ids) {
+        refreshPlayers(ids.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList());
+    }
+    private void refreshPlayers(List<? extends Player> players) {
+        Graph snapshot=graph;
+        for (int start=0;start<players.size();start+=Access.ACCOUNT_BATCH_SIZE) {
+            var batch=players.subList(start,Math.min(start+Access.ACCOUNT_BATCH_SIZE,players.size()));
+            var ids=batch.stream().map(Player::getUniqueId).toList();
+            var token=UUID.randomUUID();
+            ids.forEach(id->requests.put(id,token));
+            app.db.read(tx->Access.loadBatch(tx,ids,snapshot)).whenComplete((accounts,error)->{
+                // One newer refresh or disconnect must only supersede that player's result.
+                for (var player:batch) app.main(()->{
+                    var id=player.getUniqueId();
+                    if (!player.isOnline() || !requests.remove(id,token)) return;
+                    var account=error==null?accounts.get(id):null;
+                    if (account==null) {remove(id);player.kick(app.cfg.text("unavailable",""));return;}
+                    cache.put(id,account);
+                    apply(player);
+                });
+            });
+        }
     }
     Map<String,String> context(Player p) {
         return Map.of("world",p.getWorld().getName().toLowerCase(Locale.ROOT),"server",app.db.server());

@@ -588,9 +588,9 @@ async function guardPrompts(a,b,audits) {
 
 const serviceLog=()=>readFileSync(dir+'/server.log','utf8')
 const logged=text=>serviceLog().includes('[RiveServiceCheck] '+text)
-async function grantServiceRank(rank) {
-  consoleCommand('ogrant '+reviewer+' '+rank+' permanent scope=local fixture')
-  await until(()=>one('SELECT 1 FROM rank_grants WHERE player=? AND rank_id=?',reviewer,rank),rank+' grant')
+async function grantServiceRank(rank,id=reviewer) {
+  consoleCommand('ogrant '+id+' '+rank+' permanent scope=local fixture')
+  await until(()=>one('SELECT 1 FROM rank_grants WHERE player=? AND rank_id=?',id,rank),rank+' grant')
 }
 
 async function checkAttachments() {
@@ -602,12 +602,19 @@ async function checkAttachments() {
   await until(()=>metadata('vip','display_name')==='Founding Member','public VIP display')
   await grantServiceRank('vip')
   await grantServiceRank('moderator')
+  await grantServiceRank('moderator',issuer)
   const blocked='rivecheck.case.blocked'
   const worldRule=db.prepare('SELECT allowed,expires FROM permission_rules WHERE owner_id=? AND node=? AND context_key=?')
   worldRule.setReadBigInts(true)
   consoleCommand('permission group moderator set '+blocked+' false world=world')
   await until(()=>worldRule.get('moderator',blocked,'world=world')?.allowed===0n,'world denial')
+  consoleCommand('permission user '+issuer+' set '+blocked+' true world=world')
+  await until(()=>worldRule.get(issuer,blocked,'world=world')?.allowed===1n,'peer world override')
   const player=await join(accounts[0].name)
+  const peerState=expected=>until(()=>{
+    const events=Array.from(serviceLog().matchAll(/\[RiveServiceCheck\] Peer state (offline|[01]{2})/g))
+    return events.at(-1)?.[1]===expected
+  },'peer permission state '+expected)
   const expected=[]
   async function state(next) {
     expected.push(next)
@@ -618,8 +625,19 @@ async function checkAttachments() {
     },'Paper permission states '+expected.join(', '),10000)
   }
   await state('00')
+  const peer=await join(accounts[1].name)
+  await peerState('01')
   consoleCommand('permission group moderator set rivecheck.case.* true server=local')
   await state('10')
+  await peerState('11')
+  consoleCommand('permission user '+issuer+' set rivecheck.case.visible false world=world')
+  await peerState('01')
+  peer.leave()
+  await peerState('offline')
+  await join(accounts[1].name)
+  await peerState('01')
+  consoleCommand('permission user '+issuer+' unset rivecheck.case.visible world=world')
+  await peerState('11')
   consoleCommand('permission user '+reviewer+' settemp '+blocked+' true 4s world=world')
   await state('11')
   const expiry=worldRule.get(reviewer,blocked,'world=world').expires
@@ -628,10 +646,11 @@ async function checkAttachments() {
   assert.ok(Date.now()>=expiry,'temporary override ended early')
   consoleCommand('permission group moderator unset rivecheck.case.* server=local')
   await state('00')
+  await peerState('01')
   await until(()=>logged('Hidden rank presentation passed'),'public placeholders show only the visible VIP rank',22000)
   player.leave()
   await until(()=>logged('Attachment transitions passed'),'all permission transitions through disconnect')
-  console.log('Registered wildcard, world denial, temporary override, expiry, removal and hidden rank presentation passed')
+  console.log('Registered wildcard, independent account overrides, reconnect, expiry, removal and hidden rank presentation passed')
 }
 
 async function checkPlaceholders() {

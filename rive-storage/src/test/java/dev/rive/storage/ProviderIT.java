@@ -184,6 +184,13 @@ class ProviderIT {
             access.issue(Actor.CONSOLE,alice,"mod",0,Long.MAX_VALUE,"hub","Unicode ✓").join();
             assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());
             assertEquals(1,new Access(other,List.of()).grants(alice,false).join().size());
+            other.read(tx->{
+                var graph=Access.graph(tx);
+                var accounts=Access.loadBatch(tx,List.of(alice,bob),graph);
+                assertEquals(Access.load(tx,alice,graph),accounts.get(alice));
+                assertEquals(Access.load(tx,bob,graph),accounts.get(bob));
+                return true;
+            }).join();
 
             var metrics=new PlaceholderMetrics(other).read(List.of(alice,bob),"coins",1000,true,true).join();
             assertEquals(Set.of(alice),metrics.players().keySet());

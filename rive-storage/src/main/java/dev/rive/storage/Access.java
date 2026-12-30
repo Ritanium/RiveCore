@@ -61,6 +61,28 @@ public final class Access implements PermissionService, RankService, GrantServic
                 Access::rule,id),tx.rows("SELECT * FROM rank_grants WHERE player=? AND revoked_at=0 AND ends>?",
                 Access::grant,id,System.currentTimeMillis()));
     }
+    public static final int ACCOUNT_BATCH_SIZE=128;
+
+    /** Load a bounded set against the same rank graph, including accounts with no rules or grants. */
+    public static Map<UUID,Account> loadBatch(Sql tx,List<UUID> ids,Graph graph) throws SQLException {
+        if (ids.isEmpty()) return Map.of();
+        if (ids.size()>ACCOUNT_BATCH_SIZE) throw new IllegalArgumentException("account batch too large");
+        if (ids.size()==1) return Map.of(ids.getFirst(),load(tx,ids.getFirst(),graph));
+        String parameters=String.join(",",Collections.nCopies(ids.size(),"?"));
+        Map<UUID,List<Rule>> rules=new HashMap<>();
+        for (var rule:tx.rows("SELECT * FROM permission_rules WHERE kind='user' AND owner_id IN ("+parameters+")",
+                Access::rule,ids.toArray()))
+            rules.computeIfAbsent(UUID.fromString(rule.owner()),k->new ArrayList<>()).add(rule);
+        Map<UUID,List<Grant>> grants=new HashMap<>();
+        var args=new ArrayList<Object>(ids);
+        args.add(System.currentTimeMillis());
+        for (var grant:tx.rows("SELECT * FROM rank_grants WHERE player IN ("+parameters+") AND revoked_at=0 AND ends>?",
+                Access::grant,args.toArray()))
+            grants.computeIfAbsent(grant.player(),k->new ArrayList<>()).add(grant);
+        var result=new HashMap<UUID,Account>();
+        for (var id:ids) result.put(id,new Account(id,graph,rules.getOrDefault(id,List.of()),grants.getOrDefault(id,List.of())));
+        return Map.copyOf(result);
+    }
     public CompletableFuture<Account> account(UUID id) { return db.read(tx -> load(tx,id,graph(tx))); }
     @Override public CompletionStage<Result> check(UUID id,String key,Map<String,String> context) {
         var copy = Map.copyOf(context);

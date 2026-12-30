@@ -47,7 +47,7 @@ Run `./gradlew :rive-paper:serviceCheckJar :rive-paper:shadowJar`. Only for a di
 
 ### Permission attachment test
 
-Use the same [private Paper and PlaceholderAPI setup](PlaceholderAPI.md#private-verification), then run `node tests/decision-test.mjs --attachments`. The runner starts a fresh server, grants both ranks and checks the registered permissions through the separate RiveServiceCheck plugin. It waits for each observed state before submitting the next command, compares expiration with the persisted timestamp and checks the full sequence on disconnect. The public rank must still show VIP while moderator is hidden.
+Use the same [private Paper and PlaceholderAPI setup](PlaceholderAPI.md#private-verification), then run `node tests/decision-test.mjs --attachments`. The runner starts a fresh server, grants both ranks and checks the registered permissions through the separate RiveServiceCheck plugin. It waits for each observed state before submitting the next command, compares expiration with the persisted timestamp and checks the full sequence on disconnect. The public rank must still show VIP while moderator is hidden. A second account shares the moderator rank and has its own world rules. The runner confirms that its override survives a reconnect and that removing it restores the current group permission.
 
 For a manual run, set `RIVE_TEST_SCENARIO=attachments` on the disposable server and enable the network module without proxy or Redis. Use fresh data. For the presentation check install the [runtime PlaceholderAPI plugin](PlaceholderAPI.md). The check plugin declares two default-false permissions and samples the connected player's actual Paper permission result every four ticks.
 

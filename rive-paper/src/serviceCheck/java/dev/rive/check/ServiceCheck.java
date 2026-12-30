@@ -38,12 +38,17 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
     private static void check(boolean state) {
         if (!state) throw new IllegalStateException("Unexpected service result");
     }
+    private static String attachmentState(org.bukkit.entity.Player player) {
+        return (player.hasPermission("rivecheck.case.visible")?"1":"0")+
+                (player.hasPermission("rivecheck.case.blocked")?"1":"0");
+    }
     @EventHandler public void joined(PlayerJoinEvent event) {
         if (!event.getPlayer().getName().equals("RiveTest")) return;
         var id=event.getPlayer().getUniqueId();
         if ("attachments".equals(System.getenv("RIVE_TEST_SCENARIO"))) {
             var player=event.getPlayer();
             var seen=new ArrayList<String>();
+            String[] peerState={"offline"};
             Bukkit.getScheduler().runTaskTimer(this,task->{
                 if (!player.isOnline()) {
                     task.cancel();
@@ -52,8 +57,13 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
                     else getLogger().info("Attachment transitions passed");
                     return;
                 }
-                String state=(player.hasPermission("rivecheck.case.visible")?"1":"0")+
-                        (player.hasPermission("rivecheck.case.blocked")?"1":"0");
+                var peer=Bukkit.getPlayerExact("SecondTest");
+                String current=peer==null?"offline":attachmentState(peer);
+                if (!current.equals(peerState[0])) {
+                    peerState[0]=current;
+                    getLogger().info("Peer state "+current);
+                }
+                String state=attachmentState(player);
                 if (seen.isEmpty() || !seen.getLast().equals(state)) {
                     seen.add(state);
                     getLogger().info("Attachment state "+state);

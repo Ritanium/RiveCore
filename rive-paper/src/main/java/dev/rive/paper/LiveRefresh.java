@@ -23,7 +23,7 @@ final class LiveRefresh implements Runnable {
             }
             if (app.permissions!=null) {
                 if (failed || changes.graph()) app.permissions.refreshAll();
-                else changes.accounts().forEach(app.permissions::refresh);
+                else app.permissions.refreshAccounts(changes.accounts());
             }
             if (app.discipline!=null) {
                 if (failed || changes.allSanctions()) Bukkit.getOnlinePlayers().forEach(p->app.discipline.refresh(p.getUniqueId()));
