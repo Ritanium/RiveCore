@@ -4,6 +4,8 @@ The current artifacts are for private evaluation. Passing a build covers only th
 
 ## Repeat on a clean checkout
 
+Run verification locally. The [GitHub workflow](../.github/workflows/verify.yml) is manual only. Pushes and pull requests do not start it.
+
 Use the Java and Node versions in the [README](../README.md). From the root run the following, replacing ./gradlew with .\gradlew.bat on Windows.
 
 ```sh
@@ -16,7 +18,7 @@ The archive check reads both deployment plugins and the web ZIP, verifies the pr
 
 ## Before rollout
 
-- Run the [isolated service tests](Operations.md) for all supported engines and Redis. Verify CI and Compose against the actual pinned images. Rehearse backup recovery with the deployed storage version and key material.
+- Run the [isolated service tests](Operations.md) for all supported engines and Redis. Verify Compose against the pinned images. Rehearse backup recovery with the deployed storage version and key material.
 - Exercise login, permissions, punishment timing, inventory, staff recovery, audit, migration and visibility on the exact target Paper build with the proposed plugin set. Repeat [API and placeholder checks](DeveloperAPI.md) separately using test identities.
 - Test two private backends behind the target proxy, including transfer refusal, lost connectivity, authenticated forwarding and cache recovery. Validate real TLS and optional integrations in a controlled environment. Test access revocation while a panel session is open.
 - Profile main-thread time, worker queue saturation, SQL contention and memory under representative loads. Repeat the [saturation test and private server profile](Performance.md) with the target configuration and workload.
