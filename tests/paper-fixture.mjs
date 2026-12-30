@@ -9,7 +9,7 @@ export const profileClientLimit=24
 
 export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false,serviceCheck}={}) {
   assert.ok(['decision','profile'].includes(prefix))
-  assert.ok([undefined,'placeholder-overrides','attachments'].includes(serviceCheck))
+  assert.ok([undefined,'placeholder-overrides','attachments','permission-load'].includes(serviceCheck))
   assert.ok(accounts.length>=1 && accounts.length<=(prefix==='profile'?profileClientLimit:3))
   assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
     'Clear test client overrides before running the isolated Paper fixture')
@@ -23,11 +23,10 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
   }
   fs.mkdirSync(dir+'/plugins')
   fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
-  if (serviceCheck) {
-    fs.copyFileSync('rive-paper/build/fixtures/RiveServiceCheck.jar',dir+'/plugins/RiveServiceCheck.jar')
-    fs.copyFileSync('.work/PlaceholderAPI-2.12.3.jar',dir+'/plugins/PlaceholderAPI.jar')
-  }
-  if (retention || customSpy || serviceCheck) {
+  if (serviceCheck) fs.copyFileSync('rive-paper/build/fixtures/RiveServiceCheck.jar',dir+'/plugins/RiveServiceCheck.jar')
+  const withPlaceholders=serviceCheck==='placeholder-overrides' || serviceCheck==='attachments'
+  if (withPlaceholders) fs.copyFileSync('.work/PlaceholderAPI-2.12.3.jar',dir+'/plugins/PlaceholderAPI.jar')
+  if (retention || customSpy || withPlaceholders) {
     fs.mkdirSync(dir+'/plugins/RiveCore')
     let config=fs.readFileSync('rive-paper/src/main/resources/config.yml','utf8')
     if (retention) {
@@ -48,7 +47,7 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
       config=config.replace('permissions: {}','permissions: {socialspy: rivecore.test.monitor}')
     }
     fs.writeFileSync(dir+'/plugins/RiveCore/config.yml',config)
-    if (serviceCheck) {
+    if (withPlaceholders) {
       const modules=fs.readFileSync('rive-paper/src/main/resources/modules.yml','utf8')
       assert.match(modules,/^network: false$/m)
       fs.writeFileSync(dir+'/plugins/RiveCore/modules.yml',modules.replace('network: false','network: true'))

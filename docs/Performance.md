@@ -4,6 +4,24 @@
 
 Run `./gradlew :rive-storage:test --tests dev.rive.storage.DatabaseQueueTest --rerun-tasks` with JDK 25. The fixture holds the SQLite worker, fills all 1,024 waiting slots, checks immediate rejection of excess reads, writes and previews and releases the worker. All accepted reads must finish in order on the worker, followed by a successful write. A second test interrupts shutdown with a write and an observation queued. Both futures must fail without executing either operation. See [worker diagnostics](Operations.md#sql-worker-diagnostics) for live counters.
 
+## Permission refresh under load
+
+Use the [private Paper setup](Menus.md#two-reviewer-decision-test) and JDK 25 with `jcmd`. Run `./gradlew :rive-paper:shadowJar :rive-paper:serviceCheckJar`, then `node tests/profile-menus.mjs --permissions` from the repository root. Leave port 25584 free. This scenario uses a new local database and the test-only service plugin. It leaves network mode and PlaceholderAPI off.
+
+The 24 accounts probe `/rivecore status` as the default rank changes. Two users have opposing direct rules. Each reconnects once while its override matters. A separate plugin samples effective Paper permissions each tick. Commands are spaced by at least 1.15 seconds per client to respect normal spam limits. The runner waits for the commits and the expected permission set, verifies the command responses again, and checks [refresh and queue counters](Operations.md#sql-worker-diagnostics). Reported time runs from console submission to the first observed match and includes polling and log delivery. Worker rejection, missing replies and incorrect final permissions fail the scenario.
+
+| Private Paper 93 run with SQLite | Result |
+|---|---|
+| Rank changes and status requests | 16 edits in 8 rounds and 456 requests |
+| Time to observed match | 108–298 ms |
+| Account reload SQL tasks | 10 for the 8 rounds, excluding graph reads, joins and direct edits |
+| SQL rejections | 0 |
+| JFR periodic tick averages | 2.40 ms mean, 4.76 ms maximum |
+| Longest recorded GC pause | 14.62 ms |
+| Recorded server-thread waits with RiveCore frames | 0 |
+
+Each single edit used one account batch. Four bursts of three edits used one, one, two and two batches respectively. The test plugin contributed 14 of 99 server-thread samples. This short run cannot establish production capacity or exclude pauses below recording thresholds. `PermissionRefreshesTest` separately completes an old grant after a newer denial, delivers an old failure after reconnect and verifies batch boundaries and shutdown. The deterministic cases run with the default Paper unit tests.
+
 ## Profile menu workload
 
 From the repository root, run `node tests/profile-menus.mjs` with Node 26 and a JDK 25 on PATH, including `jcmd`. First build the plugin and prepare the same accepted private Paper cache as the [decision test](Menus.md#two-reviewer-decision-test). Leave port 25584 free. Do not run both tests at the same time.

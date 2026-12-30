@@ -17,7 +17,26 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
     private <T> T require(Class<T> type) {
         return Objects.requireNonNull(Bukkit.getServicesManager().load(type),type.getName());
     }
+    // Test-only observer. Measure the complete set of effective Paper permissions without issuing
+    // commands every tick or changing the server's command rate limits.
+    private void observePermissions() {
+        Set<String> previous=new HashSet<>();
+        Bukkit.getScheduler().runTaskTimer(this,()->{
+            var allowed=new TreeSet<String>();
+            for (var player:Bukkit.getOnlinePlayers())
+                if (player.hasPermission("rivecore.admin.status")) allowed.add(player.getName());
+            if (!allowed.equals(previous)) {
+                previous.clear();
+                previous.addAll(allowed);
+                getLogger().info("Status allowed ["+String.join(",",allowed)+"]");
+            }
+        },1,1);
+    }
     @Override public void onEnable() {
+        if ("permission-load".equals(System.getenv("RIVE_TEST_SCENARIO"))) {
+            observePermissions();
+            return;
+        }
         Bukkit.getPluginManager().registerEvents(this,this);
         Bukkit.getScheduler().runTaskTimer(this,task->{
             var api=Bukkit.getServicesManager().load(RiveAPI.class);

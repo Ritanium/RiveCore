@@ -48,6 +48,8 @@ Run `./gradlew :rive-storage:test --tests dev.rive.storage.RestoreTest --rerun-t
 
 Run `/rivecore diagnostics` or `/rivecore debug` as console or with `rivecore.admin.status`. The first line is available before the asynchronous schema query. `workers` is the configured parallelism, always one for SQLite. `active` and `queued` are approximate counts. `capacity` is the maximum number waiting. `completed` counts finished tasks including failures and observer deliveries. `rejected` counts submissions refused since startup, including after shutdown begins.
 
+With internal permissions enabled, the next line is `RefreshStats`. It counts account reload work since startup. `batches` is the number of submitted account SQL jobs. `accounts` counts the players included in those jobs, including repeat requests. `pending` counts players still waiting for their latest result. `discarded` counts completed results ignored after a newer request, disconnect or cancellation. Rank graph reads and status queries are separate from these counters. A refresh for 24 online players fits in one account batch.
+
 A sustained backlog or rising rejection count requires investigation. Reduce load and inspect database latency, locks and slow subscribers before increasing concurrency. A full queue returns an immediate failure. During shutdown the plugin gives workers 15 seconds to drain once SQL shutdown starts. If interrupted or timed out it fails requests still waiting in the queue. Reconcile in-flight writes against the database and audit log before retrying them.
 
 ## Troubleshooting

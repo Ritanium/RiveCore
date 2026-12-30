@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
 import path from 'node:path'
 import {setTimeout as pause} from 'node:timers/promises'
 import {promisify} from 'node:util'
@@ -20,11 +21,12 @@ function account(index) {
   return {name,uuid}
 }
 const args=process.argv.slice(2)
-assert.ok(!args.length || (args.length===2 && args[0]==='--clients' && /^[1-9]\d*$/.test(args[1])
-  && Number(args[1])<=profileClientLimit),'Use --clients with an integer from 1 to '+profileClientLimit)
-const workloads=args.length?[Number(args[1])]:[2,12]
+const refresh=args.length===1 && args[0]==='--permissions'
+assert.ok(!args.length || refresh || (args.length===2 && args[0]==='--clients' && /^[1-9]\d*$/.test(args[1])
+  && Number(args[1])<=profileClientLimit),'Use --permissions or --clients with an integer from 1 to '+profileClientLimit)
+const workloads=refresh?[profileClientLimit]:args.length?[Number(args[1])]:[2,12]
 const accounts=Array.from({length:Math.max(...workloads)},(_,i)=>account(i+1))
-const {dir,server,ready,stop}=paperFixture('profile',accounts)
+const {dir,server,ready,stop}=paperFixture('profile',accounts,{serviceCheck:refresh?'permission-load':undefined})
 const clients=[]
 const options={cwd:dir,timeout:25000,windowsHide:true}
 async function until(check,description,timeout=6500) {
@@ -34,10 +36,14 @@ async function until(check,description,timeout=6500) {
     await pause(timeout>10000?100:10)
   }
 }
-async function add({name}) {
+async function add({name},index=clients.length) {
   let ready=false
-  const client=connect(name,{joined:()=>{ready=true},message:()=>{}})
-  clients.push({name,client})
+  const entry={name}
+  entry.client=connect(name,{joined:()=>{ready=true},message:text=>{
+    if (text.includes('schema=')) entry.allowed=true
+    if (text.includes('Access denied')) entry.allowed=false
+  }})
+  clients[index]=entry
   await until(()=>ready,name+' login',25000)
 }
 async function visit({name,client}) {
@@ -53,6 +59,96 @@ function diagnostics() {
   const log=readFileSync(dir+'/server.log','utf8')
   return Array.from(log.matchAll(/QueueStats\[workers=\d+, active=\d+, queued=(\d+), capacity=\d+, completed=\d+, rejected=(\d+)\]/g),
     m=>({queued:Number(m[1]),rejected:Number(m[2])}))
+}
+async function measureRefresh() {
+  for (const player of accounts) await add(player)
+  const db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
+  const permission='rivecore.admin.status'
+  const update=(target,value)=>server.stdin.write('rivecore:permission '+target+' set '+permission+' '+value+'\n')
+  const commits=db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action_name='permission.rank'")
+  const stats=()=>{
+    const log=readFileSync(dir+'/server.log','utf8')
+    return Array.from(log.matchAll(/RefreshStats\[batches=(\d+), accounts=(\d+), pending=(\d+), discarded=(\d+)\]/g),
+      m=>({batches:Number(m[1]),accounts:Number(m[2]),pending:Number(m[3]),discarded:Number(m[4])}))
+  }
+  async function snapshot() {
+    const index=stats().length
+    server.stdin.write('rivecore:rivecore diagnostics\nminecraft:tick query\n')
+    await until(()=>stats().length>index,'permission diagnostics')
+    const current=stats()[index]
+    assert.equal(current.pending,0,'unsettled refresh after status checks')
+    assert.equal(diagnostics().at(-1).rejected,0,'SQL queue rejection')
+    return current
+  }
+  let probes=0,lastProbe=0
+  // Preserve Paper's normal command rate limit even when convergence takes several ticks.
+  const readyToProbe=()=>pause(Math.max(0,1150-(performance.now()-lastProbe)))
+  async function probe() {
+    lastProbe=performance.now()
+    for (const entry of clients) {
+      entry.allowed=undefined
+      entry.client.command('rivecore:rivecore status')
+    }
+    await until(()=>clients.every(c=>c.allowed!==undefined),'all status responses')
+    probes+=clients.length
+    return clients.map(c=>c.allowed)
+  }
+  async function verify(value,writes,whileEditing=false) {
+    const expected=clients.map((_,index)=>index===0 || (index!==1 && value))
+    const names=clients.filter((_,i)=>expected[i]).map(c=>c.name).join(',')
+    const allowed=()=>Array.from(readFileSync(dir+'/server.log','utf8')
+      .matchAll(/\[RiveServiceCheck\] Status allowed \[([^\]]*)\]/g)).at(-1)?.[1]
+    const [elapsed,during]=await Promise.all([
+      until(()=>commits.get().n===writes && allowed()===names,'effective group permissions '+writes,9000)
+        .then(()=>performance.now()),
+      whileEditing?probe():undefined
+    ])
+    if (during) assert.deepEqual(during.slice(0,2),[true,false],'individual overrides during group edit')
+    await readyToProbe()
+    assert.deepEqual(await probe(),expected,'status permission by account')
+    assert.equal(allowed(),names,'permissions changed after convergence')
+    return elapsed
+  }
+  try {
+    update('user '+accounts[0].uuid,true)
+    update('user '+accounts[1].uuid,false)
+    await until(()=>db.prepare("SELECT COUNT(*) AS n FROM permission_rules WHERE kind='user' AND node=?").get(permission).n===2,'two user overrides')
+    await verify(false,0)
+    const file='permission-refresh.jfr'
+    const {stdout}=await run('jcmd',[String(server.pid),'JFR.start','name=permissions','settings=profile','filename='+file],options)
+    assert.match(stdout,/Started recording/)
+    let before=await snapshot(),writes=0
+    for (let round=0;round<8;round++) {
+      const value=round%2===0
+      const updates=round%4<2?[value]:[value,!value,value]
+      await readyToProbe()
+      const start=performance.now()
+      for (const grant of updates) update('group default',grant)
+      writes+=updates.length
+      const elapsed=await verify(value,writes,true)-start
+      const after=await snapshot()
+      const batches=after.batches-before.batches
+      assert.ok(batches>=1 && batches<=updates.length,'unexpected account SQL job count')
+      assert.equal(after.accounts-before.accounts,batches*accounts.length)
+      console.log({round:round+1,changes:updates.length,batches,convergedMs:Math.round(elapsed),
+        discarded:after.discarded-before.discarded})
+      before=after
+      if (round===2 || round===5) {
+        const index=value?1:0
+        const who=accounts[index]
+        clients[index].client.close()
+        const open=db.prepare('SELECT 1 FROM player_sessions WHERE player=? AND ended IS NULL')
+        await until(()=>!open.get(who.uuid),who.name+' logout')
+        await add(who,index)
+        await verify(value,writes)
+        before=await snapshot()
+      }
+    }
+    await run('jcmd',[String(server.pid),'JFR.stop','name=permissions'],options)
+    const report=await run('java',[path.resolve('tests/ServerProfile.java'),file],options)
+    console.log(report.stdout)
+    console.log({clients:clients.length,writes,probes,reconnects:2,rejected:0})
+  } finally {db.close()}
 }
 async function measure(count) {
   while (clients.length<count) await add(accounts[clients.length])
@@ -90,7 +186,8 @@ async function measure(count) {
 }
 try {
   await until(ready,'Paper startup',120000)
-  for (const count of workloads) await measure(count)
+  if (refresh) await measureRefresh()
+  else for (const count of workloads) await measure(count)
 } finally {
   for (const {client} of clients) client.close()
   await stop()

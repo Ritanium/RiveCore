@@ -20,7 +20,10 @@ final class CoreCommands {
                 case "modules" -> c.line(app.cfg.modules.getKeys(false).stream().filter(app.cfg::enabled).toList());
                 case "status", "diagnostics", "debug" -> {
                     c.require("rivecore.admin.status");
-                    if (!"status".equals(c.arg(0))) c.line(app.db.queueStats());
+                    if (!"status".equals(c.arg(0))) {
+                        c.line(app.db.queueStats());
+                        if (app.permissions!=null) c.line(app.permissions.refreshStats());
+                    }
                     c.await(app.db.read(tx -> tx.first("SELECT MAX(version_no) FROM schema_versions",r -> r.getInt(1))),
                             version -> {
                                 c.require("rivecore.admin.status");

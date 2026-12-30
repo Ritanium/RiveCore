@@ -22,7 +22,7 @@ final class AccessModule implements Listener {
     private final Map<UUID,Account> cache = new HashMap<>();
     private final Map<UUID,Policy> active = new HashMap<>();
     private final Map<UUID,PermissionAttachment> attachments = new HashMap<>();
-    private final Map<UUID,UUID> requests = new HashMap<>();
+    private final PermissionRefreshes requests;
     private final Set<UUID> verbose = new HashSet<>();
     private final Map<String,Integer> weights = new TreeMap<>();
     private final List<String> defaults;
@@ -33,6 +33,7 @@ final class AccessModule implements Listener {
             "setsuffix","setcolor","setweight","inherit","uninherit","setdisplay","sethidden","setstaff","setdonor","setmeta","unsetmeta");
     AccessModule(RiveCore app) {
         this.app = app;
+        requests=new PermissionRefreshes(app::main);
         store = app.access;
         var ranks = app.cfg.load("ranks");
         var section = Objects.requireNonNull(ranks.getConfigurationSection("weights"));
@@ -108,24 +109,15 @@ final class AccessModule implements Listener {
     }
     private void refreshPlayers(List<? extends Player> players) {
         Graph snapshot=graph;
-        for (int start=0;start<players.size();start+=Access.ACCOUNT_BATCH_SIZE) {
-            var batch=players.subList(start,Math.min(start+Access.ACCOUNT_BATCH_SIZE,players.size()));
-            var ids=batch.stream().map(Player::getUniqueId).toList();
-            var token=UUID.randomUUID();
-            ids.forEach(id->requests.put(id,token));
-            app.db.read(tx->Access.loadBatch(tx,ids,snapshot)).whenComplete((accounts,error)->{
-                // One newer refresh or disconnect must only supersede that player's result.
-                for (var player:batch) app.main(()->{
-                    var id=player.getUniqueId();
-                    if (!player.isOnline() || !requests.remove(id,token)) return;
-                    var account=error==null?accounts.get(id):null;
-                    if (account==null) {remove(id);player.kick(app.cfg.text("unavailable",""));return;}
-                    cache.put(id,account);
-                    apply(player);
-                });
-            });
-        }
+        requests.load(players,Player::getUniqueId,ids->app.db.read(tx->Access.loadBatch(tx,ids,snapshot)),(player,account)->{
+            if (!player.isOnline()) return;
+            var id=player.getUniqueId();
+            if (account==null) {remove(id);player.kick(app.cfg.text("unavailable",""));return;}
+            cache.put(id,account);
+            apply(player);
+        });
     }
+    PermissionRefreshes.RefreshStats refreshStats() {return requests.stats();}
     Map<String,String> context(Player p) {
         return Map.of("world",p.getWorld().getName().toLowerCase(Locale.ROOT),"server",app.db.server());
     }
@@ -178,7 +170,7 @@ final class AccessModule implements Listener {
     @EventHandler public void onQuit(PlayerQuitEvent e) { remove(e.getPlayer().getUniqueId()); }
     void close() { List.copyOf(cache.keySet()).forEach(this::remove); requests.clear(); }
     private void remove(UUID id) {
-        requests.remove(id);
+        requests.cancel(id);
         cache.remove(id);
         app.integrations.staffLeave(id);
         active.remove(id);

@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · batched permission refresh. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · permission refresh under load. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — SPEC.md §§4, 5 and 28 permission refresh under load.** Extend the private 24-client test to measure rank changes while players use commands. Check SQL job counts, permission convergence after back-to-back changes, per-player exceptions and reconnects. Include one delayed response superseded by a more recent request. Record timings and any server-thread stalls in docs/Performance.md.
+**Phase 9 — installation packages.** Build the complete project with JDK 25. Include the setup guide and checksums in a local installation ZIP and the GitHub Actions artifact. Validate contents and test both plugins and the web distribution on private fixtures.
 
 ## Build and verification
 
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · permission refresh under load** The [24-player workload](docs/Performance.md#permission-refresh-under-load) completed 16 committed edits, 456 status commands and two reconnects with no SQL rejections or recorded RiveCore server-thread waits. A separate plugin sampled grants each tick while clients observed Paper's normal command rate limits. New tests cover a delayed result superseded by a newer request, disconnect, failure and shutdown. `:rive-paper:test :rive-paper:shadowJar` and `:rive-paper:serviceCheckJar` passed.
 - **9 follow-up · batched permission refresh** Rank reloads and live permission updates use at most 128 accounts per SQL task. Each batch loads user rules and active or scheduled grants in two queries. Individual session and latest-request checks remain on the main thread. The SQLite test compared all 128 accounts to individual reads and the provider test now compares cross-pool results. The live `--attachments` test verified independent world overrides, group updates, reconnect and timed expiry on two players. [The profile workload checkpoint](https://github.com/Ritanium/RiveCore/actions/runs/52751171457) passed Actions.
 - **9 follow-up · 24-client profile workload** The [profile runner](docs/Performance.md#separate-24-client-runs) accepts `--clients 24` and checks SQL worker diagnostics through the last batch. Two fresh Paper runs completed 480 opens each. The repeat had 44 ms median and 83 ms P95. No recorded profile socket calls, server-thread waits with plugin frames or rejected SQL jobs. The clean panel regression and [wildcard expansion workflow](https://github.com/Ritanium/RiveCore/actions/runs/52750658255) passed.
 - **9 follow-up · wildcard expansion** Restricted registry scans to active wildcards. Expansion shares validation and policy selection, orders resolved keys and keeps explicit denials. The [allocation benchmark](docs/Performance.md#wildcard-permission-expansion) matched the previous permission order and values. The repeat measured 1.006 ms per scoped map and 1.199 ms per global map. Randomized policy comparisons and both live regressions passed. [The preceding attachment checkpoint](https://github.com/Ritanium/RiveCore/actions/runs/52749812742) passed Actions.
