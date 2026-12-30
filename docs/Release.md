@@ -4,7 +4,7 @@ The current artifacts are for private evaluation. Passing a build covers only th
 
 ## Repeat on a clean checkout
 
-Run verification locally. The [GitHub workflow](../.github/workflows/verify.yml) is manual only. Pushes and pull requests do not start it.
+Pushes and pull requests start [Verify RiveCore](../.github/workflows/verify.yml). You can also start it from the Actions tab. Successful runs publish the development JARs and web ZIP in the `RiveCore-development` artifact. Run the following checks locally before release.
 
 Use the Java and Node versions in the [README](../README.md). From the root run the following, replacing ./gradlew with .\gradlew.bat on Windows.
 

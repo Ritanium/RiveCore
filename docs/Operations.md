@@ -226,7 +226,7 @@ Use a disposable loopback database called rive_test with an account allowed to c
 
 ## Isolated development services
 
-[Compose](../compose.yaml) binds the four development services to loopback. Use Docker Compose with health check support on a development machine. Use fresh random secrets in the current shell. The following PowerShell commands illustrate the same checks as the [manual verification workflow](../.github/workflows/verify.yml).
+[Compose](../compose.yaml) binds the four development services to loopback. Use Docker Compose with health check support on a development machine. Use fresh random secrets in the current shell. The following PowerShell commands illustrate the same checks as the [verification workflow](../.github/workflows/verify.yml).
 
 ```powershell
 $env:RIVE_TEST_USER = 'rive'
