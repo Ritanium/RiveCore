@@ -74,7 +74,7 @@ final class Menus implements Listener {
                 config.getInt("directory.footer.search"),config.getInt("directory.footer.close"),
                 config.getInt("directory.footer.back"),config.getInt("directory.footer.next"));
         for (var key:List.of("homes","warps","kits","players","offline","dates","playtime","refresh",
-                "group","allow","deny","unset","previous","next","close","search","back","loading","empty"))
+                "group","allow","deny","unset","server","pool","unavailable","previous","next","close","search","back","loading","empty"))
             directoryIcon(key);
         Bukkit.getPluginManager().registerEvents(this,app);
     }

@@ -31,6 +31,12 @@ Search direct rules by node or context. Hover to see the stored value, owner, co
 
 The result identifies the matching rule and its source. The engine applies grant scope, inheritance, expiry and context to the requested node. Online checks use this server and the player's current world. Offline checks use this server alone. **Back** restores the prior search and page. Reopen a directory to read changed rules. The plugin records metadata for rule and group reads and effective checks, rechecks access on navigation and withholds results after a change of world, visibility or connection.
 
+## Server selection
+
+With network and Velocity routing enabled, use `/rivecore:server --menu` in game. The menu requires the server command permission and excludes the current backend. It lists only the configured destinations and groups. Search accepts part of a server ID or group name. Direct entries show player counts, capacity and TPS only with access to `/serverstatus`, `/servers` or `/network`.
+
+A missing or expired heartbeat, zero capacity or a full server disables that entry. A group is disabled when none of its other members is available. Selecting an available entry reads the latest registrations again, then uses the normal audited, signed transfer path. A group chooses the least occupied eligible member at selection time. The destination makes the final admission decision. Reopen the menu to refresh availability. Use the direct text command for a configured backend that does not publish RiveCore heartbeats.
+
 ## Staff review screens
 
 Punishment history, case details, evidence, interactive case edits, report queues and appeal reviews bind results to the loading inventory. Closing it, starting another menu or leaving the server discards the pending display. The underlying read and its metadata audit may still finish. The plugin checks the command permission again when displaying results and when handling a button or changing pages. A player can still see an already displayed page until it closes. These checks use the backend’s current permission snapshot, subject to normal [network synchronization](Operations.md) delays.
@@ -53,6 +59,12 @@ The optional [packet fixture](../tests/menu-check.mjs) uses protocol 779. Use a 
 4. Before disconnection, compare the server-side inventory with the original. The packet check alone cannot verify persistent inventory contents. Verify that search messages were absent from public chat. Separately exercise freezing during navigation, closing a loading screen while storage is delayed and real interactions with the deployment's other plugins.
 
 For the separate staff fixture, use the same private server and default permissions. Prepare a SecondTest profile with one warning whose reason is `review fixture`. Have SecondTest submit `/request help fixture` as the only ticket. Keep the resolved queue empty. Grant RiveTest punishment history and evidence, reports, reportinfo and claimreport access. Run `node tests/client.mjs RiveTest --reviews`. It opens history, details, evidence and the ticket action menu. It checks that an empty resolved queue and an unknown case ID leave no open inventory. It does not modify the ticket or warning.
+
+## Velocity server selector test
+
+Use two disposable Paper 26.4.1 backends with the shipped English layout, PostgreSQL, modern forwarding and the configured [signed transfer channel](Operations.md). Keep the entire test on loopback. Use Velocity on port 25585 with compression disabled, the synthetic RiveTest account and an isolated offline whitelist. The backend IDs must be `lobby` and `survival`. Register both in `network.yml` with a group named `games` containing both. Start on lobby. Wait for both heartbeats.
+
+On the disposable fixture only, assign RiveTest `rivecore.command.server` and `rivecore.admin.status` globally. Grant `rivecore.command.serverstatus` with the context `server=survival` only. Leave `rivecore.command.servers` and `rivecore.command.network` unset. Clear test client environment overrides. Run `node tests/server-menu-test.mjs`. The client verifies the text list, status visibility on both servers, filtered direct selection and the return trip through the group. It checks each destination with the backend's status command. For the optional `--revoke` check, use the lobby console to deny RiveTest `rivecore.command.server` when prompted. The client waits 12 seconds for the permission change before clicking. Confirm the click is refused and the player remains on lobby.
 
 ## Two-reviewer decision test
 

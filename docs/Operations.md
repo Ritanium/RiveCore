@@ -105,7 +105,7 @@ groups:
   games: [east, west]
 ```
 
-`/rivecore:server` shows configured destinations. Use `/rivecore:server #games` or `/rivecore:send <player> #games` to route to the least occupied available member by percentage, with ties broken by server ID. Group routing skips the current backend, expired hosts and full or zero-capacity servers. Capacity is an estimate based on visible players and the latest heartbeat. The destination makes the final admission decision. Direct names still work for configured backends without RiveCore. `/servers`, `/network` and `/serverstatus` accept an optional server or group filter.
+`/rivecore:server` shows configured destinations. The [server selection inventory](Menus.md#server-selection) opens with `/rivecore:server --menu` and revalidates availability at selection. Use `/rivecore:server #games` or `/rivecore:send <player> #games` to route to the least occupied available member by percentage, with ties broken by server ID. Group routing skips the current backend, expired hosts and full or zero-capacity servers. Capacity is an estimate based on visible players and the latest heartbeat. The destination makes the final admission decision. Direct names still work for configured backends without RiveCore. `/servers`, `/network` and `/serverstatus` accept an optional server or group filter.
 
 ### Remote administration
 

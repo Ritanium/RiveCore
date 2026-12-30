@@ -7,6 +7,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 /** Groups can narrow the configured Velocity destination list, never enlarge it. */
 final class ServerGroups {
+    record Option(String selector,Server destination) {}
     private final Set<String> servers;
     private final Map<String,Set<String>> groups=new TreeMap<>();
     ServerGroups(ConfigurationSection config) {
@@ -53,10 +54,28 @@ final class ServerGroups {
             if (direct.equals(source)) throw new IllegalArgumentException("server-here");
             return direct;
         }
-        return live.stream().filter(s->!s.id().equals(source) && allowed.contains(s.id())
-                        && s.online()>=0 && s.online()<s.capacity())
+        return selectLive(selector,source,live);
+    }
+    // A text command may target a non-RiveCore host. Inventory choices require live capacity.
+    private static Map<String,Server> available(String source,List<Server> live) {
+        var result=new HashMap<String,Server>();
+        for (var host:live)
+            if (!host.id().equals(source) && host.online()>=0 && host.online()<host.capacity())
+                result.put(host.id(),host);
+        return result;
+    }
+    private Server best(String selector,Map<String,Server> available) {
+        return members(selector).stream().map(available::get).filter(Objects::nonNull)
                 .min(Comparator.comparingDouble((Server s)->(double)s.online()/s.capacity())
-                        .thenComparing(Server::id))
-                .map(Server::id).orElseThrow(()->new IllegalArgumentException("server-unavailable"));
+                        .thenComparing(Server::id)).orElse(null);
+    }
+    List<Option> options(String source,List<Server> live) {
+        var available=available(source,live);
+        return choices(source).stream().map(name->new Option(name,best(name,available))).toList();
+    }
+    String selectLive(String selector,String source,List<Server> live) {
+        var destination=best(selector,available(source,live));
+        if (destination==null) throw new IllegalArgumentException("server-unavailable");
+        return destination.id();
     }
 }

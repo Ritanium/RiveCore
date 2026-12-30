@@ -10,6 +10,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Added authenticated network messages, optional Redis delivery, SQL change polling, staff login factors, reviewed imports and optional Discord workflows.
 - Direct changes to policy root, editor access or matching user wildcards now retire pending editor links and active sessions for the affected account. Issue a fresh link after changing these rules.
 - Bound evidence confirmations to the reviewed case and link list. Staff prompts recheck authorization before showing a confirmation.
+- Added `/server --menu` with live capacity checks, permission-aware status details and group routing.
 - Added `/permission menu` for audited rule searches and effective checks with matching rules and sources.
 - Added `/profile --menu [player]` with local session time, audited account lookup, refresh and player browsing.
 - Added searchable player heads for staff inspection and ticket assignment. Selections recheck visibility, permissions and the original connection.

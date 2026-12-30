@@ -8,6 +8,8 @@ import java.time.Clock;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -55,8 +57,14 @@ final class Network implements Listener,NetworkService {
         if (channel!=null) {
             Bukkit.getMessenger().registerOutgoingPluginChannel(app,CHANNEL);
             for (String label:List.of("server","send"))
-                routes.add("network",label,"command."+label,label.equals("send")?"<player> <server|#group>":"[server|#group]",
-                        this::transfer,c->label.equals("send") && c.args.length<=1?c.names():destinations.choices(server));
+                routes.add("network",label,"command."+label,label.equals("send")?"<player> <server|#group>":"[server|#group|--menu]",
+                        this::transfer,c->{
+                            if (label.equals("send")) return c.args.length<=1?c.names():destinations.choices(server);
+                            if (c.args.length>1) return List.of();
+                            var choices=new ArrayList<>(destinations.choices(server));
+                            if (c.sender instanceof Player) choices.add("--menu");
+                            return choices;
+                        });
         }
         for (String label:List.of("network","servers","serverstatus"))
             routes.add("network",label,"command."+label,"[server|#group]",c->{
@@ -102,10 +110,41 @@ final class Network implements Listener,NetworkService {
         if (!send && c.args.length==0) {c.line(destinations.choices(server));return;}
         var player=send?c.online(c.arg(0)):c.player();
         String selector=c.arg(send?1:0);
+        if (!send && selector.equals("--menu")) {
+            if (c.args.length!=1) throw new IllegalArgumentException("usage");
+            selectorMenu(c,player);
+            return;
+        }
         if (selector.startsWith("#")) {
             destinations.members(selector);
             c.await(servers(),rows->transfer(c,player,destinations.select(selector,server,rows)));
         } else transfer(c,player,destinations.select(selector,server,List.of()));
+    }
+    private boolean statusAllowed(Player player) {
+        return app.routes.available(player,"serverstatus") || app.routes.available(player,"servers")
+                || app.routes.available(player,"network");
+    }
+    private void selectorMenu(Routes.Call c,Player player) {
+        app.menus.load(c,"servers",servers(),live->{
+            boolean showStatus=statusAllowed(player);
+            app.menus.cards(c,"servers",destinations.options(server,live),ServerGroups.Option::selector,()->{
+                if (showStatus && !statusAllowed(player)) throw new IllegalArgumentException("denied");
+            },option->{
+                String name=option.selector();
+                var label=Placeholder.unparsed("name",name);
+                var host=option.destination();
+                if (host==null) return new Menus.Card("server-card.unavailable","unavailable",label,null);
+                boolean group=name.startsWith("#");
+                boolean details=showStatus && !group;
+                var values=details?TagResolver.resolver(label,
+                        Placeholder.unparsed("online",String.valueOf(host.online())),
+                        Placeholder.unparsed("capacity",String.valueOf(host.capacity())),
+                        Placeholder.unparsed("tps",String.format(Locale.ROOT,"%.1f",host.tps()))):label;
+                return new Menus.Card("server-card."+(group?"group":details?"status":"direct"),
+                        group?"pool":"server",values,back->app.menus.load(c,"servers",servers(),fresh->
+                                transfer(c,player,destinations.selectLive(name,server,fresh))));
+            },null);
+        });
     }
     private void transfer(Routes.Call c,Player player,String destination) {
         c.intent(player,()->{

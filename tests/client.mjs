@@ -35,6 +35,8 @@ export function connect(name,{message=console.log,joined,closed}={}) {
   })
   let stage = 'login', input = Buffer.alloc(0), started = false
   socket.on('data', chunk => {
+    // A keepalive can arrive after the fixture has closed its write side.
+    if (socket.writableEnded) return
     input = Buffer.concat([input,chunk])
     while (input.length) {
       const [len,offset] = read(input)
@@ -92,7 +94,7 @@ export function connect(name,{message=console.log,joined,closed}={}) {
   })
   socket.on('close',()=>closed?.(stage==='play'))
   function command(cmd) {
-    if (stage!=='play'||socket.destroyed) throw Error('Client is not in play')
+    if (stage!=='play'||!socket.writable) throw Error('Client is not in play')
     if (cmd.startsWith('chat>')) {
       // Unsigned message and an empty acknowledgment window on disposable offline servers.
       const fields=Buffer.alloc(22)

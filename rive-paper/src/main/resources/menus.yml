@@ -22,6 +22,9 @@ directory:
     allow: LIME_DYE
     deny: RED_DYE
     unset: GRAY_DYE
+    server: ENDER_EYE
+    pool: COMPASS
+    unavailable: GRAY_STAINED_GLASS_PANE
     previous: ARROW
     next: ARROW
     close: BARRIER
@@ -53,6 +56,20 @@ profile-card:
   completed: ['<gray>Completed sessions <white><total>']
   current: ['<gray>Total <white><total>', '<gray>Current session <white><session>']
   refresh: Refresh
+servers: Select a server
+server-card:
+  direct:
+    title: '<aqua><name>'
+    lore: ['<gray>Click to connect']
+  status:
+    title: '<aqua><name>'
+    lore: ['<gray>Players <white><online>/<capacity>', '<gray>TPS <white><tps>', '<gray>Click to connect']
+  group:
+    title: '<gold><name>'
+    lore: ['<gray>Connect to the least occupied server']
+  unavailable:
+    title: '<gray><name>'
+    lore: ['<gray>No available slots or recent heartbeat']
 staff: Staff tools
 tp: Teleport to player
 inspect: Inspect player
