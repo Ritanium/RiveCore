@@ -70,7 +70,7 @@ final class CoreCommands {
                         if (online!=null && !c.visible(online)) throw new IllegalArgumentException("unknown");
                         c.say("profile",switch(name) {
                             case "seen" -> java.time.Instant.ofEpochMilli(record.lastSeen());
-                            case "playtime" -> java.time.Duration.ofMillis(record.playedMillis());
+                            case "playtime" -> java.time.Duration.ofMillis(profileTimes(record,online).totalMillis());
                             default -> record;
                         });
                     });
@@ -91,6 +91,11 @@ final class CoreCommands {
         return choices;
     }
 
+    private ProfileTimes profileTimes(Profile profile,Player online) {
+        Long started=online==null?null:app.sessionStart(profile.id());
+        return ProfileTimes.of(profile,started,System.currentTimeMillis());
+    }
+
     private void profileMenu(Routes.Call c,String key) {
         var viewer=c.player();
         var id=viewer.getUniqueId();
@@ -109,8 +114,7 @@ final class CoreCommands {
             if (!id.equals(profile.id())) c.require(others);
             var online=Bukkit.getPlayer(profile.id());
             if (online!=null && !c.visible(online)) throw new IllegalArgumentException("unknown");
-            Long started=online==null?null:app.sessionStart(profile.id());
-            var times=ProfileTimes.of(profile,started,System.currentTimeMillis());
+            var times=profileTimes(profile,online);
             Runnable refresh=()->profileMenu(c,profile.id().toString());
             Runnable browse=()->app.menus.players(c,"profile-players",()->c.can(others),target->true,
                     target->profileMenu(c,target.getUniqueId().toString()),refresh);

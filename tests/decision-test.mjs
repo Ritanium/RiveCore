@@ -69,8 +69,9 @@ async function join(name) {
     client.command(value.startsWith('chat>')?value:'rivecore:'+value)
   }
   async function message(text) {
-    await until(()=>inbox.some(line=>line.includes(text)),name+' message '+text)
+    const line=await until(()=>inbox.find(line=>line.includes(text)),name+' message '+text)
     inbox.length=0
+    return line
   }
   async function click(title,item,slot) {
     await until(()=>menu.matches(title,[item]),name+' menu '+title+' / '+item)
@@ -84,6 +85,7 @@ async function run() {
   await until(ready,'Paper startup',120000)
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
   if (retention) return checkRetention()
+  if (process.argv.includes('--playtime')) return checkPlaytime()
   for (const {uuid} of accounts) {
     const rank=uuid===reviewer?'senior_moderator':'moderator'
     consoleCommand('ogrant '+uuid+' '+rank+' permanent scope=local fixture')
@@ -568,6 +570,70 @@ async function guardPrompts(a,b,audits) {
   assert.equal(record().revoked_at,0)
   assert.equal(audits('appeal.deny'),1)
   console.log('Appeal denial recorded without revoking the warning')
+}
+
+async function checkPlaytime() {
+  await permission(issuer,'staff.vanish')
+  const viewer=await join(accounts[0].name)
+  let player=await join(accounts[1].name)
+  const active=()=>one('SELECT id,started FROM player_sessions WHERE player=? AND ended IS NULL',issuer)
+  const credited=()=>one('SELECT played FROM players WHERE id=?',issuer).played
+  const reads=actor=>one("SELECT COUNT(*) AS n FROM audit_logs WHERE actor=? AND subject_id=? AND action_name='read.playtime'",
+    actor,issuer).n
+  async function measure(client,command) {
+    const played=credited(),current=active(),before=Date.now()
+    client.command(command)
+    const line=await client.message('PT')
+    const after=Date.now()
+    const match=line.match(/PT(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,3}))?S)?/)
+    assert.ok(match,'expected an ISO duration')
+    const [,hours='0',minutes='0',seconds='0',fraction='']=match
+    const total=Number(hours)*3600000+Number(minutes)*60000+Number(seconds)*1000+Number(fraction.padEnd(3,'0'))
+    if (current) {
+      const sample=current.started+total-played
+      assert.ok(sample>=before-50 && sample<=after+50,
+        'expected credited time plus exactly one current session, got '+total+' ms with '+played+' ms credited')
+    } else assert.equal(total,played)
+    assert.equal(credited(),played,'reading time cannot credit a session')
+  }
+  async function logout() {
+    const {id,started}=active(),previous=credited()
+    player.leave()
+    const ended=await until(()=>one('SELECT ended FROM player_sessions WHERE id=?',id)?.ended,'playtime logout')
+    assert.equal(credited(),previous+ended-started)
+  }
+
+  const first=await until(active,'first active session')
+  await measure(player,'playtime')
+  assert.equal(reads(issuer),0)
+  viewer.command('playtime SecondTest')
+  await viewer.message('Access denied')
+  assert.equal(reads(reviewer),0)
+  await permission(reviewer,'command.playtime.others')
+  await pause(900)
+  await measure(viewer,'playtime SecondTest')
+  assert.equal(reads(reviewer),1)
+  player.command('vanish')
+  await player.message('true')
+  viewer.command('playtime '+issuer)
+  await viewer.message('Unknown player')
+  player.command('vanish')
+  await player.message('false')
+  await logout()
+  await measure(viewer,'playtime '+issuer)
+  player=await join(accounts[1].name)
+  assert.notEqual((await until(active,'second active session')).id,first.id)
+  await measure(player,'playtime')
+  await measure(viewer,'playtime SecondTest')
+  await logout()
+  await measure(viewer,'playtime SecondTest')
+  const count=reads(reviewer)
+  await permission(reviewer,'command.playtime.others',false)
+  await pause(900)
+  viewer.command('playtime '+issuer)
+  await viewer.message('Access denied')
+  assert.equal(reads(reviewer),count)
+  console.log('Playtime passed for self, other, vanish, audit, offline totals, reconnect and revoked access')
 }
 
 async function gameTicks() {

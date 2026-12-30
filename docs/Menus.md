@@ -24,7 +24,9 @@ Run `/profile --menu [player]` in game, or use the configured `/playerinfo` and 
 
 Another account's history requires the profile command's `.others` node plus `.names.others` or `.sessions.others` on the same base node. See [profile permissions](Permissions.md#profile-history). Each view checks permission and visibility before the read, again before display and on search or page navigation. Set `profile-history.names` or `profile-history.sessions` to `false` in `config.yml` and restart to hide that view for everyone. These settings affect display only. They leave stored history and cumulative playtime untouched. Configure [history retention](Operations.md#profile-history-retention) separately to expire records. Both expiry windows are off by default.
 
-The card shows first join, last recorded activity and credited playtime. For visible local players it adds the current session once, using the same start time that will be credited on logout. It shows the online head and local server name. Players on other servers use the same card as offline accounts. Hidden local players return an unknown-player error. Closing a loading inventory discards its result. Refresh after a change in status.
+The card shows first join, last recorded activity and playtime. For visible local players it adds the current session once, using the same start time that will be credited on logout. It shows the online head and local server name. Players on other servers use the same card as offline accounts. Hidden local players return an unknown-player error. Closing a loading inventory discards its result. Refresh after a change in status.
+
+`/playtime [player]` uses the same total as the card and keeps its ISO 8601 duration format with millisecond precision. The menu shows whole seconds. An offline account or an account connected to another backend shows only credited time. Reading the total never writes playtime. A lookup of another player requires the playtime command's `.others` node and commits a `read.playtime` audit before display. [PlaceholderAPI](PlaceholderAPI.md#private-values) uses a separate snapshot of completed sessions.
 
 Edit `profile-card` in [menus.yml](../rive-paper/src/main/resources/menus.yml) to customize the MiniMessage labels and lore. The placeholders `<name>`, `<uuid>`, `<first>`, `<last>`, `<server>`, `<session>` and `<total>` insert literal values. Timestamps use UTC. Customize history entries under `profile-log.name` and `profile-log.session` in the same file.
 
@@ -90,6 +92,8 @@ It checks cancellation, concurrent edits, evidence changes, permission loss duri
 Permission checks cover rule search, an out-of-scope denial, an inherited result, hidden players, revocation during input and an offline account. The test also covers a revoked rank prompt, delegation and action revocation at confirmation, literal reasons and appeal denial without punishment revocation.
 
 For the inventory check, the fixture places known stacks of stone and diamonds in separate hotbar slots. A console query checks that the cursor is empty, that there are no dropped items within three blocks and that the full inventory matches the original. It repeats the checks after attempted quick moves, a right click, hotbar swap, throw, double click and regular inventory click, then after duty exit, ordinary actions and a reconnect.
+
+Use `node tests/decision-test.mjs --playtime` to compare the command with the active session start and the credited time in SQLite. It checks two logins, both logouts, offline reads, audit, vanish and permission revocation.
 
 Use `node tests/decision-test.mjs --retention` to exercise opt-in cleanup on the disposable database. It seeds old names and sessions, checks the menus before cleanup, waits for a scheduled pass and checks the current account and logout. Repeat with `--retention-disabled` instead to verify that disabling the profiles module preserves all rows for a full maintenance interval.
 

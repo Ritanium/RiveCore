@@ -38,4 +38,6 @@ Both players must be online, the request must run on the main thread and the vie
 | `%rel_rivecore_punishment_count%` | All recorded cases for the subject | `rivecore.punishment.history` |
 | `%rel_rivecore_reports_open%` | Network-wide unresolved tickets | `rivecore.command.reports` |
 
+The relational playtime value comes from the last SQL snapshot and excludes the active session. The ordinary `%rivecore_playtime%` stays empty. Use [the playtime command or profile card](Menus.md#player-profiles) for a total that includes the visible local session.
+
 For the [service fixture](DeveloperAPI.md), enable private relational support in the isolated test server, use default zero coins and whitelist SecondTest. Join SecondTest and RiveTest together using the two loopback clients. The check plugin verifies public, self and unauthorized relational renderings after 260 ticks.
