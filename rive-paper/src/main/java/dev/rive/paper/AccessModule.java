@@ -184,18 +184,24 @@ final class AccessModule implements Listener {
     private void rank(Routes.Call c) {
         String op = c.arg(0);
         if (op.equals("editor")) {
-            var p=c.player();
             var m=app.menus;
             var choices=new ArrayList<Menus.Button>();
             choices.add(new Menus.Button(m.label("create"),org.bukkit.Material.ANVIL,
-                    () -> m.input(p,"input",v -> p.performCommand("rivecore:rank create "+name(v)))));
+                    () -> m.input(c,"input",v -> {
+                        String rank=name(v);
+                        m.confirm(c,m.label("create")+" "+rank,()->
+                                c.await(store.edit(c.actor(),"create",rank,""),g->c.done()));
+                    })));
             for (String id : new TreeSet<>(ranks()))
                 choices.add(new Menus.Button(id,org.bukkit.Material.valueOf(m.label("rank")),
-                    () -> m.select(p,"ranks",List.of("setprefix","setsuffix","setcolor","setweight","inherit","rename","setdisplay","sethidden",
+                    () -> m.select(c,"ranks",List.of("setprefix","setsuffix","setcolor","setweight","inherit","rename","setdisplay","sethidden",
                             "setstaff","setdonor","setmeta","unsetmeta"),
-                        action -> m.input(p,"input",v -> m.confirm(p,id+" "+v,
-                            () -> p.performCommand("rivecore:rank "+action+" "+id+" "+text(v)))))));
-            m.show(p,"ranks",choices,0);
+                        action -> m.input(c,"input",v -> {
+                            String value=text(v);
+                            m.confirm(c,action+" "+id+" "+value,()->
+                                    c.await(store.edit(c.actor(),action,id,value),g->c.done()));
+                        }))));
+            m.show(c,"ranks",choices);
             return;
         }
         if (op.equals("list")) { c.line(new TreeSet<>(ranks())); return; }
@@ -263,7 +269,40 @@ final class AccessModule implements Listener {
             });
         });
     }
+    private void requireGrant(Routes.Call c,String rank) {
+        if (!app.routes.available(c.player(),"ogrant") || !ranks().contains(rank))
+            throw new IllegalArgumentException("denied");
+        c.require("rivecore.grant.assign."+rank);
+    }
+    private void grantMenu(Routes.Call c,UUID id) {
+        if (!app.routes.available(c.player(),"ogrant")) throw new IllegalArgumentException("denied");
+        var allowed=ranks().stream().filter(rank->c.can("rivecore.grant.assign."+rank)).sorted().toList();
+        if (allowed.isEmpty()) throw new IllegalArgumentException("denied");
+        var menu=app.menus;
+        menu.select(c,"grant",allowed,rank->{
+            requireGrant(c,rank);
+            menu.select(c,"time",menu.config.getStringList("durations"),duration->{
+                requireGrant(c,rank);
+                // Delegation is local. Only the console can issue global or remote grants.
+                String scope=app.db.server();
+                menu.input(c,"reason",input->{
+                    requireGrant(c,rank);
+                    String reason=text(input);
+                    menu.confirm(c,id+" "+rank+" "+duration+" "+scope+" "+reason,()->{
+                        requireGrant(c,rank);
+                        long start=System.currentTimeMillis();
+                        c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,reason),c::line);
+                    });
+                });
+            });
+        });
+    }
     private void grant(Routes.Call c) {
+        if (c.label().equals("grant") && c.args.length==1) {
+            c.player();
+            app.menus.load(c,"grant",app.profiles.resolve(c.arg(0)),id->grantMenu(c,id));
+            return;
+        }
         if (c.label().equals("grantinfo")) {
             var grantId=UUID.fromString(c.arg(0));
             c.sensitive(grantId,store.grants(grantId,true),c::line);
@@ -274,19 +313,6 @@ final class AccessModule implements Listener {
                 case "grants" -> c.sensitive(id,store.grants(id,false),rows -> rows.forEach(g -> c.line(g+" "+g.status(System.currentTimeMillis()))));
                 case "ungrant" -> c.await(store.revoke(c.actor(),id,UUID.fromString(c.arg(1)),c.args.length>2?c.tail(2):"ungrant"),c::line);
                 default -> {
-                    if (c.args.length==1 && c.label().equals("grant")) {
-                        var p=c.player();
-                        var m=app.menus;
-                        var choices=new TreeSet<String>();
-                        choices.add(app.db.server());
-                        choices.addAll(m.config.getStringList("scopes"));
-                        m.select(p,"grant",new TreeSet<>(ranks()),rank ->
-                            m.select(p,"time",m.config.getStringList("durations"),duration ->
-                                m.select(p,"scope",choices,scope ->
-                                    m.input(p,"reason",reason -> m.confirm(p,id+" "+rank+" "+duration+" "+scope,
-                                        () -> p.performCommand("ogrant "+id+" "+rank+" "+duration+" scope="+scope+" "+text(reason)))))));
-                        return;
-                    }
                     String rank = name(c.arg(1));
                     String duration = c.arg(2);
                     String scope = c.actor().console() ? "*" : app.db.server();

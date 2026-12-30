@@ -30,9 +30,12 @@ final class Menus implements Listener {
         private final Map<Integer,Runnable> actions = new HashMap<>();
         private final UUID owner;
         private Inventory inventory;
-        private Routes.Call authority;
+        private final Routes.Call authority;
         private boolean used;
-        View(UUID owner) { this.owner = owner; }
+        View(Routes.Call authority) {
+            this.authority=authority;
+            owner=authority.player().getUniqueId();
+        }
         @Override public Inventory getInventory() { return inventory; }
         void display(int slot,Material icon,String title,List<String> lore,String value) {
             display(slot,icon,title,lore,value,null);
@@ -90,9 +93,10 @@ final class Menus implements Listener {
                 && (app.staff==null || !app.staff.frozen(p.getUniqueId()));
     }
 
-    private View directoryView(Player p,String key,String query) {
+    private View directoryView(Routes.Call call,String key,String query) {
+        var p=call.player();
         prompts.remove(p.getUniqueId());
-        var view=new View(p.getUniqueId());
+        var view=new View(call);
         var title=MiniMessage.miniMessage().deserialize(label(query.isEmpty()?"title":"directory.filtered-title"),
                 Placeholder.unparsed("value",label(key)),Placeholder.unparsed("query",query));
         view.inventory=Bukkit.createInventory(view,layout.rows()*9,title);
@@ -130,8 +134,7 @@ final class Menus implements Listener {
 
     void profile(Routes.Call call,Profile profile,Player online,ProfileTimes times,Runnable refresh,Runnable browse) {
         var viewer=call.player();
-        var view=directoryView(viewer,"profile","");
-        view.authority=call;
+        var view=directoryView(call,"profile","");
         var values=TagResolver.resolver(
                 Placeholder.unparsed("name",profile.name()),
                 Placeholder.unparsed("uuid",profile.id().toString()),
@@ -192,7 +195,7 @@ final class Menus implements Listener {
             return;
         }
         if (!usable(p)) throw new IllegalArgumentException("denied");
-        var view=directoryView(p,key,"");
+        var view=directoryView(call,key,"");
         view.display(layout.capacity()/2,directoryIcon("loading"),label("directory.loading"),List.of(),"");
         p.openInventory(view.inventory);
         loading.whenComplete((result,error)->app.main(()->{
@@ -215,8 +218,7 @@ final class Menus implements Listener {
 
     void detail(Routes.Call call,String key,Card card,Runnable back) {
         var viewer=call.player();
-        var view=directoryView(viewer,key,"");
-        view.authority=call;
+        var view=directoryView(call,key,"");
         paint(view,(layout.rows()-2)/2*9+4,card);
         view.put(layout.capacity()+layout.back(),new Button(label("directory.parent"),directoryIcon("back"),back));
         viewer.openInventory(view.inventory);
@@ -266,8 +268,7 @@ final class Menus implements Listener {
             check();
             var player=call.player();
             var page=page(cursor);
-            var view=directoryView(player,key,cursor.query());
-            view.authority=call;
+            var view=directoryView(call,key,cursor.query());
             int base=layout.capacity();
             if (page.entries().isEmpty())
                 view.display(base/2,directoryIcon("empty"),label("directory.empty"),List.of(),"");
@@ -288,49 +289,42 @@ final class Menus implements Listener {
     }
 
     void show(Routes.Call call,String key,List<Button> buttons) {
-        show(call.player(),key,buttons,0,call);
+        show(call,key,buttons,0);
     }
-    void show(Player p,String key,List<Button> buttons,int page) {
-        show(p,key,buttons,page,null);
-    }
-    private void show(Player p,String key,List<Button> buttons,int page,Routes.Call authority) {
-        if (!p.isOnline()) return;
+    private void show(Routes.Call call,String key,List<Button> buttons,int page) {
+        var p=call.player();
+        if (!usable(p)) throw new IllegalArgumentException("denied");
+        call.require(call.entry.node());
         prompts.remove(p.getUniqueId());
-        var view = new View(p.getUniqueId());
-        view.authority=authority;
+        var view = new View(call);
         var title = MiniMessage.miniMessage().deserialize(label("title"),Placeholder.unparsed("value",label(key)));
         view.inventory = Bukkit.createInventory(view,54,title);
         int start = page*45;
         for (int i=start;i<Math.min(start+45,buttons.size());i++) view.put(i-start,buttons.get(i));
-        if (page>0) view.put(45,new Button(label("previous"),Material.ARROW,()->show(p,key,buttons,page-1,authority)));
-        if (start+45<buttons.size()) view.put(53,new Button(label("next"),Material.ARROW,()->show(p,key,buttons,page+1,authority)));
+        if (page>0) view.put(45,new Button(label("previous"),Material.ARROW,()->show(call,key,buttons,page-1)));
+        if (start+45<buttons.size()) view.put(53,new Button(label("next"),Material.ARROW,()->show(call,key,buttons,page+1)));
         view.put(49,new Button(label("cancel"),Material.BARRIER,p::closeInventory));
         p.openInventory(view.inventory);
     }
-    void select(Player p,String key,Collection<String> choices,Consumer<String> next) {
+    void select(Routes.Call call,String key,Collection<String> choices,Consumer<String> next) {
         var icon = Material.valueOf(label("select"));
-        show(p,key,choices.stream().map(v -> new Button(v,icon,()->next.accept(v))).toList(),0);
+        show(call,key,choices.stream().map(v -> new Button(v,icon,()->next.accept(v))).toList());
     }
     private Button confirmation(String info,Runnable yes) {
         return new Button(label("confirm")+" "+info,Material.LIME_DYE,yes);
     }
-    void confirm(Player p,String info,Runnable yes) {
-        show(p,"confirm",List.of(confirmation(info,yes)),0);
-    }
     void confirm(Routes.Call call,String info,Runnable yes) {
-        call.require(call.entry.node());
         show(call,"confirm",List.of(confirmation(info,yes)));
     }
     void input(Routes.Call call,String key,Consumer<String> next) {
         call.require(call.entry.node());
-        input(call.player(),key,text->call.safe(()->{
+        var p=call.player();
+        if (!usable(p)) throw new IllegalArgumentException("denied");
+        p.closeInventory();
+        prompts.put(p.getUniqueId(),new Prompt(System.currentTimeMillis()+60000,text->call.safe(()->{
             call.require(call.entry.node());
             next.accept(text);
-        }));
-    }
-    void input(Player p,String key,Consumer<String> next) {
-        p.closeInventory();
-        prompts.put(p.getUniqueId(),new Prompt(System.currentTimeMillis()+60000,next));
+        })));
         p.sendMessage(app.cfg.text("line",label(key)));
     }
     @EventHandler(priority=EventPriority.LOWEST)
@@ -345,12 +339,8 @@ final class Menus implements Listener {
         app.main(()->{
             if (!prompts.remove(id,prompt) || cancelled || !usable(p)) return;
             if (prompt.expiry()<System.currentTimeMillis()) p.sendMessage(app.cfg.text("prompt-expired",""));
-            else if (!text.equalsIgnoreCase("cancel")) invoke(p,()->prompt.answer().accept(text));
+            else if (!text.equalsIgnoreCase("cancel")) prompt.answer().accept(text);
         });
-    }
-    private void invoke(Player p,Runnable task) {
-        try { task.run(); }
-        catch (IllegalArgumentException ex) { p.sendMessage(app.cfg.text("invalid","")); }
     }
     @EventHandler public void quit(PlayerQuitEvent e) { prompts.remove(e.getPlayer().getUniqueId()); }
     @EventHandler(priority=EventPriority.HIGHEST) public void drag(InventoryDragEvent e) {
@@ -372,8 +362,7 @@ final class Menus implements Listener {
             if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
             p.closeInventory();
             if (!usable(p)) return;
-            if (view.authority==null) invoke(p,action);
-            else view.authority.safe(()->{
+            view.authority.safe(()->{
                 view.authority.require(view.authority.entry.node());
                 action.run();
             });

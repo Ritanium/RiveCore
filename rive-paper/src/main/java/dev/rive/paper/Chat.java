@@ -58,7 +58,7 @@ final class Chat implements Listener {
         r.add("chat","chat","command.chat","[server|global|local]",c->{
             if (c.args.length==0) {
                 var player=c.player();
-                app.menus.select(player,"chat",List.of("server","global","local"),
+                app.menus.select(c,"chat",List.of("server","global","local"),
                         channel->player.performCommand("rivecore:chat "+channel));
                 return;
             }
@@ -101,16 +101,16 @@ final class Chat implements Listener {
         }
         var buttons=rows.stream().map(entry->{
             String title=entry.displayedName()+" • "+entry.message().text();
-            return new Menus.Button(title,Material.PAPER,()->app.menus.input(player,"reason",input->{
+            return new Menus.Button(title,Material.PAPER,()->app.menus.input(c,"reason",input->{
                 String reason=Inputs.text(input);
-                app.menus.confirm(player,title+" • "+reason,()->c.safe(()->{
+                app.menus.confirm(c,title+" • "+reason,()->{
                     if (inboxes.get(player.getUniqueId())!=inbox || !inbox.recent(System.currentTimeMillis()).contains(entry))
                         throw new IllegalArgumentException("conflict");
                     reports.chat(c,entry.message(),reason);
-                }));
+                });
             }));
         }).toList();
-        app.menus.show(player,"chatreport",buttons,0);
+        app.menus.show(c,"chatreport",buttons);
     }
     static void clear() {
         var lines=Component.text("\n".repeat(100));

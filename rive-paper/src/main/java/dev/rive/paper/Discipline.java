@@ -160,17 +160,32 @@ final class Discipline implements Listener {
         for (String kind:List.of("ban","mute","kick","warn","blacklist","shadowmute"))
             if (app.routes.available(p,kind) && c.can("rivecore.punishment."+kind)) options.add(kind);
         for (var rule:escalations.values()) if (c.can(rule.permission())) options.add("#"+rule.key());
-        menu.select(p,"punish",options,option -> {
+        menu.select(c,"punish",options,option -> {
             if (option.startsWith("#")) {
                 var rule=escalations.get(option.substring(1));
-                c.sensitive(id,store.preview(c.actor(),id,rule,false),step -> {
+                c.require(rule.permission());
+                c.sensitiveMenu("punish",id,store.preview(c.actor(),id,rule,false),step -> {
                     c.require(rule.permission());
                     String summary=option+" "+id+" "+step.kind()+" "+step.duration()+" "+rule.reason();
-                    menu.confirm(p,summary,() -> c.safe(() -> applyRule(c,id,rule,false,step)));
+                    menu.confirm(c,summary,() -> applyRule(c,id,rule,false,step));
                 });
-            } else menu.input(p,"reason",why -> menu.confirm(p,option+" "+id+" "+why,
-                    () -> p.performCommand("rivecore:"+option+" "+id+" "+text(why))));
+                return;
+            }
+            requireOption(c,option);
+            menu.input(c,"reason",input->{
+                requireOption(c,option);
+                String reason=text(input);
+                menu.confirm(c,option+" "+id+" "+reason,()->{
+                    requireOption(c,option);
+                    issue(c,id,option,Long.MAX_VALUE,false,reason);
+                });
+            });
         });
+    }
+
+    private void requireOption(Routes.Call c,String kind) {
+        if (!app.routes.available(c.player(),kind)) throw new IllegalArgumentException("denied");
+        c.require("rivecore.punishment."+kind);
     }
 
     private void applyRule(Routes.Call c,UUID id,Escalation rule,boolean silent,Escalation.Step expected) {
@@ -193,8 +208,20 @@ final class Discipline implements Listener {
             });
     }
 
+    private void issue(Routes.Call c,UUID id,String kind,long expiry,boolean silent,String reason) {
+        var actor=c.actor();
+        c.await(store.issue(actor,id,kind,expiry,actor.console()?"*":app.db.server(),silent,reason),item->{
+            c.line(item.id());
+            announce(item);
+        });
+    }
+
     private void command(Routes.Call c) {
         String label=c.label();
+        if (label.equals("punish") && c.args.length==1 && c.sender instanceof org.bukkit.entity.Player) {
+            app.menus.load(c,"punish",app.profiles.resolve(c.arg(0)),id->punish(c,id));
+            return;
+        }
         if (label.equals("punishments") && c.sender instanceof org.bukkit.entity.Player p) {
             var actor=c.actor();
             var history=app.profiles.resolve(c.arg(0)).thenCompose(id->
@@ -219,12 +246,7 @@ final class Discipline implements Listener {
                     if (silent) c.require("rivecore.punishment.silent");
                     String reason=c.tail(silent?start+1:start);
                     if (reason.startsWith("#")) reason=config.getString("templates."+name(reason.substring(1)),reason);
-                    var actor=c.actor();
-                    c.await(store.issue(actor,id,label.replaceFirst("^temp",""),expiry,actor.console()?"*":app.db.server(),
-                            silent,reason),item -> {
-                        c.line(item.id());
-                        announce(item);
-                    });
+                    issue(c,id,label.replaceFirst("^temp",""),expiry,silent,reason);
                 }
             }
         });

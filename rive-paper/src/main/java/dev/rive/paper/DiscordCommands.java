@@ -15,12 +15,12 @@ final class DiscordCommands {
                 case "link" -> call.await(service.begin(actor,call.arg(1)),code->
                         p.sendMessage(app.cfg.text("discord-link","").clickEvent(ClickEvent.copyToClipboard(code))));
                 case "unlink" -> call.await(service.unlink(actor),removed->call.done());
-                case "confirm" -> call.await(service.pending(p.getUniqueId()),pending->{
+                case "confirm" -> app.menus.load(call,"confirm",service.pending(p.getUniqueId()),pending->{
                     if (pending.isEmpty()) {call.say("discord-missing","");return;}
                     var request=pending.getFirst();
                     String review=request.command()+" "+request.arguments();
                     call.say("discord-review",review);
-                    app.menus.confirm(p,review,()->call.await(service.accept(actor,request),accepted->{
+                    app.menus.confirm(call,review,()->call.await(service.accept(actor,request),accepted->{
                         if (request.expires()<=System.currentTimeMillis()) throw new IllegalArgumentException("conflict");
                         app.routes.confirmedDiscord(p,request.command(),request.arguments());
                     }));

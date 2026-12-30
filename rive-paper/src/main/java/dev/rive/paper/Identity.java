@@ -40,7 +40,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         if (cosmetics!=null && !cosmetics.options().isEmpty())
             routes.add("tags","cosmetics","command.cosmetics","[effect|off]",c->{
                 var choices=cosmetics.choices(c.player());
-                if (c.args.length==0) app.menus.select(c.player(),"cosmetics",choices,v->c.player().performCommand("rivecore:cosmetics "+v));
+                if (c.args.length==0) app.menus.select(c,"cosmetics",choices,v->c.player().performCommand("rivecore:cosmetics "+v));
                 else {
                     if (c.args.length!=1 || !choices.contains(c.arg(0))) throw new IllegalArgumentException("denied");
                     save(c,"effect",c.arg(0));
@@ -94,7 +94,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
     private void showChoices(Routes.Call c,List<Menus.Button> buttons) {
         Player p=c.player();
         buttons.add(new Menus.Button(app.menus.label("tags-off"),Material.GRAY_DYE,()->p.performCommand("rivecore:"+c.label()+" off")));
-        app.menus.show(p,"tags",buttons,0);
+        app.menus.show(c,"tags",buttons);
     }
     private void save(Routes.Call c,String key,String value) {
         var p=c.player();
