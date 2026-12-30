@@ -1,0 +1,73 @@
+// Private, whitelisted Paper fixture. Never copy the original world, server settings or database.
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import fs from 'node:fs'
+import path from 'node:path'
+
+export function paperFixture(prefix,accounts) {
+  assert.ok(['decision','profile'].includes(prefix))
+  assert.ok(accounts.length>=1 && accounts.length<=12)
+  assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
+    'Clear test client overrides before running the isolated Paper fixture')
+  const cache='.work/server'
+  assert.match(fs.readFileSync(cache+'/eula.txt','utf8'),/^eula=true\s*$/m,'Use an already accepted private Paper fixture')
+  const dir=fs.mkdtempSync('.work/'+prefix+'-')
+  console.log('Private fixture',dir)
+  for (const file of ['eula.txt','cache/mojang_26.4.1.jar']) {
+    fs.mkdirSync(path.dirname(dir+'/'+file),{recursive:true})
+    fs.copyFileSync(cache+'/'+file,dir+'/'+file)
+  }
+  fs.mkdirSync(dir+'/plugins')
+  fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
+  fs.writeFileSync(dir+'/whitelist.json',JSON.stringify(accounts))
+  fs.writeFileSync(dir+'/server.properties',`server-ip=127.0.0.1
+server-port=25584
+online-mode=false
+enforce-secure-profile=false
+white-list=true
+enforce-whitelist=true
+enable-query=false
+enable-rcon=false
+management-server-enabled=false
+network-compression-threshold=-1
+level-type=minecraft:flat
+generator-settings={"layers":[{"height":1,"block":"minecraft:bedrock"},{"height":2,"block":"minecraft:dirt"},{"height":1,"block":"minecraft:grass_block"}],"biome":"minecraft:plains"}
+generate-structures=false
+difficulty=peaceful
+view-distance=3
+simulation-distance=3
+spawn-protection=0
+max-players=${accounts.length}
+`)
+  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('RIVE_')))
+  const log=fs.createWriteStream(dir+'/server.log')
+  const server=spawn('java',['-Xmx1600m','-XX:ActiveProcessorCount=4','-jar',path.resolve('.work/paper.jar'),'--nogui'],{cwd:dir,env,windowsHide:true})
+  const exited=once(server,'close')
+  let ready=false,lookupFailed=false
+  function inspect(chunk) {
+    if (chunk.includes("Couldn't look up profile properties") || chunk.includes('MinecraftClientHttpException'))
+      lookupFailed=true
+  }
+  server.stdout.on('data',inspect)
+  server.stderr.on('data',inspect)
+  server.stdout.pipe(log,{end:false})
+  server.stderr.pipe(log,{end:false})
+  let startup=''
+  server.stdout.on('data',chunk=>{
+    if (!ready) {
+      startup=(startup+chunk).slice(-8192)
+      ready=startup.includes('[RiveCore] RiveCore ready on local')
+    }
+  })
+  async function stop() {
+    if (server.exitCode===null && server.stdin.writable) server.stdin.end('stop\n')
+    const timer=setTimeout(()=>server.kill(),30000)
+    const [code]=await exited
+    clearTimeout(timer)
+    log.end()
+    assert.equal(code,0,'Unexpected Paper exit')
+    assert.ok(!lookupFailed,'Unexpected profile lookup failure. Check the private Paper log')
+  }
+  return {dir,server,ready:()=>ready,stop}
+}

@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · server-side inventory checks. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · profile menu performance. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — SPEC.md §§28 and 31 profiling.** Reuse the private decision fixture startup for a reproducible, larger client workload with the shipped SQLite configuration. Measure profile menu latency, SQL diagnostics, tick and GC data for two and twelve clients with JFR. Keep recordings private. Compare in docs/Performance.md, identify measured limitations and continue docs/Release.md checks.
+**Paused at user request. Next task — SPEC.md §§22 and 31 delayed inventory results.** Use tests/paper-fixture.mjs and tests/decision-test.mjs to cover closing or replacing an inventory while an audited read is delayed and freezing during navigation. Check that no stale inventory opens or action executes, and preserve the inventory assertions. Continue the outstanding staging and release checks in docs/Release.md. Do not publish a release.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Latest `./gradlew.bat build :rive-web:installDist` passed in 12 s after the preceding 69 s clean build with --no-build-cache. Both ran 155 tests with zero failures, errors or skips. `java tests/CheckPackages.java` and `node tests/web-test.mjs --browser` passed. All temporary services stopped.
+- Latest `./gradlew.bat clean build :rive-web:installDist --no-build-cache` passed in 57 s. All 155 default tests passed with zero failures, errors or skips. Refreshed local build/SHA256SUMS. `java tests/CheckPackages.java` and `node tests/web-test.mjs --browser` passed. All temporary services stopped.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 21, AdvancedBan import, session revocation, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · profile menu performance** Added tests/profile-menus.mjs and shared isolated Paper startup. Two 30-second JFR recordings exposed profile lookups on textureless heads, including 18 HTTP 429 responses. Set a static UUID and name profile component after item metadata. The repeat completed all 40 and 240 opens with zero recorded profile lookup frames and zero logged lookup errors. P95 latency was 61 ms for two clients and 56 ms for twelve. See docs/Performance.md for measurements and limits. Clean build, 155 default tests, archive checks, HTTPS browser and Redis integration passed. The full two-client Paper decision fixture passed again with the static profile, including head UUIDs and actual inventory checks. Representative deployment load and client-side skin rendering are still unverified.
 - **9 follow-up · server-side inventory checks** The Paper decision test now checks the full inventory, an empty cursor and absence of nearby drops on the server itself. Seven invalid interactions, duty exit, successful commands and a reconnect preserved both initial hotbar stacks and all other slots on a fresh Paper 93 run. No runtime changes in this test checkpoint. The separate --menus and --reviews packet checks remain available. Graphical drag interactions and third-party plugins still require staging.
 - **9 follow-up · menu authorization** All menu holders and prompt callbacks now require the opening route. Grant, punishment, template and Discord prompts use guarded loading screens where SQL is involved. Rank creation requires confirmation. Grant and manual punishment reasons remain literal, including delay= and -s. Local grants list assignment permissions and SQL checks authority and scope. All 155 tests and package checks passed. Fresh Paper 93 verified rank input revocation, removed grant and warning permissions at confirmation, exact reasons, start time, scope and silent flag, and denied appeal retention. Existing --menus and --reviews also passed.
 - **9 follow-up · server selection** Added /server --menu for Velocity. Configured direct and group entries use fresh SQL heartbeats, capacity checks on click and the existing signed transfer. Only status readers see population or TPS. Direct text routing still supports backends without heartbeats. Clean build and 155 tests passed. Private Velocity 4.4.1 with two Paper 93 backends, PostgreSQL and Redis passed tests/server-menu-test.mjs --revoke. Observed lobby to survival by search, return via #games and a refused click after revocation. Fixed a test client keepalive race. The disposable flat-world fixture logged a generator settings error (missing layers) on each backend. No production deployments.
@@ -84,7 +85,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Live signed proxy transfers, selector menu, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
 | 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations including AdvancedBan](docs/Migration.md) | Live Discord and authenticator testing, remote forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, SQL queue recovery, small Paper profiles, browser revocation, CI and Compose definitions | Run CI and Compose, profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
+| 9 | Clean packages, provider and Redis tests, SQL queue recovery, two- and twelve-client Paper profiles, browser revocation, CI and Compose definitions | Run CI and Compose, profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
 

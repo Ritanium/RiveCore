@@ -12,7 +12,8 @@ import org.bukkit.event.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
-import org.bukkit.inventory.meta.SkullMeta;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -47,16 +48,17 @@ final class Menus implements Listener {
             var item=ItemStack.of(icon);
             var mini=MiniMessage.miniMessage();
             item.editMeta(meta->{
-                if (head!=null && meta instanceof SkullMeta skull) {
-                    // Copy only the online player's current textures. No offline profile lookups.
-                    var profile=Bukkit.createProfileExact(head.getUniqueId(),head.getName());
-                    for (var property:head.getPlayerProfile().getProperties())
-                        if ("textures".equals(property.getName())) profile.setProperty(property);
-                    skull.setPlayerProfile(profile);
-                }
                 meta.displayName(mini.deserialize(title,placeholder));
                 if (!lore.isEmpty()) meta.lore(lore.stream().map(line->mini.deserialize(line,placeholder)).toList());
             });
+            if (head!=null && icon==Material.PLAYER_HEAD) {
+                // A UUID and name together give a static profile. Set it last because reapplying
+                // SkullMeta on a textureless head triggers an asynchronous profile lookup.
+                var builder=ResolvableProfile.resolvableProfile().uuid(head.getUniqueId()).name(head.getName());
+                for (var property:head.getPlayerProfile().getProperties())
+                    if ("textures".equals(property.getName())) builder.addProperty(property);
+                item.setData(DataComponentTypes.PROFILE,builder.build());
+            }
             inventory.setItem(slot,item);
         }
         void put(int slot,Button b) {

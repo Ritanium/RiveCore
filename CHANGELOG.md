@@ -14,6 +14,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Added `/server --menu` with live capacity checks, permission-aware status details and group routing.
 - Added `/permission menu` for audited rule searches and effective checks with matching rules and sources.
 - Added `/profile --menu [player]` with local session time, audited account lookup, refresh and player browsing.
+- Fixed a Paper profile lookup on each menu head without texture data. Added a local menu latency and network I/O check.
 - Added searchable player heads for staff inspection and ticket assignment. Selections recheck visibility, permissions and the original connection.
 - Added searchable home, warp and kit directories, configurable navigation and protection against stale loading results.
 - Added SQL queue diagnostics and fixed pending requests left unresolved during forced worker shutdown.

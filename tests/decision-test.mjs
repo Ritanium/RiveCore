@@ -1,11 +1,8 @@
 // Run from the repository root. Requires an already accepted, cached Paper 26.4.1 fixture.
 import assert from 'node:assert/strict'
-import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
-import {once} from 'node:events'
 import {stripVTControlCharacters} from 'node:util'
-import fs from 'node:fs'
-import path from 'node:path'
+import {paperFixture} from './paper-fixture.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as pause} from 'node:timers/promises'
 import {connect} from './client.mjs'
@@ -16,53 +13,9 @@ const accounts=[
 ]
 const [reviewer,issuer]=accounts.map(a=>a.uuid)
 const subject=randomUUID()
-assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
-  'Clear test client overrides before running the isolated decision fixture')
-const cache='.work/server'
-assert.match(fs.readFileSync(cache+'/eula.txt','utf8'),/^eula=true\s*$/m,'Use an already accepted private Paper fixture')
-const dir=fs.mkdtempSync('.work/decision-')
-console.log('Private fixture',dir)
-for (const file of ['eula.txt','cache/mojang_26.4.1.jar']) {
-  fs.mkdirSync(path.dirname(dir+'/'+file),{recursive:true})
-  fs.copyFileSync(cache+'/'+file,dir+'/'+file)
-}
-fs.mkdirSync(dir+'/plugins')
-fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
-fs.writeFileSync(dir+'/whitelist.json',JSON.stringify(accounts))
-fs.writeFileSync(dir+'/server.properties',`server-ip=127.0.0.1
-server-port=25584
-online-mode=false
-enforce-secure-profile=false
-white-list=true
-enforce-whitelist=true
-enable-query=false
-enable-rcon=false
-management-server-enabled=false
-network-compression-threshold=-1
-level-type=minecraft:flat
-generator-settings={"layers":[{"height":1,"block":"minecraft:bedrock"},{"height":2,"block":"minecraft:dirt"},{"height":1,"block":"minecraft:grass_block"}],"biome":"minecraft:plains"}
-generate-structures=false
-difficulty=peaceful
-view-distance=3
-simulation-distance=3
-spawn-protection=0
-max-players=2
-`)
-const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('RIVE_')))
-const log=fs.createWriteStream(dir+'/server.log')
-const server=spawn('java',['-Xmx1600m','-XX:ActiveProcessorCount=4','-jar',path.resolve('.work/paper.jar'),'--nogui'],{cwd:dir,env})
-const exited=once(server,'exit')
-let ready=false,db
+const {dir,server,ready,stop}=paperFixture('decision',accounts)
+let db
 const clients=[]
-server.stdout.pipe(log,{end:false})
-server.stderr.pipe(log,{end:false})
-let startup=''
-server.stdout.on('data',chunk=>{
-  if (!ready) {
-    startup=(startup+chunk).slice(-8192)
-    ready=startup.includes('[RiveCore] RiveCore ready on local')
-  }
-})
 const consoleCommand=command=>server.stdin.write('rivecore:'+command+'\n')
 const one=(query,...params)=>db.prepare(query).get(...params)
 async function until(check,description,limit=6500) {
@@ -125,7 +78,7 @@ async function join(name) {
   return {command,click,message,menu,leave:client.close}
 }
 async function run() {
-  await until(()=>ready,'Paper startup',120000)
+  await until(ready,'Paper startup',120000)
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
   for (const {uuid} of accounts) {
     const rank=uuid===reviewer?'senior_moderator':'moderator'
@@ -592,10 +545,5 @@ try {
 } finally {
   clients.forEach(client=>client.close())
   db?.close()
-  if (server.exitCode===null && server.stdin.writable) server.stdin.end('stop\n')
-  const timer=setTimeout(()=>server.kill(),30000)
-  const [code]=await exited
-  clearTimeout(timer)
-  log.end()
-  assert.equal(code,0,'Unexpected Paper exit')
+  await stop()
 }

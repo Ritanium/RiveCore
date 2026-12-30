@@ -29,6 +29,20 @@ public final class ServerProfile {
         return null;
     }
 
+    private int socketEvents,profileSockets;
+
+    private static boolean profileLookup(RecordedEvent event) {
+        var trace=event.getStackTrace();
+        if (trace==null) return false;
+        for (var frame:trace.getFrames()) {
+            if (!frame.isJavaFrame()) continue;
+            String type=frame.getMethod().getType().getName();
+            if (type.equals("org.bukkit.craftbukkit.profile.CraftPlayerProfile")
+                    || type.endsWith(".MinecraftServicesSessionService")) return true;
+        }
+        return false;
+    }
+
     private void accept(RecordedEvent event) {
         String type=event.getEventType().getName();
         switch(type) {
@@ -44,6 +58,10 @@ public final class ServerProfile {
                 if (frame!=null) samples.merge(frame,1,Integer::sum);
             }
             default -> {
+                if (type.equals("jdk.SocketRead") || type.equals("jdk.SocketWrite")) {
+                    socketEvents++;
+                    if (profileLookup(event)) profileSockets++;
+                }
                 if (!BLOCKING.contains(type) || !main(event.getThread())) return;
                 String frame=pluginFrame(event);
                 if (frame!=null) waits.computeIfAbsent(type+" "+frame,k->new LongSummaryStatistics())
@@ -68,6 +86,7 @@ public final class ServerProfile {
         System.out.println("Recorded server thread waits with RiveCore frames "+waits.values().stream()
                 .mapToLong(LongSummaryStatistics::getCount).sum());
         waits.forEach(ServerProfile::duration);
+        System.out.printf("Socket events %d, with profile lookup frames %d%n",socketEvents,profileSockets);
     }
     public static void main(String[] args) throws IOException {
         if (args.length!=1) throw new IllegalArgumentException("Expected a Paper .jfr recording");

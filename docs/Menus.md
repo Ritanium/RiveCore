@@ -13,7 +13,7 @@ On duty, choose a player tool in `/staff` to inspect, freeze, teleport or inspec
 
 Each page uses the current visible online players. A rendered slot stays bound to its original connection. Selection is refused if that player left, reconnected or became hidden. The server checks staff duty and tool permission before using a tool, and checks assignment permissions and recipient eligibility again at confirmation.
 
-The default `directory.icons.players` material is `PLAYER_HEAD`. Heads use the current online profile's textures. A player without texture data may appear with a default skin. Set a different item material to omit profiles. Edit `directory.player` and `directory.player-lore` to customize labels. The `<value>` placeholder inserts a literal account name.
+The default `directory.icons.players` material is `PLAYER_HEAD`. Heads use a static Paper profile containing the current UUID, name and available texture properties. The menu sets that component after the display metadata so a missing texture does not trigger Paper's profile update path. A player without texture data may appear with a default skin. Set a different item material to omit profiles. Edit `directory.player` and `directory.player-lore` to customize labels. The `<value>` placeholder inserts a literal account name.
 
 ## Player profiles
 

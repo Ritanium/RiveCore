@@ -4,6 +4,30 @@
 
 Run `./gradlew :rive-storage:test --tests dev.rive.storage.DatabaseQueueTest --rerun-tasks` with JDK 25. The fixture holds the SQLite worker, fills all 1,024 waiting slots, checks immediate rejection of excess reads, writes and previews and releases the worker. All accepted reads must finish in order on the worker, followed by a successful write. A second test interrupts shutdown with a write and an observation queued. Both futures must fail without executing either operation. See [worker diagnostics](Operations.md#sql-worker-diagnostics) for live counters.
 
+## Profile menu workload
+
+From the repository root, run `node tests/profile-menus.mjs` with Node 26 and a JDK 25 on PATH, including `jcmd`. First build the plugin and prepare the same accepted private Paper cache as the [decision test](Menus.md#two-reviewer-decision-test). Leave port 25584 free. Do not run both tests at the same time.
+
+The fixture creates a new whitelisted flat world and SQLite database under `.work/profile-*`. It uses loopback only, a 1,600 MiB heap limit and four visible processors. Two clients each open and close a profile once to warm up. The harness then starts a 30-second JFR recording and sends 20 synchronized batches of `/profile --menu` at 1.5-second intervals. After the first measurement it admits ten more clients, warms up all twelve and repeats on the same JVM. Each client waits for its own account name and session line before closing the inventory. A timeout fails the test. The fixture stops Paper when finished.
+
+Reported request latency starts when the client submits a command and ends when the profile contents arrive, observed at 10 ms intervals. It includes scheduling, SQL, rendering, local transport and client polling. The first batch starts just after `jcmd` returns. Use `server.log` in the printed directory to inspect five console diagnostics and tick queries per recording. The test runs the [JFR reader](../tests/ServerProfile.java) on each recording. Socket reads and writes have a zero duration threshold in this fixture. The reader counts socket events on any thread whose stack includes Paper's CraftPlayerProfile or the Minecraft session service. The client script fails if it detects one. The launcher also flags session service lookup errors in Paper output. Keep raw recordings, logs and databases private.
+
+### Local results on Paper 26.4.1 build 93
+
+| Measurement | 2 clients | 12 clients |
+|---|---:|---:|
+| Completed opens after warmup | 40 | 240 |
+| Median / P95 / maximum latency | 53 / 61 / 73 ms | 52 / 56 / 62 ms |
+| Mean of periodic tick averages | 2.00 ms | 2.02 ms |
+| Largest P99 from five 100-tick samples | 57.6 ms | 34.5 ms |
+| Longest GC pause | 5.34 ms | 19.59 ms |
+| Main-thread samples with RiveCore frames | 11 of 88 | 30 of 112 |
+| Recorded socket events with profile lookup frames | 0 of 554 | 0 of 5,777 |
+
+An earlier run using SkullMeta for heads without textures recorded 40 and 240 socket events with profile lookup frames. The larger workload logged 18 HTTP 429 responses. The fix sets a static profile component after item metadata, with the player's UUID, name and any existing textures. The repeat recorded no matching socket events or lookup failures. The repeat used a lower socket recording threshold, so avoid comparing total socket counts or attributing latency differences to the change.
+
+The RiveCore SQL queue was empty at all ten console samples and its rejection counter stayed at zero. JFR recorded no server-thread waits with RiveCore frames. The largest tick P99 in the smaller run came from the first 100-tick window, including time before the measured batches. These short local tests do not establish a throughput limit or predict production performance. JFR sampling and stack depth can miss activity.
+
 ## Private Paper profile
 
 Two consecutive 30-second Java Flight Recorder profiles used Paper 26.4.1 build 93, Temurin 25, a 1,600 MiB heap limit, four visible processors and a disposable SQLite database on Windows. Two loopback clients joined, issued commands about once a second and disconnected. The mix included profiles, playtime, balances, home menus, lists, diagnostics, ping, messages and chat. One client had status access and the other was denied. The server reported no rejected tasks and an empty queue at each console sample.
