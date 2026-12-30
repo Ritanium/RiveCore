@@ -38,6 +38,11 @@ final class Routes {
                     : p.isPermissionSet(node) && p.hasPermission(node) && p.getEffectivePermissions().stream()
                         .anyMatch(info -> info.getAttachment()!=null && info.getValue() && info.getPermission().equals(node))));
     }
+    boolean visible(Player viewer,Player subject) {
+        if (!viewer.canSee(subject)) return false;
+        return viewer==subject || app.staff==null || !app.staff.vanished(subject.getUniqueId())
+                || allowed(viewer,"rivecore.staff.vanish.see");
+    }
     boolean enabled(String label) {return entries.containsKey(label);}
     boolean available(Player player,String label) {
         var entry = entries.get(label);
@@ -129,7 +134,7 @@ final class Routes {
         Collection<String> names() {
             return Bukkit.getOnlinePlayers().stream().filter(this::visible).map(Player::getName).toList();
         }
-        boolean visible(Player other) { return !(sender instanceof Player p) || p.canSee(other); }
+        boolean visible(Player other) { return !(sender instanceof Player p) || Routes.this.visible(p,other); }
         Player online(String name) {
             var p = Bukkit.getPlayerExact(name);
             if (p == null || !visible(p)) throw new IllegalArgumentException("unknown");

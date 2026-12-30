@@ -29,8 +29,6 @@ final class StaffDuty {
         if (session==null) return null;
         var target=Bukkit.getPlayer(id);
         if (target==null || !call.visible(target)) return null;
-        if (call.sender instanceof Player viewer && !id.equals(viewer.getUniqueId())
-                && app.staff.vanished(id) && !call.can("rivecore.staff.vanish.see")) return null;
         return session.id();
     }
 

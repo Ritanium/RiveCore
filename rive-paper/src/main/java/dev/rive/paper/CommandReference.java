@@ -19,6 +19,7 @@ final class CommandReference {
         if (!command.node.isEmpty()) permission(command.node,"/"+command.label);
         if (Set.of("profile","seen","whois","playtime","transactions","balance").contains(command.label))
             permission(command.node+".others","/"+command.label+" for another account");
+        if (command.label.equals("socialspy")) permission(command.node,"Receive monitored messages");
         if (command.label.equals("profile")) {
             permission(command.node+".names.others","View another account's username history with /profile --menu");
             permission(command.node+".sessions.others","View another account's completed sessions with /profile --menu");
@@ -51,7 +52,6 @@ final class CommandReference {
         permission("rivecore.command.claimreport","Claim through the panel");
         permission("rivecore.command.assignreport","Assign through the panel");
         permission("rivecore.command.closereport","Resolve through the panel");
-        permission("rivecore.command.socialspy","Receive monitored messages");
         permission("rivecore.staff.mode","Start and retain staff duty");
         permission("rivecore.staff.vanish","Retain vanish");
         permission("rivecore.staff.vanish.see","See vanished players");

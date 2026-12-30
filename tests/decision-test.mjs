@@ -16,7 +16,9 @@ const subject=randomUUID()
 const interruptionsOnly=process.argv.includes('--interruptions')
 const disableProfiles=process.argv.includes('--retention-disabled')
 const retention=disableProfiles || process.argv.includes('--retention')
-const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles})
+const customSpy=process.argv.includes('--social-spy')
+if (customSpy) accounts.push({name:'ThirdTest',uuid:'fa445202-7ae6-3f25-bde7-f95b62a28cb8'})
+const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles,customSpy})
 let db
 const clients=[]
 const consoleCommand=command=>server.stdin.write('rivecore:'+command+'\n')
@@ -86,6 +88,7 @@ async function run() {
   await until(ready,'Paper startup',120000)
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
   if (retention) return checkRetention()
+  if (customSpy) return checkSocialSpy()
   if (process.argv.includes('--playtime')) return checkPlaytime()
   if (process.argv.includes('--settings')) return checkSettings()
   if (process.argv.includes('--duty-time')) return checkDutyTime()
@@ -573,6 +576,57 @@ async function guardPrompts(a,b,audits) {
   assert.equal(record().revoked_at,0)
   assert.equal(audits('appeal.deny'),1)
   console.log('Appeal denial recorded without revoking the warning')
+}
+
+async function checkSocialSpy() {
+  const observer=accounts[2]
+  for (const id of [reviewer,issuer]) {
+    await permission(id,'command.msg')
+    await permission(id,'command.reply')
+  }
+  await permission(issuer,'staff.vanish')
+  await permission(reviewer,'staff.vanish.see')
+  await permission(observer.uuid,'test.monitor')
+  await permission(observer.uuid,'command.socialspy')
+  const first=await join(accounts[0].name)
+  const second=await join(accounts[1].name)
+  const spy=await join(observer.name)
+  async function send(sender,recipient,command,body,expected) {
+    sender.command(command+' '+body)
+    await sender.message(body)
+    await recipient.message(body)
+    // The marker follows any monitored copy on the same connection.
+    const marker=randomUUID()
+    server.stdin.write('minecraft:tellraw '+observer.name+' '+JSON.stringify({text:marker})+'\n')
+    await until(()=>spy.received(marker),'observer marker')
+    assert.equal(spy.received(body),expected,'monitored copy of '+body)
+  }
+  spy.command('socialspy')
+  await spy.message('true')
+  await send(first,second,'msg SecondTest','visible message',true)
+  second.command('vanish')
+  await second.message('true')
+  await send(first,second,'reply','hidden recipient',false)
+  await send(second,first,'reply','hidden sender',false)
+  await permission(observer.uuid,'staff.vanish.see')
+  await pause(900)
+  await send(second,first,'msg RiveTest','authorized visibility',true)
+  second.command('vanish')
+  await second.message('false')
+  await permission(observer.uuid,'test.monitor',false)
+  await pause(900)
+  await send(first,second,'reply','revoked monitor',false)
+  await permission(observer.uuid,'command.socialspy',false)
+  await permission(observer.uuid,'test.monitor')
+  await pause(900)
+  await send(first,second,'reply','before new opt in',false)
+  spy.command('socialspy')
+  await spy.message('true')
+  await send(first,second,'reply','configured permission',true)
+  spy.command('socialspy')
+  await spy.message('false')
+  await send(first,second,'reply','monitor disabled',false)
+  console.log('Private message and reply visibility, monitoring permission override, revocation and opt-in passed')
 }
 
 async function checkDutyTime() {

@@ -24,6 +24,14 @@ class CommandReferenceTest {
         assertFalse(report.contains("rivecore.command.profile"));
         assertEquals(report,ref.render());
     }
+    @Test void socialSpyUsesOnlyTheConfiguredCommandNodeWhenEnabled() {
+        var ref=new CommandReference();
+        assertFalse(ref.render().contains("Receive monitored messages"));
+        ref.add(new CommandReference.Command("essentials","socialspy","socialspy",List.of(),"site.monitor",Set.of("socialspy")));
+        var report=ref.render();
+        assertTrue(report.contains("`site.monitor` | `/socialspy, Receive monitored messages`"));
+        assertFalse(report.contains("rivecore.command.socialspy"));
+    }
     @Test void replacesItsOwnFileAndRejectsANonFile(@TempDir Path folder) throws IOException {
         Path file=folder.resolve("REFERENCE.md");
         CommandReference.publish(folder,"first");

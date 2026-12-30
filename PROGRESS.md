@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · staff command validation. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · private message visibility. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — SPEC.md §§9, 12 and 18 private message visibility.** Check `/socialspy` when a participant is vanished, when the viewer loses permission and with a custom command permission. Delivery currently checks the default node and skips participant visibility checks. Use the registered command and verify both participants before forwarding. Test with three private Paper clients and update the command reference.
+**Phase 9 — SPEC.md §§18 and 25 private placeholder permissions.** Resolve the registered permission for the matching command when authorizing relational placeholders. Check overrides, unavailable commands, self access and vanish. Use the isolated PlaceholderAPI service fixture and update docs/PlaceholderAPI.md.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Schema 23 passed the complete `node tests/decision-test.mjs` Paper 93 regression and `node tests/web-test.mjs --browser` on the packaged HTTPS app. The staff command update passed `./gradlew.bat build :rive-web:installDist` in 18 s and `node tests/decision-test.mjs --duty-time`. All 167 default tests passed without failures, errors or skips.
+- The private messaging update passed `./gradlew.bat build :rive-web:installDist` in 14 s with all 168 default tests, plus the three-client `--social-spy` scenario. Schema 23 passed the full Paper regression, staff command checks and packaged web browser checks earlier in this session.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 23, cross-server duty totals, history retention boundaries, AdvancedBan import, session revocation, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · private message visibility** Paper 93 with three private accounts reproduced a monitored copy of a message to a hidden recipient. `/socialspy` now validates the configured permission at delivery, checks both participants and drops unauthorized observers. Commands and monitored labels share the visibility check. `node tests/decision-test.mjs --social-spy` passed hidden sender, hidden recipient, custom permissions, old permission revoked, reactivation and opt-out checks. The generated permission index used only the configured node. [The previous staff command push](https://github.com/Ritanium/RiveCore/actions/runs/52747349409) passed CI and published the packages.
 - **9 follow-up · staff command validation** Finished the interrupted schema 23 regression. Split the statistics and note commands. Paper verified that missing and extra statistics arguments return usage before a read, while `/notes` and `/staffnotes` share literal multiword notes. Refreshed docs/Reference.md from Paper. [The first restored automatic run](https://github.com/Ritanium/RiveCore/actions/runs/52746890470) passed all checks including Docker Compose with the pinned databases and Redis and published RiveCore-development.
 - **9 follow-up · automatic verification** Restored the original push and pull request triggers alongside manual dispatch at the owner's request. The workflow builds, checks archives, exercises the packaged HTTPS app, runs the SQL and Redis tests in Compose and uploads development artifacts.
 - **9 follow-up · staff duty time** Staff statistics count completed intervals across servers and the exact visible local session, with a second visibility check after audit. Abandoned opens and negative intervals add zero. `node tests/decision-test.mjs --duty-time` reproduced the missing interval and passed on the fix including vanish, exit and metadata audits. Schema 23 adds an assignee and resolution index. The upgrade of a disposable schema 22 copy with 3,000 reports preserved checked counts and integrity. SQLite used the new index. All 167 default tests, archive checks and five tests per remote database passed. Full Paper regression intentionally interrupted at the user's request.

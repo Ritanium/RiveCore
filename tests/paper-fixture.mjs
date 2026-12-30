@@ -5,7 +5,7 @@ import {once} from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false}={}) {
+export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false}={}) {
   assert.ok(['decision','profile'].includes(prefix))
   assert.ok(accounts.length>=1 && accounts.length<=12)
   assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
@@ -20,13 +20,20 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
   }
   fs.mkdirSync(dir+'/plugins')
   fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
-  if (retention) {
-    const config=fs.readFileSync('rive-paper/src/main/resources/config.yml','utf8')
-    assert.match(config,/^  name-retention-days: 0$/m)
-    assert.match(config,/^  session-retention-days: 0$/m)
+  if (retention || customSpy) {
+    let config=fs.readFileSync('rive-paper/src/main/resources/config.yml','utf8')
+    if (retention) {
+      assert.match(config,/^  name-retention-days: 0$/m)
+      assert.match(config,/^  session-retention-days: 0$/m)
+      config=config.replace('name-retention-days: 0','name-retention-days: 1')
+        .replace('session-retention-days: 0','session-retention-days: 2')
+    }
+    if (customSpy) {
+      assert.match(config,/^permissions: \{\}$/m)
+      config=config.replace('permissions: {}','permissions: {socialspy: rivecore.test.monitor}')
+    }
     fs.mkdirSync(dir+'/plugins/RiveCore')
-    fs.writeFileSync(dir+'/plugins/RiveCore/config.yml',config.replace('name-retention-days: 0','name-retention-days: 1')
-      .replace('session-retention-days: 0','session-retention-days: 2'))
+    fs.writeFileSync(dir+'/plugins/RiveCore/config.yml',config)
     if (disableProfiles) {
       const modules=fs.readFileSync('rive-paper/src/main/resources/modules.yml','utf8')
       assert.match(modules,/^profiles: true$/m)

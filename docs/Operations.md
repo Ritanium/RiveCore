@@ -155,6 +155,8 @@ Each Paper backend reads its own `chat.yml`. Use `format` for the fallback and `
 
 A per-connection window tracks up to 64 accepted messages for duplicate and burst checks. The default `burst-limit` is 5 messages per `burst-window-ms` of 5000. Set the limit to 0 to disable that check. Duplicate matching ignores case, repeated whitespace, format controls and compatibility forms. Caps checks apply above eight letters. These checks leave displayed text unchanged. Test administrator-supplied regular expressions against worst-case input before deployment.
 
+Use `/socialspy` to opt in to monitoring RiveCore private messages and replies for this connection. Give `rivecore.command.socialspy` only to authorized staff. Setting `permissions.socialspy` in `config.yml` replaces the node for both activation and delivery. Each delivery checks access and removes observers who fail the permission check. Restoring access after removal requires a fresh opt-in. An observer must be able to see both participants. Seeing a vanished participant also requires `rivecore.staff.vanish.see`.
+
 `spy-commands` defaults to an empty list. Set a list of RiveCore labels such as `[spawn, home, warp]` to register `/commandspy`. Grant `rivecore.command.commandspy` only to authorized staff. Monitoring is opt-in for the current connection and reports visible players' matching labels, omitting all arguments. Paper or other plugins can log command content independently.
 
 ### Reporting chat

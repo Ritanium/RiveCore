@@ -46,7 +46,7 @@ final class CommandSpy implements Listener {
         for (var it=watching.iterator();it.hasNext();) {
             var viewer=Bukkit.getPlayer(it.next());
             if (viewer==null || !app.routes.available(viewer,"commandspy")) {it.remove();continue;}
-            if (viewer!=subject && viewer.canSee(subject))
+            if (viewer!=subject && app.routes.visible(viewer,subject))
                 viewer.sendMessage(app.cfg.text("command-spy",view.name()+" • /"+label));
         }
     }

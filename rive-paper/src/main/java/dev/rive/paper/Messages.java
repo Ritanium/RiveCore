@@ -65,13 +65,19 @@ final class Messages implements Listener {
         var a=from.getUniqueId();
         var b=to.getUniqueId();
         c.await(app.db.read(tx->ignored(tx,a,b)),ignore->{
-            if (ignore || !to.isOnline() || !c.visible(to) || !to.canSee(from)) throw new IllegalArgumentException("unknown");
+            if (ignore || Bukkit.getPlayer(a)!=from || Bukkit.getPlayer(b)!=to
+                    || !c.visible(to) || !app.routes.visible(to,from)) throw new IllegalArgumentException("unknown");
             var msg=app.cfg.text("private",from.getName()+" → "+to.getName()+" "+message);
             replies.put(a,b); replies.put(b,a);
             from.sendMessage(msg); to.sendMessage(msg);
-            for (var id:spies) {
-                var spy=Bukkit.getPlayer(id);
-                if (spy!=null && spy!=from && spy!=to && app.routes.allowed(spy,"rivecore.command.socialspy")) spy.sendMessage(msg);
+            for (var it=spies.iterator();it.hasNext();) {
+                var spy=Bukkit.getPlayer(it.next());
+                if (spy==null || !app.routes.available(spy,"socialspy")) {
+                    it.remove();
+                    continue;
+                }
+                if (spy!=from && spy!=to && app.routes.visible(spy,from) && app.routes.visible(spy,to))
+                    spy.sendMessage(msg);
             }
         });
     }

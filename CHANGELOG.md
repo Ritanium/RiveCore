@@ -11,6 +11,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Direct changes to policy root, editor access or matching user wildcards now retire pending editor links and active sessions for the affected account. Issue a fresh link after changing these rules.
 - Bound evidence confirmations to the reviewed case and link list. Staff prompts recheck authorization before showing a confirmation.
 - Restored automated GitHub Actions checks for pushes and pull requests. Successful runs include the development packages.
+- `/socialspy` checks its configured permission and the visibility of both participants before forwarding each private message or reply.
 - `/staffinfo` and `/staffstats` accept exactly one player. `/notes` and `/staffnotes` accept an optional note after the player.
 - Added searchable name and completed session histories to `/profile --menu`. Reviewing another account's history requires separate permissions and a committed audit record.
 - Freezing a player now closes the active RiveCore menu and cancels pending private input. Unfreezing cannot resume the interrupted action.
