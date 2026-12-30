@@ -576,7 +576,9 @@ async function guardPrompts(a,b,audits) {
 }
 
 async function checkDutyTime() {
-  for (const node of ['command.staffinfo','command.staffstats']) await permission(reviewer,node)
+  consoleCommand('ogrant '+reviewer+' moderator permanent scope=local fixture')
+  await until(()=>one('SELECT 1 FROM rank_grants WHERE player=?',reviewer),'note author grant')
+  for (const node of ['command.staffinfo','command.staffstats','command.notes','command.staffnotes']) await permission(reviewer,node)
   for (const node of ['staff.mode','staff.vanish','command.inspect']) await permission(issuer,node)
   const viewer=await join(accounts[0].name)
   const staff=await join(accounts[1].name)
@@ -598,6 +600,14 @@ async function checkDutyTime() {
     } else assert.equal(elapsed,current?.ended?current.ended-current.started:0)
   }
 
+  for (const command of ['staffinfo','staffstats']) {
+    for (const args of ['',' SecondTest extra words']) {
+      viewer.command(command+args)
+      const usage=await viewer.message('Usage /')
+      assert.ok(usage.includes(command+' <player>') && !usage.includes('[note]'))
+    }
+  }
+  assert.equal(one('SELECT COUNT(*) AS n FROM staff_notes').n,0)
   await stats('staffstats',false)
   staff.command('staff')
   await until(()=>staff.menu.matches('Staff tools',['inspect']),'duty entry')
@@ -617,7 +627,17 @@ async function checkDutyTime() {
   await stats('staffstats',false)
   const audit=one("SELECT COUNT(*) AS n FROM audit_logs WHERE actor=? AND subject_id=? AND action_name IN ('read.staffinfo','read.staffstats') AND old_value='' AND new_value='' AND reason=''",reviewer,issuer)
   assert.equal(audit.n,5)
-  console.log('Live duty, hidden staff, closed duty and metadata-only audits passed')
+  // Keep this separate command burst within Paper's normal rate limit.
+  await pause(4000)
+  for (const [write,read] of [['notes','staffnotes'],['staffnotes','notes']]) {
+    const note='Follow up on '+write+' <gold>test'
+    viewer.command(write+' SecondTest '+note)
+    await viewer.message('Saved.')
+    assert.equal(one('SELECT COUNT(*) AS n FROM staff_notes WHERE issuer=? AND target=? AND body=?',reviewer,issuer,note).n,1)
+    viewer.command(read+' '+issuer)
+    await viewer.message(note)
+  }
+  console.log('Staff usage, shared notes, live duty, hidden staff, closed duty and metadata-only read audits passed')
 }
 
 async function checkSettings() {

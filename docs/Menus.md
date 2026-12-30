@@ -93,7 +93,7 @@ Permission checks cover rule search, an out-of-scope denial, an inherited result
 
 For the inventory check, the fixture places known stacks of stone and diamonds in separate hotbar slots. A console query checks that the cursor is empty, that there are no dropped items within three blocks and that the full inventory matches the original. It repeats the checks after attempted quick moves, a right click, hotbar swap, throw, double click and regular inventory click, then after duty exit, ordinary actions and a reconnect.
 
-Use `node tests/decision-test.mjs --duty-time` for a two-player check of the staff tool menu, active and ended duty, visibility changes and audited statistics.
+Use `node tests/decision-test.mjs --duty-time` for a two-player check of the staff tool menu, active and ended duty, visibility changes, audited statistics, command usage and staff notes.
 
 Use `node tests/decision-test.mjs --settings` to hold a SQLite writer during quick preference changes and verify double toggles, explicit values, account isolation and a reconnect. It uses the same private setup as the menu checks.
 

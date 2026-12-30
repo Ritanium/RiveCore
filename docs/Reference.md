@@ -142,12 +142,12 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/staffchat <message>` | `staff` | — | Yes | `rivecore.staff.chat` |
 | `/staffduty` | `staff` | — | Yes | `rivecore.staff.mode` |
 | `/staffhistory <player>` | `moderation` | — | Yes | `rivecore.punishment.history` |
-| `/staffinfo <player> [note]` | `staff` | — | Yes | `rivecore.command.staffinfo` |
+| `/staffinfo <player>` | `staff` | — | Yes | `rivecore.command.staffinfo` |
 | `/stafflist` | `staff` | — | Yes | `rivecore.command.stafflist` |
 | `/staffmode` | `staff` | — | Yes | `rivecore.staff.mode` |
 | `/staffnotes <player> [note]` | `staff` | — | Yes | `rivecore.command.staffnotes` |
 | `/staffreturn` | `staff` | — | Yes | Public |
-| `/staffstats <player> [note]` | `staff` | — | Yes | `rivecore.command.staffstats` |
+| `/staffstats <player>` | `staff` | — | Yes | `rivecore.command.staffstats` |
 | `/stonecutter` | `essentials` | — | Yes | `rivecore.command.stonecutter` |
 | `/sudo <player> <command>` | `essentials` | — | Yes | `rivecore.command.sudo` |
 | `/suicide` | `essentials` | — | Yes | `rivecore.command.suicide` |

@@ -90,8 +90,13 @@ final class Staff implements Listener, StaffService {
             var p=c.online(c.arg(0));
             c.intent(p,()->c.line(List.of(p.getName(),p.getUniqueId(),p.getHealth(),p.getGameMode(),p.getPing(),p.getLocation())));
         });
-        for (var label:List.of("notes","staffnotes","staffstats","staffinfo"))
-            r.add("staff",label,"<player> [note]",c->c.await(app.profiles.resolve(c.arg(0)),id->info(c,id)));
+        for (var label:List.of("notes","staffnotes"))
+            r.add("staff",label,"<player> [note]",c->c.await(app.profiles.resolve(c.arg(0)),id->notes(c,id)));
+        for (var label:List.of("staffstats","staffinfo"))
+            r.add("staff",label,"command."+label,"<player>",c->{
+                if (c.args.length!=1) throw new IllegalArgumentException("usage");
+                c.await(app.profiles.resolve(c.arg(0)),id->duty.statistics(c,id));
+            },c->c.args.length<=1?c.names():List.of());
         Bukkit.getScheduler().runTaskTimer(app,()->{
             for (var p:Bukkit.getOnlinePlayers()) {
                 if (vanished(p.getUniqueId())) {
@@ -115,20 +120,19 @@ final class Staff implements Listener, StaffService {
             c.await(player.teleportAsync(at),ok->{if (ok) c.done(); else c.say("unsafe","");});
         });
     }
-    private void info(Routes.Call c,UUID id) {
-        if (c.label().endsWith("notes")) {
-            if (c.args.length==1) c.sensitive(id,app.db.read(tx->tx.rows("SELECT issuer,body FROM staff_notes WHERE target=? ORDER BY recorded DESC LIMIT 50",
+    private void notes(Routes.Call c,UUID id) {
+        if (c.args.length==1) {
+            c.sensitive(id,app.db.read(tx->tx.rows("SELECT issuer,body FROM staff_notes WHERE target=? ORDER BY recorded DESC LIMIT 50",
                     rs->rs.getString(1)+" "+rs.getString(2),id)),rows->rows.forEach(c::line));
-            else {
-                String note=Inputs.text(c.tail(1));
-                var actor=c.actor();
-                c.await(app.db.change(actor,id.toString(),"staff.note","",tx->{
-                    app.access.guard(tx,actor,id,c.entry.node());
-                    tx.update("INSERT INTO staff_notes VALUES (?,?,?,?,?)",UUID.randomUUID(),id,actor.id(),note,System.currentTimeMillis());
-                    return new Delta<>(true,"",note);
-                }),ok->c.done());
-            }
-        } else duty.statistics(c,id);
+            return;
+        }
+        String note=Inputs.text(c.tail(1));
+        var actor=c.actor();
+        c.await(app.db.change(actor,id.toString(),"staff.note","",tx->{
+            app.access.guard(tx,actor,id,c.entry.node());
+            tx.update("INSERT INTO staff_notes VALUES (?,?,?,?,?)",UUID.randomUUID(),id,actor.id(),note,System.currentTimeMillis());
+            return new Delta<>(true,"",note);
+        }),ok->c.done());
     }
     private boolean canUseTools(Player p) {
         return onDuty(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.mode");
