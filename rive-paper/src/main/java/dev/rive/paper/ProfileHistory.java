@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -44,19 +45,20 @@ final class ProfileHistory {
     }
 
     private <T> void show(String section,Supplier<? extends CompletionStage<List<T>>> load,
-                          Function<T,String> search,Function<T,Menus.Card> render) {
+                          Predicate<T> retained,Function<T,String> search,Function<T,Menus.Card> render) {
         guard(section);
         String key="profile-"+section;
         var rows=load.get();
         if (!self) rows=app.audit.read(call.actor(),account.id(),key,rows);
-        app.menus.load(call,key,rows,entries->app.menus.cards(call,key,entries,search,
+        app.menus.load(call,key,rows,entries->app.menus.cards(call,key,entries,search,retained,
                 ()->guard(section),render,back));
     }
 
     private static String time(long value) {return Instant.ofEpochMilli(value).toString();}
 
     private void names() {
-        show("names",()->app.profiles.names(account.id()),row->row.name()+" "+time(row.recorded()),
+        show("names",()->app.profiles.names(account.id()),app.profiles::retained,
+                row->row.name()+" "+time(row.recorded()),
                 row->new Menus.Card("profile-log.name","offline",TagResolver.resolver(
                         Placeholder.unparsed("account",account.name()),
                         Placeholder.unparsed("name",row.name()),
@@ -64,7 +66,7 @@ final class ProfileHistory {
     }
 
     private void sessions() {
-        show("sessions",()->app.profiles.completedSessions(account.id()),
+        show("sessions",()->app.profiles.completedSessions(account.id()),app.profiles::retained,
                 row->row.server()+" "+time(row.started())+" "+time(row.ended()),
                 row->new Menus.Card("profile-log.session","dates",TagResolver.resolver(
                         Placeholder.unparsed("account",account.name()),

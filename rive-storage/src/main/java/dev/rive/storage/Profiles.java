@@ -4,17 +4,26 @@ import dev.rive.api.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.sql.*;
 
 public final class Profiles implements ProfileService, RiveAPI {
     private final Database db;
     private final Observations observations;
     private final boolean network;
+    private final ProfileRetention retention;
+    private final LongSupplier clock;
     public Profiles(Database db) {this(db,false);}
-    public Profiles(Database db,boolean network) {
+    public Profiles(Database db,boolean network) {this(db,network,ProfileRetention.KEEP_ALL);}
+    public Profiles(Database db,boolean network,ProfileRetention retention) {
+        this(db,network,retention,System::currentTimeMillis);
+    }
+    Profiles(Database db,boolean network,ProfileRetention retention,LongSupplier clock) {
         this.db=db;
         this.network=network;
-        observations=new Observations(db,System::currentTimeMillis);
+        this.retention=retention;
+        this.clock=clock;
+        observations=new Observations(db,clock);
     }
     public Observations observations() { return observations; }
     @Override public ProfileService profiles() { return this; }
@@ -39,18 +48,27 @@ public final class Profiles implements ProfileService, RiveAPI {
     public record NameChange(String name,long recorded) {}
     public record CompletedSession(String server,long started,long ended) {}
 
+    public CompletableFuture<Integer> purgeExpiredHistory() {
+        if (!retention.enabled()) return CompletableFuture.completedFuture(0);
+        return db.write(tx->retention.purge(tx,clock.getAsLong()));
+    }
+
+    // Apply the same boundary when paging an already loaded menu.
+    public boolean retained(NameChange name) {return name.recorded()>=retention.nameCutoff(clock.getAsLong());}
+    public boolean retained(CompletedSession session) {return session.ended()>=retention.sessionCutoff(clock.getAsLong());}
+
     /** Bounded, single-account history for the in-game viewer. Never expose session tokens. */
     public CompletableFuture<List<NameChange>> names(UUID id) {
-        return db.read(tx->List.copyOf(tx.rows(
-                "SELECT username,recorded FROM username_history WHERE player=? ORDER BY recorded DESC LIMIT 100",
-                r->new NameChange(r.getString(1),r.getLong(2)),id)));
+        return db.read(tx->tx.rows(
+                "SELECT username,recorded FROM username_history WHERE player=? AND recorded>=? ORDER BY recorded DESC LIMIT 100",
+                r->new NameChange(r.getString(1),r.getLong(2)),id,retention.nameCutoff(clock.getAsLong())));
     }
 
     public CompletableFuture<List<CompletedSession>> completedSessions(UUID id) {
-        return db.read(tx->List.copyOf(tx.rows(
-                "SELECT server_name,started,ended FROM player_sessions WHERE player=? AND ended IS NOT NULL "
+        return db.read(tx->tx.rows(
+                "SELECT server_name,started,ended FROM player_sessions WHERE player=? AND ended>=? "
                         +"ORDER BY started DESC,id DESC LIMIT 100",
-                r->new CompletedSession(r.getString(1),r.getLong(2),r.getLong(3)),id)));
+                r->new CompletedSession(r.getString(1),r.getLong(2),r.getLong(3)),id,retention.sessionCutoff(clock.getAsLong())));
     }
 
     public CompletableFuture<UUID> resolve(String key) {

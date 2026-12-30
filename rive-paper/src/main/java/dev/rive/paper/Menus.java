@@ -242,6 +242,11 @@ final class Menus implements Listener {
     // Build only the visible page. A drill-down can return to its exact search and page.
     <T> void cards(Routes.Call call,String key,List<T> choices,Function<T,String> search,
                    Runnable guard,Function<T,Card> render,Runnable parent) {
+        cards(call,key,choices,search,entry->true,guard,render,parent);
+    }
+
+    <T> void cards(Routes.Call call,String key,List<T> choices,Function<T,String> search,Predicate<T> visible,
+                   Runnable guard,Function<T,Card> render,Runnable parent) {
         var rows=List.copyOf(choices);
         new Directory<T>(call,key,parent) {
             @Override void check() {
@@ -249,7 +254,7 @@ final class Menus implements Listener {
                 guard.run();
             }
             @Override MenuDirectory.Page<T> page(MenuDirectory cursor) {
-                return cursor.slice(rows,layout,search,entry->true);
+                return cursor.slice(rows,layout,search,visible);
             }
             @Override void populate(View view,List<T> entries,MenuDirectory cursor) {
                 int slot=0;

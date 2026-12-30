@@ -15,7 +15,7 @@ import java.util.logging.*;
 
 public final class Database implements AutoCloseable {
     @FunctionalInterface public interface Work<T> { T run(Sql tx) throws SQLException; }
-    static final int SCHEMA_VERSION=21;
+    static final int SCHEMA_VERSION=22;
     private final Settings settings;
     private final Logger logger;
     private static final int QUEUE_CAPACITY=1024;

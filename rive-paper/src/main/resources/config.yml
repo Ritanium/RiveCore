@@ -9,6 +9,10 @@ locale: en_US
 profile-history:
   names: true
   sessions: true
+  # Zero keeps all history. Positive values permanently delete older records across the shared database.
+  # Set each window independently in whole days (1 to 36500). Back up before enabling.
+  name-retention-days: 0
+  session-retention-days: 0
 disabled-commands: []
 aliases:
   rivecore: [rive]

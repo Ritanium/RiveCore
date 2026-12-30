@@ -36,6 +36,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Menus menus;
     volatile boolean ready;
     private volatile boolean stopping;
+    private CompletableFuture<Integer> historyCleanup;
     private record Session(long started,CompletableFuture<UUID> token) {}
     private final Map<UUID,Session> sessions = new HashMap<>();
     private final Set<CompletableFuture<?>> closing=ConcurrentHashMap.newKeySet();
@@ -45,7 +46,9 @@ public final class RiveCore extends JavaPlugin implements Listener {
         try {
             cfg = new Config(this);
             db = new Database(cfg.settings, getLogger());
-            profiles = new Profiles(db,cfg.enabled("network"));
+            var retention=new ProfileRetention(cfg.root.getInt("profile-history.name-retention-days",0),
+                    cfg.root.getInt("profile-history.session-retention-days",0));
+            profiles = new Profiles(db,cfg.enabled("network"),retention);
             audit = new AuditTrail(db);
             staffLogin = new StaffLogin(this);
             routes = new Routes(this);
@@ -99,6 +102,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
                     if (ready) profiles.observations().poll(permissions!=null,discipline!=null)
                             .exceptionally(ex->{getLogger().warning("Expiry notifications delayed");return null;});
                 },20L,20L);
+                if (cfg.enabled("profiles") && retention.enabled())
+                    Bukkit.getScheduler().runTaskTimer(this,this::cleanHistory,1200L,1200L);
                 ready = true;
                 if (network!=null) network.start();
                 services.register(RiveAPI.class,profiles,this,ServicePriority.Normal);
@@ -107,6 +112,15 @@ public final class RiveCore extends JavaPlugin implements Listener {
             }));
         } catch (RuntimeException ex) { failed(ex); }
     }
+    private void cleanHistory() {
+        if (!ready || transfers.busy() || historyCleanup!=null && !historyCleanup.isDone()) return;
+        var logger=getLogger();
+        historyCleanup=profiles.purgeExpiredHistory().whenComplete((removed,error)->{
+            if (error!=null) logger.warning("Profile history cleanup failed, retrying next minute");
+            else if (removed>0) logger.info("Expired "+removed+" profile history records");
+        });
+    }
+
     void failed(Throwable ex) {
         if (integrations!=null) integrations.notify("admin.error","");
         ready = false;

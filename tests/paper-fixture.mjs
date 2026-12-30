@@ -5,7 +5,7 @@ import {once} from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export function paperFixture(prefix,accounts) {
+export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false}={}) {
   assert.ok(['decision','profile'].includes(prefix))
   assert.ok(accounts.length>=1 && accounts.length<=12)
   assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
@@ -20,6 +20,19 @@ export function paperFixture(prefix,accounts) {
   }
   fs.mkdirSync(dir+'/plugins')
   fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
+  if (retention) {
+    const config=fs.readFileSync('rive-paper/src/main/resources/config.yml','utf8')
+    assert.match(config,/^  name-retention-days: 0$/m)
+    assert.match(config,/^  session-retention-days: 0$/m)
+    fs.mkdirSync(dir+'/plugins/RiveCore')
+    fs.writeFileSync(dir+'/plugins/RiveCore/config.yml',config.replace('name-retention-days: 0','name-retention-days: 1')
+      .replace('session-retention-days: 0','session-retention-days: 2'))
+    if (disableProfiles) {
+      const modules=fs.readFileSync('rive-paper/src/main/resources/modules.yml','utf8')
+      assert.match(modules,/^profiles: true$/m)
+      fs.writeFileSync(dir+'/plugins/RiveCore/modules.yml',modules.replace('profiles: true','profiles: false'))
+    }
+  }
   fs.writeFileSync(dir+'/whitelist.json',JSON.stringify(accounts))
   fs.writeFileSync(dir+'/server.properties',`server-ip=127.0.0.1
 server-port=25584

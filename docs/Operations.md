@@ -18,6 +18,23 @@ The default SQLite database uses one pooled connection. Store it on local disk. 
 
 Stop all writers and take a backup before upgrading. With SQLite copy the closed database and its sidecars. Use pg_dump with pg_restore, mariadb-dump with mariadb, or mysqldump with mysql for remote storage. Restore into an empty database and verify counts plus a test user's history before switching over. Run schema creation on one instance first. MySQL-family DDL can implicitly commit. In case of a failed upgrade restore the backup and previous JAR together before retrying. Never edit schema_versions to bypass a failed migration.
 
+### Profile history retention
+
+Both windows default to zero, including on upgrades with no `profile-history` section. Zero keeps all rows for that history. To opt in, edit the existing section in Paper's `config.yml` and restart. The following example permanently removes name observations older than 90 days and completed sessions older than 30 days.
+
+```yaml
+profile-history:
+  names: true
+  sessions: true
+  name-retention-days: 90
+  session-retention-days: 30
+```
+
+- Each window accepts an integer from 0 to 36500. A day is 24 hours. Name history uses the time of the observation. Sessions use logout time. Entries exactly at the cutoff remain visible. Menu queries, searches and page changes filter expired entries even when cleanup is behind. Items already sent to an open inventory can remain visible until it refreshes or closes.
+- A Paper backend with the profiles module and either window enabled checks once every 1,200 ticks, about one minute at 20 TPS. Each pass removes at most 100 expired rows per enabled table, oldest first. A busy migration or pending sweep delays the next pass. Failures roll back the batch and retry on a later pass. Monitor aggregate removal counts and warnings. Large backlogs take multiple passes.
+- Back up the database, stop all writers and migrate one instance to schema 22 before starting the others. The upgrade builds two expiry indexes. Allow time and disk space for large histories. Use matching windows and synchronized clocks across all Paper servers. Each enabled backend can remove records from the **entire shared database**. A shorter window on one server irreversibly affects the others. Setting a window back to zero stops cleanup for that history on that server after a restart. Disabling the profiles module also stops the local timer. Recover deleted history only from a protected backup.
+- `names` and `sessions` control menu access independently of retention. The current account name, first join, last seen, cumulative playtime, unclosed sessions, network presence and audit records remain separate. An account may have no name history after cleanup. This policy does not remove names stored in other tables, logs, exports or backups. Plan those separately.
+
 ### Offline recovery rehearsal
 
 1. Stop Paper backends, the web process and any other writers. Keep the matching plugin builds, SQL driver versions, configuration, worlds and secrets available in protected storage. Restrict access to backups like the live database. Record the schema version, row counts and representative profile, grant, balance and case IDs.

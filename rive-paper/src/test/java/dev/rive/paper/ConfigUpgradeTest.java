@@ -18,6 +18,18 @@ class ConfigUpgradeTest {
         for (String section:List.of("false","{sessions: 'false'}","{name: false}","{names: 0}"))
             assertThrows(IllegalArgumentException.class,()->ConfigUpgrade.parse(bytes(root+section)));
     }
+    @Test void historyRetentionRequiresExplicitWholeDaysAndDefaultsToKeepingRecords() throws Exception {
+        String root="version: 2\nserver: hub\ngenerate-reference: true\n";
+        var old=ConfigUpgrade.parse(bytes(root));
+        assertEquals(0,old.getInt("profile-history.name-retention-days"));
+        assertEquals(0,old.getInt("profile-history.session-retention-days"));
+        String policy=root+"profile-history: ";
+        var config=ConfigUpgrade.parse(bytes(policy+"{name-retention-days: 36500, session-retention-days: 0}"));
+        assertEquals(36500,config.getInt("profile-history.name-retention-days"));
+        for (String value:List.of("-1","36501","3.5","true","'30'","[1]"))
+            for (String key:List.of("name-retention-days","session-retention-days"))
+                assertThrows(IllegalArgumentException.class,()->ConfigUpgrade.parse(bytes(policy+"{"+key+": "+value+"}")));
+    }
     @Test void translationsAreValidatedBeforeUse() throws Exception {
         var english=Config.translations("version: 1\nline: 'default'\n");
         var local=Config.translations("version: 1\nprefix: 'Hallo'\n");

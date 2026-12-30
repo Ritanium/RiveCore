@@ -14,7 +14,9 @@ const accounts=[
 const [reviewer,issuer]=accounts.map(a=>a.uuid)
 const subject=randomUUID()
 const interruptionsOnly=process.argv.includes('--interruptions')
-const {dir,server,ready,stop}=paperFixture('decision',accounts)
+const disableProfiles=process.argv.includes('--retention-disabled')
+const retention=disableProfiles || process.argv.includes('--retention')
+const {dir,server,ready,stop}=paperFixture('decision',accounts,{retention,disableProfiles})
 let db
 const clients=[]
 const consoleCommand=command=>server.stdin.write('rivecore:'+command+'\n')
@@ -81,6 +83,7 @@ async function join(name) {
 async function run() {
   await until(ready,'Paper startup',120000)
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
+  if (retention) return checkRetention()
   for (const {uuid} of accounts) {
     const rank=uuid===reviewer?'senior_moderator':'moderator'
     consoleCommand('ogrant '+uuid+' '+rank+' permanent scope=local fixture')
@@ -565,6 +568,66 @@ async function guardPrompts(a,b,audits) {
   assert.equal(record().revoked_at,0)
   assert.equal(audits('appeal.deny'),1)
   console.log('Appeal denial recorded without revoking the warning')
+}
+
+async function gameTicks() {
+  let response=''
+  function collect(chunk) { response=(response+chunk).slice(-8192) }
+  server.stdout.on('data',collect)
+  try {
+    server.stdin.write('minecraft:time query gametime\n')
+    return Number(await until(()=>stripVTControlCharacters(response).match(/The (?:game )?time is (\d+)/)?.[1],'game ticks'))
+  } finally {server.stdout.off('data',collect)}
+}
+
+async function checkRetention() {
+  await permission(reviewer,'command.profile')
+  const a=await join(accounts[0].name)
+  const active=()=>one('SELECT id FROM player_sessions WHERE player=? AND ended IS NULL',reviewer)?.id
+  const token=await until(active,'open session')
+  const profile=()=>one('SELECT * FROM players WHERE id=?',reviewer)
+  const original=profile()
+  const now=Date.now(),day=86400000
+  const old=randomUUID(),recent=randomUUID()
+  const fixture=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{timeout:1800})
+  try {
+    fixture.prepare('INSERT INTO username_history VALUES (?,?,?)').run(reviewer,'OldAlias',now-1.5*day)
+    const add=fixture.prepare('INSERT INTO player_sessions VALUES (?,?,?,?,?)')
+    add.run(old,reviewer,'oldserver',now-4*day,now-3*day)
+    add.run(recent,reviewer,'recentserver',now-3*day,now-1.5*day)
+  } finally {fixture.close()}
+  const expiredName=()=>one('SELECT 1 FROM username_history WHERE player=? AND username=?',reviewer,'OldAlias')
+  const session=id=>one('SELECT 1 FROM player_sessions WHERE id=?',id)
+  if (disableProfiles) {
+    const target=await gameTicks()+1250
+    const deadline=Date.now()+100000
+    await pause(63000)
+    while (await gameTicks()<target) {
+      assert.ok(Date.now()<deadline,'expected a full maintenance interval')
+      await pause(2000)
+    }
+    assert.ok(expiredName() && session(old) && session(recent))
+    assert.equal(active(),token)
+    console.log('Disabled profiles module preserved all history through a full cleanup interval')
+    return
+  }
+  a.command('profile --menu')
+  await a.click('Player profile','Name history',45)
+  await until(()=>a.menu.matches('Name history',['RiveTest']),'retained names')
+  a.menu.expect('Name history',[],['OldAlias'])
+  await a.click('Name history','Back',51)
+  await a.click('Player profile','Session history',53)
+  await until(()=>a.menu.matches('Session history',['recentserver']),'retained sessions')
+  a.menu.expect('Session history',[],['oldserver',token])
+  assert.ok(expiredName() && session(old),'check visibility before the first scheduled sweep')
+  await until(()=>!expiredName() && !session(old),'scheduled profile retention',90000)
+  assert.ok(session(recent))
+  assert.equal(active(),token)
+  assert.deepEqual(profile(),original)
+  a.leave()
+  await until(()=>!active(),'logout after sweep')
+  assert.ok(session(token))
+  console.log('Profile windows, pre-cleanup filtering, scheduled cleanup, current profile and logout passed')
 }
 
 async function profileHistory(a,b) {

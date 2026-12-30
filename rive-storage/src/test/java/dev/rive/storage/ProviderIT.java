@@ -130,6 +130,32 @@ class ProviderIT {
             assertTrue(paper.read(tx->tx.first("SELECT 1 FROM web_sessions WHERE actor=?",r->true,actor.id())).join().isEmpty());
         }
     }
+    @Test void historyCleanupRespectsBothBoundariesAndNeverRemovesOpenSessions() {
+        try (var db=open("hub")) {
+            var player=UUID.randomUUID();
+            var open=UUID.randomUUID();
+            // Roll back the entire fixture including the sweep, even when the same test DB is reused.
+            db.preview(tx->{
+                tx.update("INSERT INTO players VALUES (?,?,?,?,?,?)",player,"Current","current",1,2,3);
+                for (long time=1;time<=4;time++) {
+                    tx.update("INSERT INTO username_history VALUES (?,?,?)",player,"Test",time);
+                    tx.update("INSERT INTO player_sessions VALUES (?,?,?,?,?)",UUID.randomUUID(),player,"game",0,time+86_400_000L);
+                }
+                tx.update("INSERT INTO player_sessions VALUES (?,?,?,?,NULL)",open,player,"hub",0);
+                var retention=new ProfileRetention(2,1);
+                retention.purge(tx,172_800_003L);
+                assertEquals(List.of(3L,4L),tx.rows("SELECT recorded FROM username_history WHERE player=? ORDER BY recorded",
+                        r->r.getLong(1),player));
+                assertEquals(List.of(86_400_003L,86_400_004L),tx.rows(
+                        "SELECT ended FROM player_sessions WHERE player=? AND ended IS NOT NULL ORDER BY ended",
+                        r->r.getLong(1),player));
+                assertTrue(tx.first("SELECT id FROM player_sessions WHERE id=? AND ended IS NULL",r->true,open).isPresent());
+                return null;
+            }).join();
+            assertTrue(new Profiles(db).find(player).join().isEmpty());
+        }
+    }
+
     @Test void migrationsAndCrossPoolConsistency() throws Exception {
         try (var primary=open("hub");var other=open("game")) {
             assertEquals(Database.SCHEMA_VERSION,primary.read(tx->tx.first("SELECT MAX(version_no) FROM schema_versions",r->r.getInt(1)).orElseThrow()).join());

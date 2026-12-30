@@ -1,5 +1,6 @@
 package dev.rive.paper;
 
+import dev.rive.storage.ProfileRetention;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -27,9 +28,15 @@ final class ConfigUpgrade {
         if (yaml.contains("profile-history")) {
             var history=yaml.getConfigurationSection("profile-history");
             if (history==null) throw new IllegalArgumentException("profile-history");
-            for (var key:history.getKeys(false))
-                if (!Set.of("names","sessions").contains(key) || !history.isBoolean(key))
-                    throw new IllegalArgumentException("profile-history."+key);
+            for (var key:history.getKeys(false)) {
+                boolean valid=switch (key) {
+                    case "names","sessions" -> history.isBoolean(key);
+                    case "name-retention-days","session-retention-days" -> history.isInt(key)
+                            && history.getInt(key)>=0 && history.getInt(key)<=ProfileRetention.MAX_DAYS;
+                    default -> false;
+                };
+                if (!valid) throw new IllegalArgumentException("profile-history."+key);
+            }
         }
         if (yaml.contains("disabled-commands")) labels(yaml.get("disabled-commands"));
         for (String section:List.of("aliases","usage")) {
