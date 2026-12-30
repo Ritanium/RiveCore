@@ -1,9 +1,8 @@
 // Protocol 779, disposable direct Paper fixture only. See docs/Menus.md for the required data.
 import assert from 'node:assert/strict'
 
-export function menuCheck(name,proxy,read,num,send,scenario) {
-  assert.ok(!proxy && name==='RiveTest','Use only the direct RiveTest fixture')
-  let screen,complete=false
+export function menuWindow(read,num,send) {
+  let screen
   function receive(id,body) {
     if (id===61) {
       const [window,length]=read(body)
@@ -28,9 +27,18 @@ export function menuCheck(name,proxy,read,num,send,scenario) {
     // Pickup, quick move or hotbar swap. The fixture never predicts any item transfer.
     send(18,num(screen.window),num(screen.state),Buffer.from([0,slot,button]),num(mode),num(0),Buffer.from([0]))
   }
+  function closed() {assert.ok(!screen,'Expected closed menu')}
+  function matches(title,include=[]) {
+    return screen?.title.includes(title) && screen.state!==null && include.every(value=>screen.items.includes(value))
+  }
+  return {receive,expect,click,closed,matches,isClosed:()=>!screen}
+}
+
+export function menuCheck(name,proxy,{expect,click,closed},scenario) {
+  assert.ok(!proxy && name==='RiveTest','Use only the direct RiveTest fixture')
+  let complete=false
   function first() {expect('Homes',['home00','home44','Next','Search'],['home45','Previous'])}
   function second() {expect('Homes',['home45','home46','Previous'],['home00','Next'])}
-  function closed() {assert.ok(!screen,'Expected closed menu')}
   const steps=scenario==='--reviews'?[
     'rivecore:punishments SecondTest',
     ()=>{expect('History',['review fixture']);click(0)},
@@ -62,5 +70,5 @@ export function menuCheck(name,proxy,read,num,send,scenario) {
     ()=>{expect('Kits',['No entries to display']);click(49)},
     ()=>{closed();complete=true;console.log('Menu interaction checks passed')}
   ]
-  return {receive,steps,finished:()=>complete}
+  return {steps,finished:()=>complete}
 }

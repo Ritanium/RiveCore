@@ -191,6 +191,52 @@ class CaseManagementTest {
         assertEquals("ban",service.escalate(reviewer,player,spam,false,null).join().kind());
     }
 
+    @Test void evidenceConfirmationsBindCaseLinksAndCurrentAuthority() {
+        var item=service.issue(reviewer,player,"warn",0,"hub",false,"initial").join();
+        var draft=service.reviewEvidence(item.id()).join();
+        String url="https://example.invalid/fixture";
+        assertThrows(UnsupportedOperationException.class,()->draft.links().add(url));
+        var edited=service.edit(reviewer,item,"keep","new reason").join();
+        assertConflict(draft,url);
+        var ready=service.reviewEvidence(item.id()).join();
+        allow("evidence",false);
+        var denied=assertThrows(CompletionException.class,()->service.confirmEvidence(reviewer,ready,url).join());
+        assertEquals("denied",denied.getCause().getMessage());
+        allow("evidence",true);
+        assertEquals(url,service.confirmEvidence(reviewer,ready,url).join());
+        assertConflict(ready,url);
+        assertConflict(ready,url+"/other");
+        var prior=service.reviewEvidence(item.id()).join();
+        service.revokeCase(reviewer,edited,"resolved").join();
+        assertConflict(prior,url+"/stale");
+        assertEquals(List.of(url),service.evidence(item.id()).join());
+        assertEquals(1,db.read(tx->tx.first("SELECT COUNT(*) FROM audit_logs WHERE action_name='punish.evidence'",
+                r->r.getInt(1)).orElseThrow()).join());
+    }
+
+    @Test void unseenAppendsAlsoInvalidateReviewedEvidence() {
+        var item=service.issue(reviewer,player,"warn",0,"hub",false,"initial").join();
+        String url="https://example.invalid/fixture";
+        db.write(tx->{
+            for (int i=0;i<50;i++) tx.update("INSERT INTO punishment_evidence VALUES (?,?,?,?,?)",
+                    UUID.randomUUID(),item.id(),staff,url,100L+i);
+            return null;
+        }).join();
+        var prior=service.reviewEvidence(item.id()).join();
+        db.write(tx->tx.update("INSERT INTO punishment_evidence VALUES (?,?,?,?,?)",
+                UUID.randomUUID(),item.id(),staff,url+"/older",1L)).join();
+        var current=service.reviewEvidence(item.id()).join();
+        assertEquals(50,prior.links().size());
+        assertEquals(prior.links(),current.links());
+        assertEquals(51,current.total());
+        assertConflict(prior,url+"/stale");
+    }
+
+    private void assertConflict(Moderation.EvidenceReview review,String url) {
+        var error=assertThrows(CompletionException.class,()->service.confirmEvidence(reviewer,review,url).join());
+        assertEquals("conflict",error.getCause().getMessage());
+    }
+
     @Test void evidenceIsValidatedAndAuditedWithoutTheLink() {
         var item = service.issue(reviewer,player,"warn",0,"hub",false,"spam").join();
         for (String link : List.of("http://example.com/","https://a:b@example.com/","https:/example.com/"))

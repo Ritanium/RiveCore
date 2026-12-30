@@ -79,6 +79,28 @@ class ProviderIT {
             assertTrue(hub.read(tx->tx.first("SELECT 1 FROM imports WHERE id=?",r->true,pending.digest())).join().isEmpty());
         }
     }
+    @Test void onlyOneConcurrentEvidenceConfirmationCommitsAcrossPools() {
+        try (var primary=open("hub");var other=open("game")) {
+            var left=new Moderation(primary,new Access(primary,List.of()));
+            var right=new Moderation(other,new Access(other,List.of()));
+            var item=left.issue(Actor.CONSOLE,UUID.randomUUID(),"warn",0,"*",false,"fixture").join();
+            var a=left.reviewEvidence(item.id()).join();
+            var b=right.reviewEvidence(item.id()).join();
+            assertEquals(a,b);
+            var first=left.confirmEvidence(Actor.CONSOLE,a,"https://example.invalid/left");
+            var second=right.confirmEvidence(Actor.CONSOLE,b,"https://example.invalid/right");
+            var committed=new ArrayList<String>();
+            for (var request:List.of(first,second)) {
+                try {committed.add(request.join());}
+                catch (CompletionException denied) {assertEquals("conflict",denied.getCause().getMessage());}
+            }
+            assertEquals(1,committed.size());
+            assertEquals(committed,right.evidence(item.id()).join());
+            assertEquals(1,primary.read(tx->tx.first(
+                    "SELECT COUNT(*) FROM audit_logs WHERE action_name='punish.evidence' AND subject_id=?",
+                    r->r.getInt(1),item.id()).orElseThrow()).join());
+        }
+    }
     @Test void portalPrivilegesDoNotTransferToOldCredentialsAcrossPools() {
         try (var paper=open("hub");var panel=open("panel")) {
             var access=new Access(paper,List.of());

@@ -1,0 +1,277 @@
+// Run from the repository root. Requires an already accepted, cached Paper 26.4.1 fixture.
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {randomUUID} from 'node:crypto'
+import {once} from 'node:events'
+import fs from 'node:fs'
+import path from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
+import {setTimeout as pause} from 'node:timers/promises'
+import {connect} from './client.mjs'
+
+const accounts=[
+  {name:'RiveTest',uuid:'bb5f4590-d8e9-3b38-a12f-0947cf4bc540'},
+  {name:'SecondTest',uuid:'dc9b6354-99fb-32f8-9d1c-f70bbea9ccfb'}
+]
+const [reviewer,issuer]=accounts.map(a=>a.uuid)
+const subject=randomUUID()
+assert.ok(!Object.keys(process.env).some(k=>k.startsWith('RIVE_TEST_')),
+  'Clear test client overrides before running the isolated decision fixture')
+const cache='.work/server'
+assert.match(fs.readFileSync(cache+'/eula.txt','utf8'),/^eula=true\s*$/m,'Use an already accepted private Paper fixture')
+const dir=fs.mkdtempSync('.work/decision-')
+console.log('Private fixture',dir)
+for (const file of ['eula.txt','cache/mojang_26.4.1.jar']) {
+  fs.mkdirSync(path.dirname(dir+'/'+file),{recursive:true})
+  fs.copyFileSync(cache+'/'+file,dir+'/'+file)
+}
+fs.mkdirSync(dir+'/plugins')
+fs.copyFileSync('rive-paper/build/libs/RiveCore.jar',dir+'/plugins/RiveCore.jar')
+fs.writeFileSync(dir+'/whitelist.json',JSON.stringify(accounts))
+fs.writeFileSync(dir+'/server.properties',`server-ip=127.0.0.1
+server-port=25584
+online-mode=false
+enforce-secure-profile=false
+white-list=true
+enforce-whitelist=true
+enable-query=false
+enable-rcon=false
+management-server-enabled=false
+network-compression-threshold=-1
+level-type=minecraft:flat
+generator-settings={"layers":[{"height":1,"block":"minecraft:bedrock"},{"height":2,"block":"minecraft:dirt"},{"height":1,"block":"minecraft:grass_block"}],"biome":"minecraft:plains"}
+generate-structures=false
+difficulty=peaceful
+view-distance=3
+simulation-distance=3
+spawn-protection=0
+max-players=2
+`)
+const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('RIVE_')))
+const log=fs.createWriteStream(dir+'/server.log')
+const server=spawn('java',['-Xmx1600m','-XX:ActiveProcessorCount=4','-jar',path.resolve('.work/paper.jar'),'--nogui'],{cwd:dir,env})
+const exited=once(server,'exit')
+let ready=false,db
+const clients=[]
+server.stdout.pipe(log,{end:false})
+server.stderr.pipe(log,{end:false})
+let startup=''
+server.stdout.on('data',chunk=>{
+  if (!ready) {
+    startup=(startup+chunk).slice(-8192)
+    ready=startup.includes('[RiveCore] RiveCore ready on local')
+  }
+})
+const consoleCommand=command=>server.stdin.write('rivecore:'+command+'\n')
+const one=(query,...params)=>db.prepare(query).get(...params)
+async function until(check,description,limit=6500) {
+  const deadline=Date.now()+limit
+  do {
+    assert.equal(server.exitCode,null,'Paper stopped. See the private fixture log')
+    const value=check()
+    if (value) return value
+    await pause(60)
+  } while(Date.now()<deadline)
+  throw Error('Timed out waiting for '+description)
+}
+async function permission(id,node,value=true) {
+  consoleCommand('permission user '+id+' set rivecore.'+node+' '+value)
+  await until(()=>one("SELECT allowed FROM permission_rules WHERE kind='user' AND owner_id=? AND node=?",id,'rivecore.'+node)?.allowed===Number(value),node)
+}
+async function join(name) {
+  let ready=false
+  const inbox=[]
+  const client=connect(name,{joined:()=>{ready=true},message:text=>inbox.push(text)})
+  clients.push(client)
+  await until(()=>ready,name+' login',25000)
+  const {menu}=client
+  function command(value) {
+    inbox.length=0
+    client.command(value.startsWith('chat>')?value:'rivecore:'+value)
+  }
+  async function message(text) {
+    await until(()=>inbox.some(line=>line.includes(text)),name+' message '+text)
+    inbox.length=0
+  }
+  async function click(title,item,slot) {
+    await until(()=>menu.matches(title,[item]),name+' menu '+title+' / '+item)
+    inbox.length=0
+    menu.click(slot)
+    await until(()=>!menu.matches(title,[item]),name+' leaving '+title)
+  }
+  return {command,click,message,menu}
+}
+async function run() {
+  await until(()=>ready,'Paper startup',120000)
+  db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
+  for (const {uuid} of accounts) {
+    consoleCommand('ogrant '+uuid+' moderator permanent scope=local fixture')
+    await until(()=>one('SELECT 1 FROM rank_grants WHERE player=?',uuid),'moderator grant')
+    for (const node of ['punishment.warn','punishment.history','punishment.edit','punishment.evidence',
+        'command.claimreport','command.assignreport','command.closereport','command.reports']) await permission(uuid,node)
+  }
+  for (const node of ['punishment.revoke','punishment.appeal.review'])
+    await permission(reviewer,node)
+  const a=await join(accounts[0].name)
+  const b=await join(accounts[1].name)
+  b.command('warn '+subject+' test warning')
+  const id=await until(()=>one('SELECT id FROM punishments WHERE player=?',subject)?.id,'local warning')
+  const current=()=>one('SELECT * FROM punishments WHERE id=?',id)
+  const audits=action=>one('SELECT COUNT(*) AS n FROM audit_logs WHERE action_name=?',action).n
+  const conflict='State changed or already exists'
+  const cancel=()=>a.click('Confirm','Cancel',49)
+  const confirm=()=>a.click('Confirm',id,0)
+  async function edit(reason) {
+    a.command('editpunishment '+id)
+    await a.click('Choose duration','Keep current expiry',0)
+    await a.message('Enter a reason')
+    a.command('chat>'+reason)
+    await until(()=>a.menu.matches('Confirm',[reason]),'edit preview')
+  }
+  await edit('cancelled edit')
+  await cancel()
+  assert.equal(current().reason,'test warning')
+  await edit('stale edit')
+  b.command('editpunishment '+id+' keep parallel edit')
+  await b.message('Updated case')
+  await confirm()
+  await a.message(conflict)
+  assert.equal(current().reason,'parallel edit')
+  assert.equal(audits('punish.edit'),1)
+  await edit('approved edit')
+  await confirm()
+  await a.message('Updated case')
+  assert.equal(current().reason,'approved edit')
+  assert.equal(audits('punish.edit'),2)
+  console.log('Case edit cancellation, conflict and commit passed')
+
+  const evidence=()=>one('SELECT COUNT(*) AS n FROM punishment_evidence WHERE punishment=?',id).n
+  async function prompt() {
+    a.command('evidence '+id)
+    await a.click('Evidence','Add evidence',0)
+    await a.message('Enter one HTTPS link')
+  }
+  const url='https://example.invalid/fixture'
+  async function add(suffix) {
+    await prompt()
+    a.command('chat>'+url+suffix)
+    await until(()=>a.menu.matches('Confirm',[url+suffix]),'evidence preview')
+  }
+  await add('/cancel')
+  await cancel()
+  assert.equal(evidence(),0)
+  await add('/stale')
+  b.command('evidence '+id+' '+url+'/other')
+  await b.message('Evidence saved')
+  await confirm()
+  await a.message(conflict)
+  assert.equal(evidence(),1)
+  await add('/reviewed')
+  await confirm()
+  await a.message('Evidence saved')
+  assert.equal(evidence(),2)
+  assert.equal(audits('punish.evidence'),2)
+  assert.equal(one("SELECT COUNT(*) AS n FROM audit_logs WHERE action_name='punish.evidence' AND new_value LIKE '%example.invalid%'").n,0)
+  await prompt()
+  await permission(reviewer,'punishment.evidence',false)
+  // Wait for the local permission attachment to reflect the console change.
+  await pause(900)
+  a.command('chat>'+url+'/revoked')
+  await a.message('Access denied')
+  a.menu.closed()
+  assert.equal(evidence(),2)
+  assert.equal(audits('command.evidence'),1)
+  console.log('Evidence cancellation, conflict, commit and revocation passed')
+
+  consoleCommand('appeal '+id+' synthetic submission')
+  const appeal=()=>one('SELECT * FROM punishment_appeals WHERE punishment=?',id)
+  await until(()=>appeal()?.decision==='PENDING','appeal submission')
+  async function review(response) {
+    a.command('appeals')
+    await a.click('Pending appeals',id,0)
+    await a.click('Review appeal','Approve and revoke',0)
+    await a.message('Enter a response')
+    a.command('chat>'+response)
+    await until(()=>a.menu.matches('Confirm',[response]),'appeal preview')
+  }
+  await review('cancelled decision')
+  await cancel()
+  assert.equal(appeal().decision,'PENDING')
+  await review('stale decision')
+  b.command('editpunishment '+id+' keep changed before appeal')
+  await b.message('Updated case')
+  await confirm()
+  await a.message(conflict)
+  assert.equal(appeal().decision,'PENDING')
+  assert.equal(current().revoked_at,0)
+  await review('final decision')
+  await confirm()
+  await a.message('Recorded decision')
+  assert.equal(appeal().decision,'APPROVED')
+  assert.equal(appeal().reviewed_by,reviewer)
+  assert.equal(appeal().resolution,'final decision')
+  assert.equal(current().revoked_by,reviewer)
+  assert.equal(audits('punish.appeal'),1)
+  console.log('Appeal cancellation, conflict and atomic revocation passed')
+
+  consoleCommand('request decision fixture')
+  const ticket=()=>one('SELECT * FROM reports WHERE reason=?','decision fixture')
+  const report=await until(()=>ticket()?.id,'open ticket')
+  async function assign() {
+    a.command('reports')
+    await a.click('Reports','decision fixture',0)
+    await a.click('Ticket details','Assign to staff',1)
+    await a.click('Assign to staff','SecondTest',1)
+    await until(()=>a.menu.matches('Confirm',['SecondTest',report]),'assignment preview')
+  }
+  await assign()
+  await cancel()
+  assert.equal(ticket().assignee,'')
+  await assign()
+  b.command('claimreport '+report)
+  await until(()=>ticket().assignee===issuer,'concurrent claim')
+  await a.click('Confirm',report,0)
+  await a.message(conflict)
+  assert.equal(audits('report.assign'),0)
+  b.command('assignreport '+report+' '+reviewer)
+  await until(()=>ticket().assignee===reviewer,'delegation to first reviewer')
+  a.command('reports')
+  await a.click('Reports','decision fixture',0)
+  await a.click('Ticket details','Assign to staff',0)
+  await a.click('Assign to staff','SecondTest',0)
+  await a.click('Confirm',report,0)
+  await until(()=>ticket().assignee===issuer,'confirmed assignment')
+  assert.equal(audits('report.assign'),2)
+  assert.equal(ticket().resolved,0)
+  async function resolve(response) {
+    b.command('reports')
+    await b.click('Reports','decision fixture',0)
+    await b.click('Ticket details','Resolve ticket',1)
+    await b.message('Enter a resolution')
+    b.command('chat>'+response)
+    await until(()=>b.menu.matches('Confirm',[report,response]),'resolution preview')
+  }
+  await resolve('discard resolution')
+  await b.click('Confirm','Cancel',49)
+  assert.equal(ticket().resolved,0)
+  assert.equal(audits('report.resolve'),0)
+  await resolve('reviewed resolution')
+  await b.click('Confirm',report,0)
+  await until(()=>ticket().resolved>0,'resolution commit')
+  assert.equal(ticket().resolution,'reviewed resolution')
+  assert.equal(ticket().assignee,issuer)
+  assert.equal(audits('report.resolve'),1)
+  console.log('Ticket cancellation, claim conflict, assignment and resolution passed')
+}
+try {
+  await run()
+} finally {
+  clients.forEach(client=>client.close())
+  db?.close()
+  if (server.exitCode===null && server.stdin.writable) server.stdin.end('stop\n')
+  const timer=setTimeout(()=>server.kill(),30000)
+  const [code]=await exited
+  clearTimeout(timer)
+  log.end()
+  assert.equal(code,0,'Unexpected Paper exit')
+}

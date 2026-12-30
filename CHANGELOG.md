@@ -9,6 +9,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Added profile sessions, travel, kits, economy transactions, messages, staff duty, reports, chat formatting, tags, optional placeholders and network presence.
 - Added authenticated network messages, optional Redis delivery, SQL change polling, staff login factors, reviewed imports and optional Discord workflows.
 - Direct changes to policy root, editor access or matching user wildcards now retire pending editor links and active sessions for the affected account. Issue a fresh link after changing these rules.
+- Bound evidence confirmations to the reviewed case and link list. Staff prompts recheck authorization before showing a confirmation.
 - Added searchable home, warp and kit directories, configurable navigation and protection against stale loading results.
 - Added SQL queue diagnostics and fixed pending requests left unresolved during forced worker shutdown.
 - Added integration fixtures, isolated Compose services, a CI workflow and generated command, permission and dependency inventories.

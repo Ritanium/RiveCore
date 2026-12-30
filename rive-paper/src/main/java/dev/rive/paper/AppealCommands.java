@@ -54,11 +54,11 @@ final class AppealCommands {
             c.sensitiveMenu("appeal-review",id,appeals.find(c.actor(),id),row -> {
                 c.line(row.item());
                 c.say("appeal-message",row.message());
-                if (c.sender instanceof Player player) {
+                if (c.sender instanceof Player) {
                     var menus = app.menus;
                     menus.show(c,"appeal-review",List.of(
-                            new Menus.Button(menus.label("appeal-approve"),Material.LIME_DYE,() -> prompt(c,player,row,true)),
-                            new Menus.Button(menus.label("appeal-deny"),Material.RED_DYE,() -> prompt(c,player,row,false))));
+                            new Menus.Button(menus.label("appeal-approve"),Material.LIME_DYE,() -> prompt(c,row,true)),
+                            new Menus.Button(menus.label("appeal-deny"),Material.RED_DYE,() -> prompt(c,row,false))));
                 }
             });
             return;
@@ -72,12 +72,12 @@ final class AppealCommands {
         c.await(appeals.find(c.actor(),id),row -> decide(c,row,approve,response));
     }
 
-    private void prompt(Routes.Call c,Player player,Review row,boolean approve) {
+    private void prompt(Routes.Call c,Review row,boolean approve) {
         var menus = app.menus;
         String action = menus.label(approve ? "appeal-approve" : "appeal-deny");
-        menus.input(player,"appeal-response",response ->
-            menus.confirm(player,action+" "+row.item().id()+" "+Inputs.text(response),
-                    () -> c.safe(() -> decide(c,row,approve,response))));
+        menus.input(c,"appeal-response",response ->
+            menus.confirm(c,action+" "+row.item().id()+" "+Inputs.text(response),
+                    () -> decide(c,row,approve,response)));
     }
 
     private void decide(Routes.Call c,Review row,boolean approve,String response) {

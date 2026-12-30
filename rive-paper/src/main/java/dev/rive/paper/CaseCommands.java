@@ -66,19 +66,19 @@ final class CaseCommands {
     private void change(Routes.Call c, boolean edit) {
         UUID id = caseId(c);
         if (c.args.length==1) {
-            Player player = c.player();
+            c.player();
             c.require("rivecore.punishment.history");
             c.sensitiveMenu("case-info",id,store.details(id),result -> {
                 c.require("rivecore.punishment.history");
                 Case item = result.orElseThrow();
                 if (item.revokedAt()!=0) throw new IllegalArgumentException("conflict");
                 if (!item.scope().equals(app.db.server())) throw new IllegalArgumentException("denied");
-                if (!edit) { prompt(c,player,item,null); return; }
+                if (!edit) { prompt(c,item,null); return; }
                 var choices = new ArrayList<Menus.Button>();
-                choices.add(new Menus.Button(menus.label("case-keep"),Material.BOOK,() -> prompt(c,player,item,"keep")));
+                choices.add(new Menus.Button(menus.label("case-keep"),Material.BOOK,() -> prompt(c,item,"keep")));
                 if (item.active(System.currentTimeMillis(),app.db.server())) {
                     for (String duration : menus.config.getStringList("durations"))
-                        choices.add(new Menus.Button(duration,Material.CLOCK,() -> prompt(c,player,item,duration)));
+                        choices.add(new Menus.Button(duration,Material.CLOCK,() -> prompt(c,item,duration)));
                 }
                 menus.show(c,"time",choices);
             });
@@ -89,14 +89,15 @@ final class CaseCommands {
         c.await(store.details(id),result -> save(c,result.orElseThrow(),duration,reason));
     }
 
-    private void prompt(Routes.Call c,Player player,Case item,String duration) {
-        menus.input(player,"reason",input -> {
+    private void prompt(Routes.Call c,Case item,String duration) {
+        menus.input(c,"reason",input -> {
+            c.require("rivecore.punishment.history");
             String reason = Inputs.text(input);
             String action = duration==null ? menus.label("case-revoke") : menus.label("case-edit")+" "+duration;
-            menus.confirm(player,action+" "+item.id()+" "+reason,() -> c.safe(() -> {
+            menus.confirm(c,action+" "+item.id()+" "+reason,() -> {
                 c.require("rivecore.punishment.history");
                 save(c,item,duration,reason);
-            }));
+            });
         });
     }
 
@@ -110,23 +111,21 @@ final class CaseCommands {
     private void evidence(Routes.Call c) {
         var id = caseId(c);
         if (c.args.length>2) throw new IllegalArgumentException("usage");
-        if (c.args.length==2) { addEvidence(c,id,c.arg(1)); return; }
-        c.sensitiveMenu("case-evidence",id,store.evidence(id),links -> {
-            if (!(c.sender instanceof Player player)) { c.line(links); return; }
+        if (c.args.length==2) {
+            c.await(store.evidence(c.actor(),id,c.arg(1)),saved -> c.say("evidence-saved",id));
+            return;
+        }
+        c.sensitiveMenu("case-evidence",id,store.reviewEvidence(id),review -> {
+            if (!(c.sender instanceof Player)) { c.line(review.links()); return; }
             var buttons = new ArrayList<Menus.Button>();
             buttons.add(new Menus.Button(menus.label("evidence-add"),Material.WRITABLE_BOOK,() ->
-                menus.input(player,"evidence-input",url -> menus.confirm(player,Inputs.text(url),
-                        () -> c.safe(() -> addEvidence(c,id,url))))));
-            for (var link : links) buttons.add(new Menus.Button(link,Material.PAPER,() -> c.safe(() -> {
-                c.require(c.entry.node());
-                c.line(link);
-            })));
+                menus.input(c,"evidence-input",url -> {
+                    String link=Inputs.text(url);
+                    menus.confirm(c,id+" "+link,() ->
+                            c.await(store.confirmEvidence(c.actor(),review,link),saved -> c.say("evidence-saved",id)));
+                })));
+            for (var link : review.links()) buttons.add(new Menus.Button(link,Material.PAPER,() -> c.line(link)));
             menus.show(c,"case-evidence",buttons);
         });
-    }
-
-    private void addEvidence(Routes.Call c,UUID id,String url) {
-        c.require(c.entry.node());
-        c.await(store.evidence(c.actor(),id,url),saved -> c.say("evidence-saved",id));
     }
 }

@@ -185,8 +185,22 @@ final class Menus implements Listener {
         var icon = Material.valueOf(label("select"));
         show(p,key,choices.stream().map(v -> new Button(v,icon,()->next.accept(v))).toList(),0);
     }
+    private Button confirmation(String info,Runnable yes) {
+        return new Button(label("confirm")+" "+info,Material.LIME_DYE,yes);
+    }
     void confirm(Player p,String info,Runnable yes) {
-        show(p,"confirm",List.of(new Button(label("confirm")+" "+info,Material.LIME_DYE,yes)),0);
+        show(p,"confirm",List.of(confirmation(info,yes)),0);
+    }
+    void confirm(Routes.Call call,String info,Runnable yes) {
+        call.require(call.entry.node());
+        show(call,"confirm",List.of(confirmation(info,yes)));
+    }
+    void input(Routes.Call call,String key,Consumer<String> next) {
+        call.require(call.entry.node());
+        input(call.player(),key,text->call.safe(()->{
+            call.require(call.entry.node());
+            next.accept(text);
+        }));
     }
     void input(Player p,String key,Consumer<String> next) {
         p.closeInventory();

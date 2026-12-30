@@ -181,7 +181,28 @@ public final class Moderation implements PunishmentService {
             return new Delta<>(affected.size(),affected.toString(),"revoked");
         });
     }
+    /** Immutable evidence menu state. The count also covers appends outside the visible page. */
+    public record EvidenceReview(Case item,List<String> links,long total) {
+        public EvidenceReview { links=List.copyOf(links); }
+    }
+    private static EvidenceReview review(Sql tx,Case item) throws SQLException {
+        long count=tx.first("SELECT COUNT(*) FROM punishment_evidence WHERE punishment=?",
+                r->r.getLong(1),item.id()).orElseThrow();
+        var links=tx.rows("SELECT url FROM punishment_evidence WHERE punishment=? ORDER BY recorded DESC,id LIMIT 50",
+                r->r.getString(1),item.id());
+        return new EvidenceReview(item,links,count);
+    }
+    public CompletableFuture<EvidenceReview> reviewEvidence(UUID id) {
+        return db.read(tx->review(tx,tx.first("SELECT * FROM punishments WHERE id=?",Moderation::row,id)
+                .orElseThrow(()->new IllegalArgumentException("invalid"))));
+    }
+    public CompletableFuture<String> confirmEvidence(Actor actor,EvidenceReview expected,String url) {
+        return appendEvidence(actor,expected.item().id(),url,expected);
+    }
     public CompletableFuture<String> evidence(Actor actor,UUID id,String url) {
+        return appendEvidence(actor,id,url,null);
+    }
+    private CompletableFuture<String> appendEvidence(Actor actor,UUID id,String url,EvidenceReview expected) {
         var uri=java.net.URI.create(Inputs.text(url));
         if (!"https".equals(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null) throw new IllegalArgumentException("invalid");
         return journal.change(actor,id.toString(),"punish.evidence","",tx -> {
@@ -189,17 +210,13 @@ public final class Moderation implements PunishmentService {
             var staff = access.guard(tx,actor,item.player(),"rivecore.punishment.evidence");
             if (staff!=null && !item.scope().equals("*") && !item.scope().equals(journal.server()))
                 throw new IllegalArgumentException("denied");
+            if (expected!=null && !review(tx,item).equals(expected)) throw new IllegalArgumentException("conflict");
             var evidenceId = UUID.randomUUID();
             tx.update("INSERT INTO punishment_evidence VALUES (?,?,?,?,?)",evidenceId,id,actor.id(),url,System.currentTimeMillis());
             return new Delta<>(url,"",evidenceId.toString());
         });
     }
     public CompletableFuture<List<String>> evidence(UUID id) {
-        return db.read(tx -> {
-            if (tx.first("SELECT id FROM punishments WHERE id=?",r->r.getString(1),id).isEmpty())
-                throw new IllegalArgumentException("invalid");
-            return tx.rows("SELECT url FROM punishment_evidence WHERE punishment=? ORDER BY recorded DESC,id LIMIT 50",
-                    r -> r.getString(1),id);
-        });
+        return reviewEvidence(id).thenApply(EvidenceReview::links);
     }
 }

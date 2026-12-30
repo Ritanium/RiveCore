@@ -105,6 +105,7 @@ final class Reports {
                         ()->confirm(c,p,t,"claimreport",null,"")));
             if (app.routes.available(p,"assignreport"))
                 buttons.add(new Menus.Button(menu.label("assignreport"),Material.PLAYER_HEAD,()->{
+                    if (!app.routes.available(p,"assignreport")) {c.say("denied","");return;}
                     var staff=Bukkit.getOnlinePlayers().stream().filter(other->{
                         var id=other.getUniqueId().toString();
                         return p.canSee(other) && !id.equals(t.creator()) && !id.equals(t.target())
@@ -116,19 +117,19 @@ final class Reports {
                 }));
             if (app.routes.available(p,"closereport"))
                 buttons.add(new Menus.Button(menu.label("closereport"),Material.LIME_DYE,
-                        ()->menu.input(p,"ticket-response",text->confirm(c,p,t,"closereport",null,Inputs.text(text)))));
+                        ()->menu.input(c,"ticket-response",text->confirm(c,p,t,"closereport",null,Inputs.text(text)))));
         }
         if (buttons.isEmpty()) c.say("empty","");
         else menu.show(c,"reportinfo",buttons);
     }
     private void confirm(Routes.Call c,Player p,Report t,String label,Player staff,String value) {
-        app.menus.confirm(p,app.menus.label(label)+" • "+t.id()+" "+value,()->c.safe(()->{
-            if (!app.ready || !app.routes.available(p,"reports") || !app.routes.available(p,label))
-                throw new IllegalArgumentException("denied");
+        if (!app.routes.available(p,label)) {c.say("denied","");return;}
+        app.menus.confirm(c,app.menus.label(label)+" • "+t.id()+" "+value,()->{
+            if (!app.routes.available(p,label)) throw new IllegalArgumentException("denied");
             if (staff!=null && (!staff.isOnline() || !p.canSee(staff) || !app.routes.available(staff,"claimreport")))
                 throw new IllegalArgumentException("unknown");
             c.await(tickets.confirm(c.actor(),t,label,staff==null?null:staff.getUniqueId(),value),c::line);
-        }));
+        });
     }
     static void alert(RiveCore app,String ticket) {
         for (var p:Bukkit.getOnlinePlayers())
