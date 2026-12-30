@@ -44,7 +44,7 @@ final class CaseCommands {
     private void info(Routes.Call c) {
         if (c.args.length!=1) throw new IllegalArgumentException("usage");
         var id = caseId(c);
-        c.sensitive(id,store.details(id),result -> {
+        c.sensitiveMenu("case-info",id,store.details(id),result -> {
             Case item = result.orElseThrow();
             c.line(item);
             if (!(c.sender instanceof Player player)) return;
@@ -54,7 +54,7 @@ final class CaseCommands {
                 addAction(buttons,player,id,"editpunishment","case-edit",Material.WRITABLE_BOOK);
                 addAction(buttons,player,id,"revokepunishment","case-revoke",Material.RED_DYE);
             }
-            if (!buttons.isEmpty()) menus.show(player,"case-info",buttons,0);
+            if (!buttons.isEmpty()) menus.show(c,"case-info",buttons);
         });
     }
 
@@ -68,7 +68,7 @@ final class CaseCommands {
         if (c.args.length==1) {
             Player player = c.player();
             c.require("rivecore.punishment.history");
-            c.sensitive(id,store.details(id),result -> {
+            c.sensitiveMenu("case-info",id,store.details(id),result -> {
                 c.require("rivecore.punishment.history");
                 Case item = result.orElseThrow();
                 if (item.revokedAt()!=0) throw new IllegalArgumentException("conflict");
@@ -80,7 +80,7 @@ final class CaseCommands {
                     for (String duration : menus.config.getStringList("durations"))
                         choices.add(new Menus.Button(duration,Material.CLOCK,() -> prompt(c,player,item,duration)));
                 }
-                menus.show(player,"time",choices,0);
+                menus.show(c,"time",choices);
             });
             return;
         }
@@ -111,7 +111,7 @@ final class CaseCommands {
         var id = caseId(c);
         if (c.args.length>2) throw new IllegalArgumentException("usage");
         if (c.args.length==2) { addEvidence(c,id,c.arg(1)); return; }
-        c.sensitive(id,store.evidence(id),links -> {
+        c.sensitiveMenu("case-evidence",id,store.evidence(id),links -> {
             if (!(c.sender instanceof Player player)) { c.line(links); return; }
             var buttons = new ArrayList<Menus.Button>();
             buttons.add(new Menus.Button(menus.label("evidence-add"),Material.WRITABLE_BOOK,() ->
@@ -121,7 +121,7 @@ final class CaseCommands {
                 c.require(c.entry.node());
                 c.line(link);
             })));
-            menus.show(player,"case-evidence",buttons,0);
+            menus.show(c,"case-evidence",buttons);
         });
     }
 

@@ -141,6 +141,10 @@ final class Routes {
             auditSubject=subject;
             await(app.audit.read(actor(),subject,label(),result),show);
         }
+        <T> void sensitiveMenu(String key,UUID subject,CompletionStage<T> result,Consumer<T> show) {
+            auditSubject=subject;
+            app.menus.load(this,key,app.audit.read(actor(),subject,label(),result),show);
+        }
         <T> void account(UUID subject,CompletionStage<T> result,Consumer<T> show) {
             if (sender instanceof Player p && p.getUniqueId().equals(subject)) {
                 await(result,show);

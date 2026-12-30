@@ -1,7 +1,7 @@
 // Protocol 779, disposable direct Paper fixture only. See docs/Menus.md for the required data.
 import assert from 'node:assert/strict'
 
-export function menuCheck(name,proxy,read,num,send) {
+export function menuCheck(name,proxy,read,num,send,scenario) {
   assert.ok(!proxy && name==='RiveTest','Use only the direct RiveTest fixture')
   let screen,complete=false
   function receive(id,body) {
@@ -31,7 +31,18 @@ export function menuCheck(name,proxy,read,num,send) {
   function first() {expect('Homes',['home00','home44','Next','Search'],['home45','Previous'])}
   function second() {expect('Homes',['home45','home46','Previous'],['home00','Next'])}
   function closed() {assert.ok(!screen,'Expected closed menu')}
-  const steps=[
+  const steps=scenario==='--reviews'?[
+    'rivecore:punishments SecondTest',
+    ()=>{expect('History',['review fixture']);click(0)},
+    ()=>{expect('Punishment details',['Evidence']);click(0)},
+    ()=>{expect('Evidence',['Add evidence']);click(49)},
+    closed,'rivecore:reports',
+    ()=>{expect('Reports',['help fixture']);click(0)},
+    ()=>{expect('Ticket details',['Ticket details','Claim ticket']);click(49)},
+    closed,'rivecore:reports closed',
+    closed,'rivecore:punishmentinfo 00000000-0000-0000-0000-000000000000',
+    ()=>{closed();complete=true;console.log('Moderation and report checks passed')}
+  ]:[
     'rivecore:homes',
     ()=>{first();click(0,1)},
     ()=>{first();click(0,0,1)},

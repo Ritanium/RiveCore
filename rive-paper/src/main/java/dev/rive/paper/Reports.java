@@ -80,14 +80,15 @@ final class Reports {
     private void queue(Routes.Call c) {
         boolean closed=c.opt(0,"").equals("closed");
         int offset=90*(Utilities.number(c.opt(closed?1:0,"1"),1,10000)-1);
-        c.sensitive(null,closed?tickets.closed(offset):tickets.open(offset),rows->{
+        String key=closed?"reports-closed":"reports";
+        c.sensitiveMenu(key,null,closed?tickets.closed(offset):tickets.open(offset),rows->{
             if (rows.isEmpty()) {c.say("empty","");return;}
             if (!(c.sender instanceof Player p)) {rows.forEach(c::line);return;}
             var buttons=rows.stream().map(t->new Menus.Button(
                     "P"+t.priority()+" • "+t.server()+" • "+t.category()+" • "+t.reason(),
                     closed?Material.WRITTEN_BOOK:t.assignee().isEmpty()?Material.PAPER:Material.WRITABLE_BOOK,
                     ()->actions(c,p,t))).toList();
-            app.menus.show(p,closed?"reports-closed":"reports",buttons,0);
+            app.menus.show(c,key,buttons);
         });
     }
     private void actions(Routes.Call c,Player p,Report t) {
@@ -111,14 +112,14 @@ final class Reports {
                     }).map(other->new Menus.Button(other.getName(),Material.PLAYER_HEAD,
                             ()->confirm(c,p,t,"assignreport",other,other.getName()))).toList();
                     if (staff.isEmpty()) c.say("empty","");
-                    else menu.show(p,"assignreport",staff,0);
+                    else menu.show(c,"assignreport",staff);
                 }));
             if (app.routes.available(p,"closereport"))
                 buttons.add(new Menus.Button(menu.label("closereport"),Material.LIME_DYE,
                         ()->menu.input(p,"ticket-response",text->confirm(c,p,t,"closereport",null,Inputs.text(text)))));
         }
         if (buttons.isEmpty()) c.say("empty","");
-        else menu.show(p,"reportinfo",buttons,0);
+        else menu.show(c,"reportinfo",buttons);
     }
     private void confirm(Routes.Call c,Player p,Report t,String label,Player staff,String value) {
         app.menus.confirm(p,app.menus.label(label)+" • "+t.id()+" "+value,()->c.safe(()->{

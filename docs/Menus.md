@@ -7,9 +7,13 @@ Use `/homes`, `/warps` or `/kits` to open a directory. Left-click with an empty 
 - **View only** means the player lacks the corresponding action command. Kits also require their individual `rivecore.kit.<id>` permission to appear. Selecting an entry uses its stored name and the namespaced command. Normal permission, cooldown and delivery checks still apply.
 - **Cancel** during loading discards the result. Reopen the directory to fetch changed records. Entries are a snapshot, and permissions are checked again on navigation and selection.
 
+## Staff review screens
+
+Punishment history, case details, evidence, interactive case edits, report queues and appeal reviews bind results to the loading inventory. Closing it, starting another menu or leaving the server discards the pending display. The underlying read and its metadata audit may still finish. The plugin checks the command permission again when displaying results and when handling a button or changing pages. A player can still see an already displayed page until it closes. These checks use the backend’s current permission snapshot, subject to normal [network synchronization](Operations.md) delays.
+
 ## Layout
 
-Edit the `directory` section of [menus.yml](../rive-paper/src/main/resources/menus.yml) and restart. Existing installations use bundled defaults for missing keys. Choose two through six rows and five distinct zero-based columns in the final row. Use valid non-air Paper item materials. Invalid geometry or icons prevent startup. Other menus retain their existing layouts.
+Edit the `directory` section of [menus.yml](../rive-paper/src/main/resources/menus.yml) and restart. Existing installations use bundled defaults for missing keys. Choose two through six rows and five distinct zero-based columns in the final row. Use valid non-air Paper item materials. Invalid geometry or icons prevent startup. Review screens use the loading indicator and close control from this section. Their populated layouts retain the existing six rows.
 
 The filtered title accepts `<value>` for the directory and `<query>` for the filter. Item titles and lore accept `<value>` for the entry. Configure these templates with MiniMessage. Entry names and search text are inserted as literal text.
 
@@ -23,3 +27,5 @@ The optional [packet fixture](../tests/menu-check.mjs) uses protocol 779. Use a 
 2. Put a known quantity of stone in the first hotbar slot. Note the slot numbers and counts with `minecraft:data get entity RiveTest Inventory` on the server console.
 3. Run `node tests/client.mjs RiveTest --menus` from the repository root. The test exercises shift-click, right-click, number-key swap, player inventory clicks, repeated next clicks, search, back, previous, empty results, closing, warps and kits. It exits unsuccessfully if the expected screens or items are missing.
 4. Before disconnection, compare the server-side inventory with the original. The packet check alone cannot verify persistent inventory contents. Verify that search messages were absent from public chat. Separately exercise freezing during navigation, closing a loading screen while storage is delayed and real interactions with the deployment's other plugins.
+
+For the separate staff fixture, use the same private server and default permissions. Prepare a SecondTest profile with one warning whose reason is `review fixture`. Have SecondTest submit `/request help fixture` as the only ticket. Keep the resolved queue empty. Grant RiveTest punishment history and evidence, reports, reportinfo and claimreport access. Run `node tests/client.mjs RiveTest --reviews`. It opens history, details, evidence and the ticket action menu. It checks that an empty resolved queue and an unknown case ID leave no open inventory. It does not modify the ticket or warning.

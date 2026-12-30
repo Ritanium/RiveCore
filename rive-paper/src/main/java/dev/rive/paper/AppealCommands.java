@@ -37,13 +37,13 @@ final class AppealCommands {
     private void pending(Routes.Call c) {
         if (c.args.length>1) throw new IllegalArgumentException("usage");
         int page = Utilities.number(c.opt(0,"1"),1,10000);
-        c.sensitive(null,appeals.pending(c.actor(),page),rows -> {
+        c.sensitiveMenu("appeals",null,appeals.pending(c.actor(),page),rows -> {
             if (rows.isEmpty()) { c.say("empty",""); return; }
             if (c.sender instanceof Player player && app.routes.available(player,"reviewappeal")) {
                 var buttons = rows.stream().map(row -> new Menus.Button(
                         row.item().kind()+" · "+row.item().id(),Material.BOOK,
                         () -> player.performCommand("rivecore:reviewappeal "+row.item().id()))).toList();
-                app.menus.show(player,"appeals",buttons,0);
+                app.menus.show(c,"appeals",buttons);
             } else rows.forEach(row -> c.line(row.item().id()+" · "+row.item().kind()+" · "+row.item().player()));
         });
     }
@@ -51,14 +51,14 @@ final class AppealCommands {
     private void review(Routes.Call c) {
         UUID id = UUID.fromString(Inputs.accountId(c.arg(0)));
         if (c.args.length==1) {
-            c.sensitive(id,appeals.find(c.actor(),id),row -> {
+            c.sensitiveMenu("appeal-review",id,appeals.find(c.actor(),id),row -> {
                 c.line(row.item());
                 c.say("appeal-message",row.message());
                 if (c.sender instanceof Player player) {
                     var menus = app.menus;
-                    menus.show(player,"appeal-review",List.of(
+                    menus.show(c,"appeal-review",List.of(
                             new Menus.Button(menus.label("appeal-approve"),Material.LIME_DYE,() -> prompt(c,player,row,true)),
-                            new Menus.Button(menus.label("appeal-deny"),Material.RED_DYE,() -> prompt(c,player,row,false))),0);
+                            new Menus.Button(menus.label("appeal-deny"),Material.RED_DYE,() -> prompt(c,player,row,false))));
                 }
             });
             return;

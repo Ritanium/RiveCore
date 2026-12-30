@@ -195,14 +195,18 @@ final class Discipline implements Listener {
 
     private void command(Routes.Call c) {
         String label=c.label();
+        if (label.equals("punishments") && c.sender instanceof org.bukkit.entity.Player p) {
+            var actor=c.actor();
+            var history=app.profiles.resolve(c.arg(0)).thenCompose(id->
+                    app.audit.read(actor,id,label,store.history(id,false)));
+            app.menus.load(c,"history",history,rows->app.menus.show(c,"history",rows.stream()
+                    .map(item->new Menus.Button(detail(item),org.bukkit.Material.BOOK,
+                            ()->p.performCommand("rivecore:punishmentinfo "+item.id()))).toList()));
+            return;
+        }
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (label) {
-                case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),rows -> {
-                    if (label.equals("punishments") && c.sender instanceof org.bukkit.entity.Player p)
-                        app.menus.show(p,"history",rows.stream().map(item -> new Menus.Button(detail(item),
-                                org.bukkit.Material.BOOK,() -> p.performCommand("rivecore:punishmentinfo "+item.id()))).toList(),0);
-                    else c.line(rows);
-                });
+                case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),c::line);
                 case "alts" -> c.sensitive(id,store.associations(id),c::line);
                 case "unban","unmute","unblacklist","unrestrict" ->
                     c.await(store.revoke(c.actor(),id,label.substring(2),c.tail(1)),c::line);

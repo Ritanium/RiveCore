@@ -26,7 +26,8 @@ const send = (id,...parts) => {
   const buf = Buffer.concat([num(id), ...parts])
   socket.write(Buffer.concat([num(buf.length), buf]))
 }
-const menus=process.argv[3]==='--menus'?menuCheck(name,proxy,read,num,send):null
+const scenario=process.argv[3]
+const menus=['--menus','--reviews'].includes(scenario)?menuCheck(name,proxy,read,num,send,scenario):null
 socket.on('connect', () => {
   send(0,num(779),string('localhost'),Buffer.from([port >> 8,port & 255,2]))
   send(0,string(name),randomBytes(16))

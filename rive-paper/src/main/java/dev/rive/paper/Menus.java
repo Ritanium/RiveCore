@@ -25,6 +25,7 @@ final class Menus implements Listener {
         private final Map<Integer,Runnable> actions = new HashMap<>();
         private final UUID owner;
         private Inventory inventory;
+        private Routes.Call authority;
         private boolean used;
         View(UUID owner) { this.owner = owner; }
         @Override public Inventory getInventory() { return inventory; }
@@ -82,21 +83,31 @@ final class Menus implements Listener {
     }
 
     void browse(Routes.Call call,CompletionStage<List<String>> loading,String command,Predicate<String> visible) {
-        var p=call.player();
+        call.player();
+        load(call,call.label(),loading,choices->
+                new Directory(call,List.copyOf(choices),command,visible).open(MenuDirectory.FIRST));
+    }
+
+    /** Keep the request bound to the exact inventory, even across multiple asynchronous reads. */
+    <T> void load(Routes.Call call,String key,CompletionStage<T> loading,Consumer<T> render) {
+        if (!(call.sender instanceof Player p)) {
+            call.await(loading,render);
+            return;
+        }
         if (!usable(p)) throw new IllegalArgumentException("denied");
-        var view=directoryView(p,call.label(),"");
+        var view=directoryView(p,key,"");
         view.display(layout.capacity()/2,directoryIcon("loading"),label("directory.loading"),List.of(),"");
         p.openInventory(view.inventory);
-        loading.whenComplete((choices,error)->app.main(()->{
-            // A close, replacement, cancel click or reconnect invalidates the result.
+        loading.whenComplete((result,error)->app.main(()->{
             if (!p.isOnline() || view.used || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
             view.used=true;
-            if (error!=null || !usable(p) || !call.can(call.entry.node())) {
-                p.closeInventory();
-                call.error(error==null?new IllegalArgumentException("denied"):error);
-                return;
-            }
-            call.safe(()->new Directory(call,List.copyOf(choices),command,visible).open(MenuDirectory.FIRST));
+            p.closeInventory();
+            if (!usable(p)) return;
+            if (error!=null) {call.error(error);return;}
+            call.safe(()->{
+                call.require(call.entry.node());
+                render.accept(result);
+            });
         }));
     }
 
@@ -150,16 +161,23 @@ final class Menus implements Listener {
         }
     }
 
+    void show(Routes.Call call,String key,List<Button> buttons) {
+        show(call.player(),key,buttons,0,call);
+    }
     void show(Player p,String key,List<Button> buttons,int page) {
+        show(p,key,buttons,page,null);
+    }
+    private void show(Player p,String key,List<Button> buttons,int page,Routes.Call authority) {
         if (!p.isOnline()) return;
         prompts.remove(p.getUniqueId());
         var view = new View(p.getUniqueId());
+        view.authority=authority;
         var title = MiniMessage.miniMessage().deserialize(label("title"),Placeholder.unparsed("value",label(key)));
         view.inventory = Bukkit.createInventory(view,54,title);
         int start = page*45;
         for (int i=start;i<Math.min(start+45,buttons.size());i++) view.put(i-start,buttons.get(i));
-        if (page>0) view.put(45,new Button(label("previous"),Material.ARROW,()->show(p,key,buttons,page-1)));
-        if (start+45<buttons.size()) view.put(53,new Button(label("next"),Material.ARROW,()->show(p,key,buttons,page+1)));
+        if (page>0) view.put(45,new Button(label("previous"),Material.ARROW,()->show(p,key,buttons,page-1,authority)));
+        if (start+45<buttons.size()) view.put(53,new Button(label("next"),Material.ARROW,()->show(p,key,buttons,page+1,authority)));
         view.put(49,new Button(label("cancel"),Material.BARRIER,p::closeInventory));
         p.openInventory(view.inventory);
     }
@@ -213,7 +231,12 @@ final class Menus implements Listener {
         app.main(() -> {
             if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
             p.closeInventory();
-            if (usable(p)) invoke(p,action);
+            if (!usable(p)) return;
+            if (view.authority==null) invoke(p,action);
+            else view.authority.safe(()->{
+                view.authority.require(view.authority.entry.node());
+                action.run();
+            });
         });
     }
 }
