@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · migration verification. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · SQL queue recovery and Paper profiling. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — performance and release checks.** Exercise bounded SQL worker queues, record repeatable saturation and recovery checks, then profile a private Paper workload. Review security, verify clean packages and repeat relevant integration checks. Hosted CI is blocked before any job starts and Docker is unavailable locally. Keep development builds private.
+**Phase 9 — live panel revocation and release verification.** Exercise removal of editor privileges during a packaged HTTPS session against a second SQL connection. Verify stale requests cannot commit, test browser behavior, address any failures and rerun clean packaging and integration checks. Hosted CI remains blocked before job execution. Docker is unavailable locally.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Latest checkpoint `./gradlew.bat build :rive-web:installDist` passed with 139 tests, zero failures, errors or skips. No live servers left running. The clean build below predates Phase 8 follow-ups.
+- Latest checkpoint `./gradlew.bat build :rive-web:installDist` passed with 141 tests, zero failures, errors or skips. No live servers left running. The clean build below predates Phase 8 follow-ups.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 21, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · SQL queue recovery and Paper profiling** Fixed unresolved futures for queued operations discarded on forced SQL shutdown. Added [worker diagnostics](docs/Operations.md#sql-worker-diagnostics), saturation tests and a [JFR reader with two Paper profiles](docs/Performance.md). 141 default tests, build, :rive-web:installDist and both provider tests on each of the three SQL engines passed. Paper 93 verified status access for one client and refusal for the other. First-run P99 reached 244.6 ms in one window, repeat P99 peaked at 20.9 ms. Two clients do not establish capacity. All private servers stopped.
 - **9 follow-up · migration verification** Added two-pool AdvancedBan coverage to ProviderIT. Both provider tests passed on PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1, including an intervening global sanction. Private Paper 26.4.1-93 on disposable SQLite previewed a synthetic export with zero case or import rows, committed one ban and one mute, skipped one expired case and rejected duplicate and overlapping previews. Source digest unchanged. Server stopped. The build and all 139 default tests passed.
 - **8 follow-up · AdvancedBan imports** [AdvancedBan imports](docs/Migration.md) support a reviewed JSON projection of active UUID bans and mutes with explicit scope, operator mapping, stable case IDs and clock offset. Uses the existing console-only one-use approval and transactional staging. Gradle build and :rive-web:installDist passed in 18 s, all 139 default tests passed. Synthetic SQLite fixtures verified rollback, import, input preservation, stale review, duplicate and overlapping scope rejection. No live source database, IP cases, history, warnings or notes supported by this adapter. Provider and console checks completed in Phase 9.
 - **8 follow-up · forwarded staff login** [Proxy login test](docs/Security.md) passed on two private Paper 93 backends with Velocity 4.4.1 build 1, PostgreSQL and Redis. A synthetic TOTP admitted RiveTest on lobby. A new dialog and recovery code admitted the transfer. Reusing it on lobby failed before entry. A second loopback address was rejected before any dialog. Fixed the client's assumption about compound field order. Node syntax checks passed. No JVM sources changed since the 136-test build. Offline test identities only, no real authenticator or remote deployment.
@@ -73,7 +74,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
 | 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations including AdvancedBan](docs/Migration.md) | Live Discord and authenticator testing, remote forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile server workloads, review security, obtain owner licensing decision and pass remaining release gates |
+| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
 

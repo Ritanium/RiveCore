@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.*;
 
 public final class Database implements AutoCloseable {
@@ -16,17 +18,48 @@ public final class Database implements AutoCloseable {
     static final int SCHEMA_VERSION=21;
     private final Settings settings;
     private final Logger logger;
-    private final ExecutorService pool;
+    private static final int QUEUE_CAPACITY=1024;
+    private final ThreadPoolExecutor pool;
+    private final AtomicLong rejected=new AtomicLong();
     private final List<Consumer<Change>> subscribers = new CopyOnWriteArrayList<>();
     private volatile HikariDataSource source;
     public Database(Settings settings, Logger logger) {
         this.settings = settings;
         this.logger = logger;
         int workers = settings.local() ? 1 : settings.workers();
-        pool = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1024),
+        pool = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(QUEUE_CAPACITY),
                 Thread.ofPlatform().daemon(true).name("rive-sql-", 1).factory());
     }
     public String server() { return settings.server(); }
+
+    /** Point-in-time diagnostics, including observer work. No JDBC connection required. */
+    public record QueueStats(int workers,int active,int queued,int capacity,long completed,long rejected) {}
+    public QueueStats queueStats() {
+        return new QueueStats(pool.getMaximumPoolSize(),pool.getActiveCount(),pool.getQueue().size(),
+                QUEUE_CAPACITY,pool.getCompletedTaskCount(),rejected.get());
+    }
+
+    // Keep the matching promise so shutdownNow can fail work that will never start.
+    private record Pending(Runnable task,CompletableFuture<?> result) implements Runnable {
+        @Override public void run() {task.run();}
+    }
+    private <T> CompletableFuture<T> enqueue(Supplier<T> supplier) {
+        var result=new CompletableFuture<T>();
+        try {
+            return result.completeAsync(supplier,task->pool.execute(new Pending(task,result)));
+        } catch (RejectedExecutionException e) {
+            rejected.incrementAndGet();
+            result.completeExceptionally(e);
+            return result;
+        }
+    }
+    private void abortQueued() {
+        for (var task:pool.shutdownNow()) {
+            if (task instanceof Pending pending)
+                pending.result().completeExceptionally(new RejectedExecutionException("SQL worker stopped"));
+        }
+    }
+
     public AutoCloseable subscribe(Consumer<Change> sub) {
         subscribers.add(sub);
         return () -> subscribers.remove(sub);
@@ -38,17 +71,15 @@ public final class Database implements AutoCloseable {
     CompletableFuture<Void> dispatch(List<Consumer<Change>> observers,List<Change> events) {
         if (events.isEmpty() || observers.isEmpty()) return CompletableFuture.completedFuture(null);
         var targets=List.copyOf(observers);
-        try {
-            return CompletableFuture.runAsync(()->{
-                for (var event:events) for (var observer:targets) notifyListener(observer,event);
-            },pool);
-        } catch (RejectedExecutionException error) {
-            logger.warning("Observation queue unavailable");
-            return CompletableFuture.failedFuture(error);
-        }
+        return this.<Void>enqueue(()->{
+            for (var event:events) for (var observer:targets) notifyListener(observer,event);
+            return null;
+        }).whenComplete((ignored,error)->{
+            if (error!=null) logger.warning("Observation queue unavailable");
+        });
     }
     public CompletableFuture<Void> open() {
-        return CompletableFuture.runAsync(() -> {
+        return enqueue(() -> {
             var cfg = new HikariConfig();
             cfg.setJdbcUrl(settings.jdbc());
             cfg.setDriverClassName(settings.driver());
@@ -64,7 +95,8 @@ public final class Database implements AutoCloseable {
             try (var db = source.getConnection()) {
                 migrate(db);
             } catch (IOException | SQLException e) { throw new CompletionException(e); }
-        }, pool);
+            return null;
+        });
     }
     private void migrate(Connection connection) throws SQLException, IOException {
         var tx = new Sql(connection);
@@ -97,29 +129,27 @@ public final class Database implements AutoCloseable {
         return submit(mode,work,null);
     }
     private <T> CompletableFuture<T> submit(Mode mode, Work<T> work, Change event) {
-        try {
-            return CompletableFuture.supplyAsync(() -> {
-                T result;
-                try (var connection = source.getConnection()) {
-                    connection.setAutoCommit(false);
-                    var tx = new Sql(connection);
-                    try {
-                        // Acquire before any reads. This also takes SQLite's reserved write lock.
-                        if (mode != Mode.READ && tx.update("UPDATE rive_lock SET revision=revision+1 WHERE id=1") != 1)
-                            throw new SQLException("Missing write guard");
-                        result = work.run(tx);
-                        if (mode == Mode.PREVIEW) connection.rollback();
-                        else connection.commit();
-                    } catch (Exception e) { connection.rollback(); throw e; }
-                } catch (SQLException e) {
-                    logger.severe("SQL operation failed, state " + e.getSQLState() + ", code " + e.getErrorCode());
-                    throw new CompletionException(e);
-                }
-                // Dispatch on this worker only after returning its connection to the pool.
-                if (event!=null) for (var sub:subscribers) notifyListener(sub,event);
-                return result;
-            }, pool);
-        } catch (RejectedExecutionException e) { return CompletableFuture.failedFuture(e); }
+        return enqueue(() -> {
+            T result;
+            try (var connection = source.getConnection()) {
+                connection.setAutoCommit(false);
+                var tx = new Sql(connection);
+                try {
+                    // Acquire before any reads. This also takes SQLite's reserved write lock.
+                    if (mode != Mode.READ && tx.update("UPDATE rive_lock SET revision=revision+1 WHERE id=1") != 1)
+                        throw new SQLException("Missing write guard");
+                    result = work.run(tx);
+                    if (mode == Mode.PREVIEW) connection.rollback();
+                    else connection.commit();
+                } catch (Exception e) { connection.rollback(); throw e; }
+            } catch (SQLException e) {
+                logger.severe("SQL operation failed, state " + e.getSQLState() + ", code " + e.getErrorCode());
+                throw new CompletionException(e);
+            }
+            // Dispatch on this worker only after returning its connection to the pool.
+            if (event!=null) for (var sub:subscribers) notifyListener(sub,event);
+            return result;
+        });
     }
 
     public record Delta<T>(T value, String before, String after,String outcome) {
@@ -166,9 +196,9 @@ public final class Database implements AutoCloseable {
         try {
             if (!pool.awaitTermination(15, TimeUnit.SECONDS)) {
                 logger.severe("SQL shutdown timeout");
-                pool.shutdownNow();
+                abortQueued();
             }
-        } catch (InterruptedException e) { pool.shutdownNow(); Thread.currentThread().interrupt(); }
+        } catch (InterruptedException e) { abortQueued(); Thread.currentThread().interrupt(); }
         finally { if (source != null) source.close(); }
     }
 }

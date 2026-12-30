@@ -27,6 +27,12 @@ Stop all writers and take a backup before upgrading. With SQLite copy the closed
 
 Run `./gradlew :rive-storage:test --tests dev.rive.storage.RestoreTest --rerun-tasks` for the automated closed SQLite test. It copies real fixture files into fresh directories, checks integrity and foreign keys, then compares application reads before and after an isolated write. The test never opens a configured production database.
 
+### SQL worker diagnostics
+
+Run `/rivecore diagnostics` or `/rivecore debug` as console or with `rivecore.admin.status`. The first line is available before the asynchronous schema query. `workers` is the configured parallelism, always one for SQLite. `active` and `queued` are approximate counts. `capacity` is the maximum number waiting. `completed` counts finished tasks including failures and observer deliveries. `rejected` counts submissions refused since startup, including after shutdown begins.
+
+A sustained backlog or rising rejection count requires investigation. Reduce load and inspect database latency, locks and slow subscribers before increasing concurrency. A full queue returns an immediate failure. During shutdown the plugin gives workers 15 seconds to drain once SQL shutdown starts. If interrupted or timed out it fails requests still waiting in the queue. Reconcile in-flight writes against the database and audit log before retrying them.
+
 ## Troubleshooting
 
 If the ready line does not appear, leave the server private and inspect YAML versions, database permissions, disk space and pool errors. An unavailable backend locks new logins. Do not use Bukkit reload. Native library access warnings from SQLite on Java 25 are distinct from failed tests. Do not grant native access indiscriminately.
