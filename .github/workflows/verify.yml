@@ -50,7 +50,4 @@ jobs:
         with:
           name: RiveCore-development
           if-no-files-found: error
-          path: |
-            rive-paper/build/libs/RiveCore.jar
-            rive-velocity/build/libs/RiveCore-Velocity.jar
-            rive-web/build/distributions/*.zip
+          path: build/installation/

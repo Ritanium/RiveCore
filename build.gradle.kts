@@ -1,3 +1,5 @@
+import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import java.util.HexFormat
@@ -8,10 +10,12 @@ plugins {
     id("com.gradleup.shadow") version "9.6.1" apply false
 }
 
+version = "0.1.0-dev"
+
 subprojects {
     apply(plugin = "java-library")
     group = "dev.rive"
-    version = "0.1.0-dev"
+    version = rootProject.version
     repositories {
         mavenCentral()
         maven("https://repo.papermc.io/repository/maven-public/")
@@ -99,3 +103,37 @@ subprojects {
         }
     }
 }
+
+// Only final deployment archives and operator files belong in the private installation bundle.
+val installDirectory = layout.buildDirectory.dir("installation")
+val stageInstallation by tasks.registering(Sync::class) {
+    group = "distribution"
+    description = "Collect the two server plugins, standalone panel and installation guide."
+    into(installDirectory)
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(project(":rive-paper").tasks.named<AbstractArchiveTask>("shadowJar").flatMap { it.archiveFile }) { into("paper") }
+    from(project(":rive-velocity").tasks.named<AbstractArchiveTask>("shadowJar").flatMap { it.archiveFile }) { into("velocity") }
+    from(project(":rive-web").tasks.named<Zip>("distZip").flatMap { it.archiveFile }) { into("web") }
+    from("SETUP.md", "LICENSE", "THIRD_PARTY_NOTICES")
+    doLast {
+        val directory = installDirectory.get().asFile
+        val lines = listOf("paper", "velocity", "web").map { component ->
+            val archive = directory.resolve(component).listFiles()?.singleOrNull()
+                ?: error("Expected one deployment archive for $component")
+            val digest = MessageDigest.getInstance("SHA-256")
+            DigestInputStream(archive.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+            HexFormat.of().formatHex(digest.digest()) + "  " + archive.relativeTo(directory).invariantSeparatorsPath
+        }
+        directory.resolve("SHA256SUMS").writeText(lines.joinToString("\n", postfix = "\n"))
+    }
+}
+
+val installationZip by tasks.registering(Zip::class) {
+    group = "distribution"
+    description = "Package the private RiveCore installation files."
+    archiveBaseName.set("RiveCore")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    from(stageInstallation)
+}
+
+tasks.assemble { dependsOn(installationZip) }

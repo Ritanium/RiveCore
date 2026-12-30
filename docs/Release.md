@@ -4,7 +4,7 @@ The current artifacts are for private evaluation. Passing a build covers only th
 
 ## Repeat on a clean checkout
 
-Pushes and pull requests start [Verify RiveCore](../.github/workflows/verify.yml). You can also start it from the Actions tab. Successful runs publish the development JARs and web ZIP in the `RiveCore-development` artifact. Run the following checks locally before release.
+Pushes and pull requests start [Verify RiveCore](../.github/workflows/verify.yml). You can also start it from the Actions tab. Successful runs publish the contents of `build/installation/` in the `RiveCore-development` artifact, including the [setup guide](../SETUP.md) and SHA-256 manifest. Local builds also put this layout in `build/distributions/RiveCore-0.1.0-dev.zip`. Run the following checks locally before release.
 
 Use the Java and Node versions in the [README](../README.md). Install Google Chrome or set `RIVE_CHROME` to a local Chromium executable for the [browser regression](Web.md#browser-regression). From the root run the following, replacing ./gradlew with .\gradlew.bat on Windows.
 
@@ -14,7 +14,15 @@ java tests/CheckPackages.java
 node tests/web-test.mjs --browser
 ```
 
-The archive check reads both deployment plugins and the web ZIP, verifies the provider entries, SQL migrations and application resources, rejects test fixtures and unwanted libraries and checks that the web JAR matches the one inside the ZIP. Inspect the runtime inventory in each package. Hashes identify resolved build inputs. They do not validate a dependency publisher.
+The archive check compares the staged installation files, checksums and outer ZIP with the original outputs. It rejects unexpected files. It reads both deployment plugins and the web ZIP, verifies the provider entries, SQL migrations and application resources, rejects test fixtures and unwanted libraries and checks that the web JAR matches the one inside the ZIP. Inspect the runtime inventory in each package. Hashes identify resolved build inputs. They do not validate a dependency publisher.
+
+## Private startup checks
+
+For Paper, prepare the [private test cache](Menus.md#two-reviewer-decision-test), keep port 25584 free and run `node tests/paper-smoke.mjs`. This starts a fresh private server using the staged Paper JAR. It checks the generated files, console commands in [SETUP.md](../SETUP.md), the profile menu and a temporary test assignment and removal of status access.
+
+### Velocity companion
+
+With Java 25 and Node 26, place a local Velocity 4.4.1 launcher at `.work/velocity.jar` and run `node tests/velocity-smoke.mjs` after the full build. Leave port 25585 free. This creates a new loopback-only proxy directory with temporary secrets, verifies plugin loading and transfer channel registration, and shuts the proxy down. Test actual player transfers separately with two private backends.
 
 ## Before rollout
 

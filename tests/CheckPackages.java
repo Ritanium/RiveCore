@@ -1,6 +1,7 @@
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.zip.*;
 
@@ -43,6 +44,44 @@ class CheckPackages {
             return list.getFirst();
         }
     }
+    static String sha256(InputStream source) throws Exception {
+        try (var in=source) {
+            var digest=MessageDigest.getInstance("SHA-256");
+            byte[] bytes=new byte[65536];
+            int count;
+            while ((count=in.read(bytes))!=-1) digest.update(bytes,0,count);
+            return HexFormat.of().formatHex(digest.digest());
+        }
+    }
+    static void installation(Path paper,Path velocity,Path web) throws Exception {
+        Path stage=Path.of("build/installation");
+        var files=new LinkedHashMap<String,Path>();
+        files.put("paper/"+paper.getFileName(),paper);
+        files.put("velocity/"+velocity.getFileName(),velocity);
+        files.put("web/"+web.getFileName(),web);
+        var manifest=new StringBuilder();
+        for (var file:files.entrySet()) manifest.append(sha256(Files.newInputStream(file.getValue())))
+                .append("  ").append(file.getKey()).append('\n');
+        check(Files.readString(stage.resolve("SHA256SUMS")).contentEquals(manifest),"Incorrect installation checksums");
+        files.put("SHA256SUMS",stage.resolve("SHA256SUMS"));
+        for (String name:List.of("SETUP.md","LICENSE","THIRD_PARTY_NOTICES")) files.put(name,Path.of(name));
+        try (var paths=Files.walk(stage)) {
+            var names=paths.filter(Files::isRegularFile).map(p->stage.relativize(p).toString().replace('\\','/')).toList();
+            check(files.keySet().equals(new HashSet<>(names)),"Unexpected files in CI staging directory");
+        }
+        try (var zip=new ZipFile(one("build/distributions","RiveCore-*.zip").toFile())) {
+            var found=new HashSet<String>();
+            for (var entry:Collections.list(zip.entries())) {
+                if (entry.isDirectory()) continue;
+                var name=entry.getName();
+                check(files.containsKey(name) && found.add(name),"Unexpected installation entry "+name);
+                var original=files.get(name);
+                check(Files.mismatch(original,stage.resolve(name))==-1,"Staged content differs for "+name);
+                check(sha256(Files.newInputStream(original)).equals(sha256(zip.getInputStream(entry))),"ZIP differs for "+name);
+            }
+            check(found.equals(files.keySet()),"Incomplete installation ZIP");
+        }
+    }
     public static void main(String[] args) throws Exception {
         try (var paper=new ZipFile("rive-paper/build/libs/RiveCore.jar");
              var velocity=new ZipFile("rive-velocity/build/libs/RiveCore-Velocity.jar");
@@ -72,7 +111,8 @@ class CheckPackages {
             try(var packaged=web.getInputStream(web.getEntry(jar));var original=Files.newInputStream(Path.of(panel.getName()))) {
                 check(Arrays.equals(packaged.readAllBytes(),original.readAllBytes()),"Panel JAR differs from distribution");
             }
-            System.out.println("Paper, Velocity and web package checks passed");
+            installation(Path.of(paper.getName()),Path.of(velocity.getName()),Path.of(web.getName()));
+            System.out.println("Paper, Velocity, web, installation ZIP and checksum checks passed");
         }
     }
 }

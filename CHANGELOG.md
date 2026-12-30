@@ -11,6 +11,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Direct changes to policy root, editor access or matching user wildcards now retire pending editor links and active sessions for the affected account. Issue a fresh link after changing these rules.
 - Bound evidence confirmations to the reviewed case and link list. Staff prompts recheck authorization before showing a confirmation.
 - Restored automated GitHub Actions checks for pushes and pull requests. Successful runs include the development packages.
+- A full build now produces one installation ZIP with the Paper plugin, Velocity companion, web distribution, [setup guide](SETUP.md) and checksums. The GitHub artifact contains the same files.
 - Added permission batch counts and pending and discarded result counts to `/rivecore diagnostics`.
 - Rank changes and SQL permission updates now reload affected online accounts in groups of up to 128. A newer request or disconnect invalidates only that account's pending result.
 - Permission refreshes skip the registry scan when wildcards are inactive and allocate less memory while resolving registered permissions.
