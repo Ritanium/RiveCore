@@ -1,10 +1,14 @@
 package dev.rive.storage;
 
 import dev.rive.common.*;
+import dev.rive.storage.migration.Migrations;
+import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static dev.rive.storage.migration.Migrations.Format.ADVANCEDBAN;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Run only on a dedicated local database. Does not drop tables or erase preexisting records. */
@@ -17,6 +21,63 @@ class ProviderIT {
                 Objects.requireNonNull(System.getenv("RIVE_TEST_PASSWORD")),4),Logger.getAnonymousLogger());
         try {db.open().join();return db;}
         catch (RuntimeException ex) {db.close();throw ex;}
+    }
+    private static String sanctions(String source,String scope,UUID player,UUID operator) {
+        return """
+                {"format":"advancedban-active-v1","source":"%s","scope":"%s","timeDiffHours":1,
+                 "operators":{"Staff":"%s","Console":"console"},"Punishments":[
+                  {"id":1,"uuid":"%s","operator":"Staff","reason":"fixture","punishmentType":"BAN","start":1700003600000,"end":-1},
+                  {"id":2,"uuid":"%s","operator":"Console","reason":"temporary","punishmentType":"TEMP_MUTE","start":1700003600000,"end":4102448400000},
+                  {"id":3,"uuid":"%s","operator":"Console","reason":"expired","punishmentType":"TEMP_BAN","start":1700003600000,"end":1700003700000}]}
+                """.formatted(source,scope,operator,player.toString().replace("-",""),player,player);
+    }
+    @Test void reviewedSanctionsAcrossPools(@TempDir Path dir) throws Exception {
+        try (var hub=open("hub");var game=open("game");
+             var imports=new Migrations(hub,dir);var second=new Migrations(game,dir)) {
+            var access=new Access(hub,List.of());
+            access.seed(Map.of("default",0,"mod",100),List.of()).join();
+            var local=new Moderation(hub,access);
+            var remote=new Moderation(game,new Access(game,List.of()));
+            var target=UUID.randomUUID();
+            var issuer=UUID.randomUUID();
+            var file=dir.resolve("active.json");
+            String name=file.getFileName().toString();
+            String original=sanctions(UUID.randomUUID().toString(),"hub",target,issuer);
+            Files.writeString(file,original);
+            var review=imports.preview(ADVANCEDBAN,name).join();
+            assertTrue(review.valid(),review.errors().toString());
+            assertEquals(Map.of("ban",1,"mute",1,"expired",1,"punishments",2),review.counts());
+            assertTrue(remote.history(target).join().isEmpty());
+            assertTrue(game.read(tx->tx.first("SELECT 1 FROM imports WHERE id=?",r->true,review.digest())).join().isEmpty());
+            imports.apply(ADVANCEDBAN,name,review.digest()).join();
+            assertEquals(original,Files.readString(file));
+            assertEquals(2,local.active(target,"").join().size());
+            assertTrue(remote.active(target,"").join().isEmpty());
+            var cases=remote.history(target).join();
+            assertEquals(2,cases.size());
+            assertTrue(cases.stream().allMatch(c->c.scope().equals("hub") && c.created()==1700000000000L));
+            assertTrue(cases.stream().anyMatch(c->c.disconnect() && c.issuer().equals(issuer.toString()) && c.expires()==Long.MAX_VALUE));
+            assertTrue(cases.stream().anyMatch(c->c.mute() && c.issuer().equals("console") && c.expires()==4102444800000L));
+            assertFalse(imports.preview(ADVANCEDBAN,name).join().valid());
+
+            Files.writeString(file,sanctions(UUID.randomUUID().toString(),"game",target,issuer));
+            assertTrue(second.preview(ADVANCEDBAN,name).join().valid());
+            Files.writeString(file,sanctions(UUID.randomUUID().toString(),"*",target,issuer));
+            var overlap=second.preview(ADVANCEDBAN,name).join();
+            assertTrue(overlap.errors().stream().anyMatch(s->s.contains("overlapping scope")));
+            assertEquals(2,remote.history(target).join().size());
+
+            // A new global case between review and commit must also block the local import.
+            var late=UUID.randomUUID();
+            Files.writeString(file,sanctions(UUID.randomUUID().toString(),"game",late,issuer));
+            var pending=second.preview(ADVANCEDBAN,name).join();
+            assertTrue(pending.valid(),pending.errors().toString());
+            var existing=local.issue(Actor.CONSOLE,late,"mute",Long.MAX_VALUE,"*",true,"concurrent").join();
+            var error=assertThrows(CompletionException.class,()->second.apply(ADVANCEDBAN,name,pending.digest()).join());
+            assertTrue(error.getCause().getMessage().contains("overlapping scope"));
+            assertEquals(List.of(existing.id()),remote.history(late).join().stream().map(c->c.id()).toList());
+            assertTrue(hub.read(tx->tx.first("SELECT 1 FROM imports WHERE id=?",r->true,pending.digest())).join().isEmpty());
+        }
     }
     @Test void migrationsAndCrossPoolConsistency() throws Exception {
         try (var primary=open("hub");var other=open("game")) {

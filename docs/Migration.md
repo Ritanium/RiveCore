@@ -68,6 +68,12 @@ Accepts BAN and MUTE with end −1, and TEMP_BAN and TEMP_MUTE with a later end.
 
 Run `rivecore migrate advancedban active.json` on the local console. Check the counts, scope, mappings and file contents before using `rivecore import advancedban active.json DIGEST` under the same offline precautions as above. Use a full backup for rollback.
 
+### Verify in staging
+
+On an empty disposable destination, preview a synthetic export with a permanent ban, one unexpired temporary mute and one expired row. Check that the digest matches the source file and that `history UUID` is still empty. Apply the reviewed digest once, then verify that history contains only the two active cases with the intended issuers, timestamps and scope. A second preview of the same file must fail. A different source with a conflicting global case must also fail. Keep the original export unchanged.
+
+The [provider test](../rive-storage/src/test/java/dev/rive/storage/ProviderIT.java) also checks for an intervening sanction committed through another server's pool between preview and apply. Run it only against an isolated test database as described in [Operations](Operations.md).
+
 ## RiveCore JSON interchange
 
 Schema 15 adds the optional `rank_metadata` array with `rank_id`, `meta_key` and `meta_value` strings. Back up before applying a snapshot. Older RiveCore builds reject unknown tables. Upgrade the destination before transferring metadata.
