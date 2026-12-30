@@ -1,5 +1,6 @@
 // Minimal loopback-only Java 26.4.1 client for disposable offline Paper and Velocity fixtures.
 import net from 'node:net'
+import {menuCheck} from './menu-check.mjs'
 import { randomBytes } from 'node:crypto'
 
 function num(n) {
@@ -25,6 +26,7 @@ const send = (id,...parts) => {
   const buf = Buffer.concat([num(id), ...parts])
   socket.write(Buffer.concat([num(buf.length), buf]))
 }
+const menus=process.argv[3]==='--menus'?menuCheck(name,proxy,read,num,send):null
 socket.on('connect', () => {
   send(0,num(779),string('localhost'),Buffer.from([port >> 8,port & 255,2]))
   send(0,string(name),randomBytes(16))
@@ -66,6 +68,7 @@ socket.on('data', chunk => {
       if (id === 4) send(4,body)
       if (id === 3) { send(3); stage='play' }
     } else {
+      menus?.receive(id,body)
       if (id === 33) console.log('disconnect',body.toString())
       if (id === 46) send(28,body)
       if (id === 70 && process.env.RIVE_TEST_RESPAWN === '1') send(12,num(0))
@@ -79,12 +82,13 @@ socket.on('data', chunk => {
         if (process.env.RIVE_TEST_RESPAWN === '1') setTimeout(() => send(12,num(0)),750)
         if (started) continue
         started = true
-        const commands = process.argv.slice(3)
+        const commands = menus?.steps??process.argv.slice(3)
         function next() {
           if (!commands.length || socket.destroyed) return
           if (stage !== 'play') { setTimeout(next,100); return }
           const cmd=commands.shift()
-          if (cmd.startsWith('chat>')) {
+          if (typeof cmd==='function') cmd()
+          else if (cmd.startsWith('chat>')) {
             // Unsigned message and an empty acknowledgment window on disposable offline servers.
             const fields=Buffer.alloc(22)
             fields.writeBigInt64BE(BigInt(Date.now()),0)
@@ -97,5 +101,5 @@ socket.on('data', chunk => {
     }
   }
 })
-socket.on('close', () => process.exit(stage === 'play' ? 0 : 1))
-setTimeout(() => socket.end(), 22000)
+socket.on('close', () => process.exit(stage === 'play' && (!menus || menus.finished()) ? 0 : 1))
+setTimeout(() => socket.end(), menus?26000:22000)

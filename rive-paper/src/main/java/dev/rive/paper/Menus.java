@@ -28,6 +28,16 @@ final class Menus implements Listener {
         private boolean used;
         View(UUID owner) { this.owner = owner; }
         @Override public Inventory getInventory() { return inventory; }
+        void display(int slot,Material icon,String title,List<String> lore,String value) {
+            var item=ItemStack.of(icon);
+            var placeholder=Placeholder.unparsed("value",value);
+            var mini=MiniMessage.miniMessage();
+            item.editMeta(meta->{
+                meta.displayName(mini.deserialize(title,placeholder));
+                if (!lore.isEmpty()) meta.lore(lore.stream().map(line->mini.deserialize(line,placeholder)).toList());
+            });
+            inventory.setItem(slot,item);
+        }
         void put(int slot,Button b) {
             var item = ItemStack.of(b.icon());
             item.editMeta(meta -> meta.displayName(b.title()));
@@ -37,13 +47,109 @@ final class Menus implements Listener {
     }
     final YamlConfiguration config;
     private final RiveCore app;
+    private final MenuDirectory.Layout layout;
     private final ConcurrentMap<UUID,Prompt> prompts = new ConcurrentHashMap<>();
     Menus(RiveCore app) {
         this.app = app;
         config = app.cfg.load("menus");
+        layout=new MenuDirectory.Layout(config.getInt("directory.rows"),config.getInt("directory.footer.previous"),
+                config.getInt("directory.footer.search"),config.getInt("directory.footer.close"),
+                config.getInt("directory.footer.back"),config.getInt("directory.footer.next"));
+        for (var key:List.of("homes","warps","kits","previous","next","close","search","back","loading","empty"))
+            directoryIcon(key);
         Bukkit.getPluginManager().registerEvents(this,app);
     }
     String label(String key) { return Objects.toString(config.getString(key),key); }
+    private Material directoryIcon(String key) {
+        var icon=Material.valueOf(label("directory.icons."+key));
+        if (icon.isAir() || !icon.isItem()) throw new IllegalArgumentException("directory.icons."+key);
+        return icon;
+    }
+
+    private boolean usable(Player p) {
+        return app.ready && p.isOnline() && Bukkit.getPlayer(p.getUniqueId())==p
+                && (app.staff==null || !app.staff.frozen(p.getUniqueId()));
+    }
+
+    private View directoryView(Player p,String key,String query) {
+        prompts.remove(p.getUniqueId());
+        var view=new View(p.getUniqueId());
+        var title=MiniMessage.miniMessage().deserialize(label(query.isEmpty()?"title":"directory.filtered-title"),
+                Placeholder.unparsed("value",label(key)),Placeholder.unparsed("query",query));
+        view.inventory=Bukkit.createInventory(view,layout.rows()*9,title);
+        view.put(layout.capacity()+layout.close(),new Button(label("cancel"),directoryIcon("close"),p::closeInventory));
+        return view;
+    }
+
+    void browse(Routes.Call call,CompletionStage<List<String>> loading,String command,Predicate<String> visible) {
+        var p=call.player();
+        if (!usable(p)) throw new IllegalArgumentException("denied");
+        var view=directoryView(p,call.label(),"");
+        view.display(layout.capacity()/2,directoryIcon("loading"),label("directory.loading"),List.of(),"");
+        p.openInventory(view.inventory);
+        loading.whenComplete((choices,error)->app.main(()->{
+            // A close, replacement, cancel click or reconnect invalidates the result.
+            if (!p.isOnline() || view.used || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
+            view.used=true;
+            if (error!=null || !usable(p) || !call.can(call.entry.node())) {
+                p.closeInventory();
+                call.error(error==null?new IllegalArgumentException("denied"):error);
+                return;
+            }
+            call.safe(()->new Directory(call,List.copyOf(choices),command,visible).open(MenuDirectory.FIRST));
+        }));
+    }
+
+    private final class Directory {
+        private final Routes.Call call;
+        private final Player player;
+        private final List<String> names;
+        private final String command;
+        private final Predicate<String> visible;
+        Directory(Routes.Call call,List<String> names,String command,Predicate<String> visible) {
+            this.call=call;
+            player=call.player();
+            this.names=names;
+            this.command=command;
+            this.visible=visible;
+        }
+        private void select(String name) {
+            call.require(call.entry.node());
+            if (!visible.test(name) || !app.routes.available(player,command)) throw new IllegalArgumentException("denied");
+            player.performCommand("rivecore:"+command+" "+dev.rive.common.Inputs.name(name));
+        }
+        private void open(MenuDirectory cursor) {
+            call.require(call.entry.node());
+            var page=cursor.slice(names,layout,visible);
+            var view=directoryView(player,call.label(),cursor.query());
+            int base=layout.capacity();
+            if (page.entries().isEmpty())
+                view.display(base/2,directoryIcon("empty"),label("directory.empty"),List.of(),"");
+            int slot=0;
+            boolean allowed=app.routes.available(player,command);
+            var lore=config.getStringList(allowed?"directory.lore":"directory.locked-lore");
+            var icon=directoryIcon(call.label());
+            var title=label("directory.item");
+            for (var name:page.entries()) {
+                view.display(slot,icon,title,lore,name);
+                if (allowed) view.actions.put(slot,()->call.safe(()->select(name)));
+                slot++;
+            }
+            if (cursor.page()>0) view.put(base+layout.previous(),new Button(label("previous"),directoryIcon("previous"),
+                    ()->call.safe(()->open(cursor.step(-1)))));
+            if (page.more()) view.put(base+layout.next(),new Button(label("next"),directoryIcon("next"),
+                    ()->call.safe(()->open(cursor.step(1)))));
+            view.put(base+layout.search(),new Button(label("directory.search"),directoryIcon("search"),
+                    ()->call.safe(()->{
+                        call.require(call.entry.node());
+                        input(player,"directory.prompt",text->call.safe(()->open(cursor.search(text))));
+                    })));
+            if (!cursor.query().isEmpty()) view.put(base+layout.back(),new Button(label("directory.back"),directoryIcon("back"),
+                    ()->call.safe(()->open(cursor.back()))));
+            player.openInventory(view.inventory);
+        }
+    }
+
     void show(Player p,String key,List<Button> buttons,int page) {
         if (!p.isOnline()) return;
         prompts.remove(p.getUniqueId());
@@ -72,16 +178,16 @@ final class Menus implements Listener {
     @EventHandler(priority=EventPriority.LOWEST)
     public void chat(AsyncChatEvent e) {
         var p = e.getPlayer();
-        var prompt = prompts.remove(p.getUniqueId());
+        var id=p.getUniqueId();
+        var prompt=prompts.get(id);
         if (prompt==null) return;
+        boolean cancelled=e.isCancelled();
         e.setCancelled(true);
-        if (prompt.expiry()<System.currentTimeMillis()) {
-            app.main(() -> { if (p.isOnline()) p.sendMessage(app.cfg.text("prompt-expired","")); });
-            return;
-        }
-        String text = PlainTextComponentSerializer.plainText().serialize(e.originalMessage());
-        if (!text.equalsIgnoreCase("cancel")) app.main(() -> {
-            if (p.isOnline()) invoke(p,() -> prompt.answer().accept(text));
+        String text=PlainTextComponentSerializer.plainText().serialize(e.originalMessage());
+        app.main(()->{
+            if (!prompts.remove(id,prompt) || cancelled || !usable(p)) return;
+            if (prompt.expiry()<System.currentTimeMillis()) p.sendMessage(app.cfg.text("prompt-expired",""));
+            else if (!text.equalsIgnoreCase("cancel")) invoke(p,()->prompt.answer().accept(text));
         });
     }
     private void invoke(Player p,Runnable task) {
@@ -89,21 +195,25 @@ final class Menus implements Listener {
         catch (IllegalArgumentException ex) { p.sendMessage(app.cfg.text("invalid","")); }
     }
     @EventHandler public void quit(PlayerQuitEvent e) { prompts.remove(e.getPlayer().getUniqueId()); }
-    @EventHandler public void drag(InventoryDragEvent e) {
+    @EventHandler(priority=EventPriority.HIGHEST) public void drag(InventoryDragEvent e) {
         if (e.getView().getTopInventory().getHolder() instanceof View) e.setCancelled(true);
     }
-    @EventHandler public void click(InventoryClickEvent e) {
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void opened(InventoryOpenEvent e) {
+        prompts.remove(e.getPlayer().getUniqueId());
+    }
+    @EventHandler(priority=EventPriority.HIGHEST) public void click(InventoryClickEvent e) {
         if (!(e.getView().getTopInventory().getHolder() instanceof View view)) return;
+        boolean cancelled=e.isCancelled();
         e.setCancelled(true);
-        if (!(e.getWhoClicked() instanceof Player p) || !view.owner.equals(p.getUniqueId()) || view.used
-                || app.staff!=null && app.staff.frozen(p.getUniqueId())
-                || e.getClick()!=ClickType.LEFT || !view.actions.containsKey(e.getRawSlot())) return;
+        if (cancelled || !(e.getWhoClicked() instanceof Player p) || !view.owner.equals(p.getUniqueId()) || view.used
+                || !usable(p) || e.getClick()!=ClickType.LEFT || e.getAction()!=InventoryAction.PICKUP_ALL
+                || !e.getCursor().getType().isAir() || !view.actions.containsKey(e.getRawSlot())) return;
         view.used = true;
         var action = view.actions.get(e.getRawSlot());
         app.main(() -> {
             if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
             p.closeInventory();
-            invoke(p,action);
+            if (usable(p)) invoke(p,action);
         });
     }
 }

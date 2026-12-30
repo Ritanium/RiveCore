@@ -218,8 +218,8 @@ final class Travel implements Listener {
         String owner=home?p.getUniqueId().toString():key.contains("spawn")?"spawn":"warp";
         String server=app.db.server();
         if (key.equals("warps") || key.equals("homes")) {
-            c.await(app.db.read(tx->tx.rows("SELECT label FROM locations WHERE server_name=? AND owner_id=? ORDER BY label",
-                    r->r.getString(1),server,owner)),rows->app.menus.select(p,key,rows,v->p.performCommand((home?"rivecore:home ":"rivecore:warp ")+v)));
+            app.menus.browse(c,app.db.read(tx->tx.rows("SELECT label FROM locations WHERE server_name=? AND owner_id=? ORDER BY label",
+                    r->r.getString(1),server,owner)),home?"home":"warp",name->true);
             return;
         }
         String label=owner.equals("spawn")?"spawn":Inputs.name(home?c.opt(0,"home"):c.arg(0));

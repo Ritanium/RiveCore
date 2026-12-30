@@ -1,0 +1,25 @@
+# Inventory menus
+
+Use `/homes`, `/warps` or `/kits` to open a directory. Left-click with an empty cursor. The final row contains navigation and close controls. With the shipped layout each page contains up to 45 entries.
+
+- **Search** closes the menu and uses the next chat message as a case-insensitive text filter across all pages. Enter up to 64 characters within 60 seconds. Type `cancel` to abandon input. Opening another inventory also ends the prompt.
+- **Back to all** returns to the original unfiltered page, including after more than one search.
+- **View only** means the player lacks the corresponding action command. Kits also require their individual `rivecore.kit.<id>` permission to appear. Selecting an entry uses its stored name and the namespaced command. Normal permission, cooldown and delivery checks still apply.
+- **Cancel** during loading discards the result. Reopen the directory to fetch changed records. Entries are a snapshot, and permissions are checked again on navigation and selection.
+
+## Layout
+
+Edit the `directory` section of [menus.yml](../rive-paper/src/main/resources/menus.yml) and restart. Existing installations use bundled defaults for missing keys. Choose two through six rows and five distinct zero-based columns in the final row. Use valid non-air Paper item materials. Invalid geometry or icons prevent startup. Other menus retain their existing layouts.
+
+The filtered title accepts `<value>` for the directory and `<query>` for the filter. Item titles and lore accept `<value>` for the entry. Configure these templates with MiniMessage. Entry names and search text are inserted as literal text.
+
+## Repeat the interaction checks
+
+Run `./gradlew :rive-paper:test --tests dev.rive.paper.MenuDirectoryTest` for filter boundaries, page restoration, layout validation and permission filtering.
+
+The optional [packet fixture](../tests/menu-check.mjs) uses protocol 779. Use a disposable Paper 26.4.1 server bound only to 127.0.0.1 on port 25584 with compression disabled, a whitelist and the default English menu layout. Use offline mode only in this isolated test. Keep other plugins and external services disabled.
+
+1. Give the disposable RiveTest account permission to list and use homes, warps and kits. Prepare exactly 47 homes named home00 through home46 at a safe position. Use the 50-home tier when creating them with commands. Keep warps and kits empty.
+2. Put a known quantity of stone in the first hotbar slot. Note the slot numbers and counts with `minecraft:data get entity RiveTest Inventory` on the server console.
+3. Run `node tests/client.mjs RiveTest --menus` from the repository root. The test exercises shift-click, right-click, number-key swap, player inventory clicks, repeated next clicks, search, back, previous, empty results, closing, warps and kits. It exits unsuccessfully if the expected screens or items are missing.
+4. Before disconnection, compare the server-side inventory with the original. The packet check alone cannot verify persistent inventory contents. Verify that search messages were absent from public chat. Separately exercise freezing during navigation, closing a loading screen while storage is delayed and real interactions with the deployment's other plugins.

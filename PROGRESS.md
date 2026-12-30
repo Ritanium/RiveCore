@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · panel session revocation. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · searchable directories and inventory checks. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — inventory interaction verification.** Start with Menus.java and the loopback client in tests/client.mjs. Exercise actual Paper inventory navigation, enforce one-use actions and cancellation, reject stale or frozen interactions and verify item conservation. Continue the open GUI requirements in SPEC.md §22. Hosted CI and Compose remain unverified.
+**Phase 9 — stale moderation and report menus.** Start in Menus.java, Discipline.java, CaseCommands.java and Reports.java. Reuse the loading-view and permission checks for asynchronous history, case and ticket screens. Check delayed results after closing, replacement or revocation. Exercise the click paths on isolated Paper using tests/client.mjs. Continue SPEC.md §22 and the remaining staging checks in docs/Release.md. GitHub Actions remains blocked and Docker is unavailable locally.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Latest checkpoint `./gradlew.bat clean build :rive-web:installDist --no-build-cache` passed in 56 s with 143 tests, zero failures, errors or skips. `java tests/CheckPackages.java` and `node tests/web-test.mjs --browser` passed. All temporary services stopped.
+- Latest checkpoint `./gradlew.bat clean build :rive-web:installDist --no-build-cache` passed in 50 s with 147 tests, zero failures, errors or skips. `java tests/CheckPackages.java` and `node tests/web-test.mjs --browser` passed. All temporary services stopped.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 21, AdvancedBan import, session revocation, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · searchable directories and inventory checks** Added [searchable homes, warps and kits](docs/Menus.md), configurable items and footer, view-only lore, loading and empty states, page restoration and guarded click and input handling. Paper 26.4.1-93 used the prior menus.yml and 47 synthetic homes. Shift, right, swap and repeated navigation clicks, search, back, empty results and empty kit and warp screens passed. Four stone stayed in the same slots, queries stayed out of public chat. Also verified freeze, cancel during delayed SQLite read and a real home selection. Clean build, all 147 default tests, package checks and the three-context HTTPS browser suite passed. No live servers left running.
 - **9 follow-up · panel session revocation** Direct editor, matching wildcard and policy root updates retire existing links and tokens in the permission transaction. Verified promotion, rollback, unaffected viewers, permission loss during review and rejection after restoration. [Packaged HTTPS and three Chrome contexts](docs/Web.md) confirmed rejection and no persisted edit. Clean build and archive checks passed, 143 default tests. Three provider tests passed separately on PostgreSQL, MariaDB and MySQL. Redis passed. External CI remains blocked.
 - **9 follow-up · SQL queue recovery and Paper profiling** Fixed unresolved futures for queued operations discarded on forced SQL shutdown. Added [worker diagnostics](docs/Operations.md#sql-worker-diagnostics), saturation tests and a [JFR reader with two Paper profiles](docs/Performance.md). 141 default tests, build, :rive-web:installDist and both provider tests on each of the three SQL engines passed. Paper 93 verified status access for one client and refusal for the other. First-run P99 reached 244.6 ms in one window, repeat P99 peaked at 20.9 ms. Two clients do not establish capacity. All private servers stopped.
 - **9 follow-up · migration verification** Added two-pool AdvancedBan coverage to ProviderIT. Both provider tests passed on PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1, including an intervening global sanction. Private Paper 26.4.1-93 on disposable SQLite previewed a synthetic export with zero case or import rows, committed one ban and one mute, skipped one expired case and rejected duplicate and overlapping previews. Source digest unchanged. Server stopped. The build and all 139 default tests passed.
@@ -70,12 +71,12 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 | 1 | Six modules, Brigadier, SQL migrations, UUID sessions, service registration and audit | Additional file migrations as schemas evolve, final game-action outcomes and coverage review |
 | 2 | Weighted graph, contexts, wildcards, grants, promotion tracks, attachments, menus and inherited authority checks | Broader third-party wildcard and plugin interoperability tests |
 | 3 | Login and chat sanctions, case review, editing, revocation, statistics, evidence menus, appeals, scoped template escalation and keyed IP association | Full click sequences and additional live interaction tests |
-| 4 | Utilities with optional fees and cooldowns, travel, kits, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
+| 4 | Utilities with optional fees and cooldowns, travel, kits, searchable directories, messaging and integer economy, Vault fee support | More gameplay and external provider tests and crash reconciliation |
 | 5 | Staff tools, silent joins, scoped visibility, freeze, duty, notes and ticket handling | Full click paths, third-party inventory and teleport hooks |
 | 6 | Live signed proxy transfers, server groups, session-bound SQL presence, cache refresh, optional Redis, restricted remote actions | Prolonged outages, remote TLS and wider proxy interoperability |
 | 7 | Adventure chat, command spy, chat reports, tag categories, cosmetics, displays, disguises and optional placeholders | Graphical client checks, third-party displays, projectile flight, inventory clicks and large populations |
 | 8 | [HTTPS panel](docs/Web.md), policy editor, management forms, [Discord](docs/Discord.md), [TOTP and CIDR](docs/Security.md), [reviewed migrations including AdvancedBan](docs/Migration.md) | Live Discord and authenticator testing, remote forwarding and additional source formats |
-| 9 | Clean packages, provider and Redis tests, CI workflow and isolated Compose definitions | Run CI and Compose, profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
+| 9 | Clean packages, provider and Redis tests, SQL queue recovery, small Paper profiles, browser revocation, CI and Compose definitions | Run CI and Compose, profile larger workloads, review security, obtain owner licensing decision and pass remaining release gates |
 
 ## Architecture and known limitations
 

@@ -323,9 +323,8 @@ final class Utilities implements Listener {
     }
     private void kit(Routes.Call c) {
         if (c.label().equals("kits")) {
-            var p=c.player();
-            c.await(app.db.read(tx->tx.rows("SELECT id FROM kits ORDER BY id",r->r.getString(1))),rows->
-                    app.menus.select(p,"kits",rows.stream().filter(k->c.can("rivecore.kit."+k)).toList(),k->p.performCommand("kit "+k)));
+            app.menus.browse(c,app.db.read(tx->tx.rows("SELECT id FROM kits ORDER BY id",r->r.getString(1))),
+                    "kit",key->c.can("rivecore.kit."+key));
             return;
         }
         String key=name(c.arg(0));

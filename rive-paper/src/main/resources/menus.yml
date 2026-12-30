@@ -5,6 +5,30 @@ next: Next
 confirm: Confirm
 cancel: Cancel
 select: BOOK
+# Homes, warps and kits reserve the last row for five distinct buttons (columns 0–8).
+directory:
+  rows: 6
+  footer: {previous: 0, search: 2, close: 4, back: 6, next: 8}
+  icons:
+    homes: RED_BED
+    warps: ENDER_PEARL
+    kits: CHEST
+    previous: ARROW
+    next: ARROW
+    close: BARRIER
+    back: OAK_DOOR
+    search: SPYGLASS
+    loading: CLOCK
+    empty: PAPER
+  filtered-title: '<dark_aqua><value> <gray>• <white><query>'
+  item: '<aqua><value>'
+  lore: ['<gray>Left-click to select']
+  locked-lore: ['<gray>View only']
+  loading: '<gray>Loading…'
+  empty: '<gray>No entries to display'
+  search: Search
+  back: Back to all
+  prompt: Enter up to 64 characters in chat to search, or type cancel
 rank: NAME_TAG
 create: Create rank
 reason: Enter a reason in chat, or type cancel
