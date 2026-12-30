@@ -134,6 +134,7 @@ public final class Access implements PermissionService, RankService, GrantServic
             tx.update("DELETE FROM permission_rules WHERE owner_id=? AND kind=? AND node=? AND context_key=?",id,kind,n,ctx);
             if (value!=null) tx.update("INSERT INTO permission_rules VALUES (?,?,?,?,?,?)",
                     id,kind,n,value ? 1 : 0,ctx,expires);
+            Editor.invalidateDirectAccess(tx,kind,id,n);
             return new Delta<>(n,old.toString(),value+" "+ctx+" "+expires);
         });
     }

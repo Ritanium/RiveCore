@@ -27,6 +27,11 @@ public class WebSmoke {
             db.open().join();
             var access=new Access(db,List.of());
             access.seed(Map.of("default",0,"moderator",600),List.of()).join();
+            if (Arrays.equals(args,new String[]{"--revoke-browser"})) {
+                var id=new Profiles(db).lookup("EditorOne").join().orElseThrow().id();
+                access.set(Actor.CONSOLE,"user",id.toString(),"rivecore.admin.editor",null,Map.of(),Long.MAX_VALUE).join();
+                return;
+            }
             if (Arrays.equals(args,new String[]{"--browser"})) {
                 // Used only by the local browser runner. Capture stdout in memory and never log the links.
                 for (var name:List.of("EditorOne","EditorTwo","Viewer")) {
@@ -63,12 +68,29 @@ public class WebSmoke {
                     """;
             call(http,"api/manage",token,request,403);
             access.set(Actor.CONSOLE,"user",user.id(),"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+            // The old read-only token must not silently acquire root authority.
+            call(http,"api/me",token,false,401);
+            call(http,"api/manage",token,request,401);
+            var editor=new Editor(db);
+            token=call(http,"api/redeem",editor.issue(user,List.of()).join(),true,200).split("\"")[3];
             access.set(Actor.CONSOLE,"user",user.id(),"rivecore.punishment.ban",true,Map.of(),Long.MAX_VALUE).join();
             access.issue(Actor.CONSOLE,UUID.fromString(user.id()),"moderator",0,Long.MAX_VALUE,"local","fixture").join();
             call(http,"api/manage",token,request.replace("punish.ban","invalid"),400);
             call(http,"api/manage",token,request,200);
             if (!call(http,"api/data/punishments",token,false,200).contains("bb5f4590-d8e9-3b38-a12f-0947cf4bc540"))
                 throw new AssertionError("Missing ban");
+            String second=request.replace("bb5f4590-d8e9-3b38-a12f-0947cf4bc540","dc9b6354-99fb-32f8-9d1c-f70bbea9ccfb");
+            access.set(Actor.CONSOLE,"user",user.id(),"rivecore.punishment.ban",false,Map.of(),Long.MAX_VALUE).join();
+            call(http,"api/manage",token,second,403);
+            call(http,"api/me",token,false,200);
+            access.set(Actor.CONSOLE,"user",user.id(),"rivecore.admin.editor",null,Map.of(),Long.MAX_VALUE).join();
+            call(http,"api/data/audit",token,false,401);
+            call(http,"api/manage",token,second,401);
+            access.set(Actor.CONSOLE,"user",user.id(),"rivecore.admin.editor",true,Map.of(),Long.MAX_VALUE).join();
+            call(http,"api/me",token,false,401);
+            token=call(http,"api/redeem",editor.issue(user,List.of()).join(),true,200).split("\"")[3];
+            if (call(http,"api/data/punishments",token,false,200).contains("dc9b6354-99fb-32f8-9d1c-f70bbea9ccfb"))
+                throw new AssertionError("Revoked action was committed");
             call(http,"api/logout",token,true,200);
             call(http,"api/me",token,false,401);
         }

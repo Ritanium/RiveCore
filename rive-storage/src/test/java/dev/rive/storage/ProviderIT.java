@@ -79,6 +79,35 @@ class ProviderIT {
             assertTrue(hub.read(tx->tx.first("SELECT 1 FROM imports WHERE id=?",r->true,pending.digest())).join().isEmpty());
         }
     }
+    @Test void portalPrivilegesDoNotTransferToOldCredentialsAcrossPools() {
+        try (var paper=open("hub");var panel=open("panel")) {
+            var access=new Access(paper,List.of());
+            access.seed(Map.of("default",0,"mod",100),List.of()).join();
+            var actor=new Actor(UUID.randomUUID().toString(),"Editor");
+            var issuer=new Editor(paper);
+            var web=new Editor(panel);
+            access.set(Actor.CONSOLE,"user",actor.id(),"rivecore.admin.editor",true,Map.of(),Long.MAX_VALUE).join();
+            var viewer=web.redeem(issuer.issue(actor,List.of()).join()).join();
+            assertFalse(web.authorize(viewer).join().write());
+            access.set(Actor.CONSOLE,"user",actor.id(),"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+            assertThrows(CompletionException.class,()->web.authorize(viewer).join());
+
+            var token=web.redeem(issuer.issue(actor,List.of()).join()).join();
+            var session=web.authorize(token).join();
+            assertTrue(session.write());
+            assertEquals("hub",session.server());
+            access.set(Actor.CONSOLE,"user",actor.id(),"rivecore.admin.editor",null,Map.of(),Long.MAX_VALUE).join();
+            access.set(Actor.CONSOLE,"user",actor.id(),"rivecore.admin.editor",true,Map.of(),Long.MAX_VALUE).join();
+            // Use the latest revision to isolate authorization from optimistic conflict checks.
+            var before=web.preview("rank","default").join();
+            var edit=new Editor.Edit("rank","default","example.stale","allow","","1h");
+            var denied=assertThrows(CompletionException.class,
+                    ()->web.apply(token,session,before.revision(),List.of(edit)).join());
+            assertInstanceOf(SecurityException.class,denied.getCause());
+            assertEquals(before,issuer.preview("rank","default").join());
+            assertTrue(paper.read(tx->tx.first("SELECT 1 FROM web_sessions WHERE actor=?",r->true,actor.id())).join().isEmpty());
+        }
+    }
     @Test void migrationsAndCrossPoolConsistency() throws Exception {
         try (var primary=open("hub");var other=open("game")) {
             assertEquals(Database.SCHEMA_VERSION,primary.read(tx->tx.first("SELECT MAX(version_no) FROM schema_versions",r->r.getInt(1)).orElseThrow()).join());

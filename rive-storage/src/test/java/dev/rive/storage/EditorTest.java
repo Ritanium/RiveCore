@@ -33,6 +33,39 @@ class EditorTest {
         db.write(tx->tx.update("UPDATE web_sessions SET expires=0")).join();
         assertThrows(CompletionException.class,()->editor.authorize(key).join());
     }
+    @Test void rootTransitionsInvalidateLinksAndSessionsEvenAfterRestoringRights() {
+        String subject=id.toString();
+        var link=editor.issue(actor,List.of()).join();
+        access.set(Actor.CONSOLE,"user",subject,"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+        assertThrows(CompletionException.class,()->editor.redeem(link).join());
+        var key=editor.redeem(editor.issue(actor,List.of()).join()).join();
+        var session=editor.authorize(key).join();
+        assertTrue(session.write());
+        access.set(Actor.CONSOLE,"user",subject,"rivecore.policy.root",null,Map.of(),Long.MAX_VALUE).join();
+        access.set(Actor.CONSOLE,"user",subject,"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+        assertThrows(CompletionException.class,()->editor.authorize(key).join());
+        long version=editor.preview("rank","mod").join().revision();
+        var error=assertThrows(CompletionException.class,()->editor.apply(key,session,version,List.of(edit)).join());
+        assertInstanceOf(SecurityException.class,error.getCause());
+        assertTrue(editor.preview("rank","mod").join().rules().isEmpty());
+    }
+    @Test void panelInvalidationIsScopedAndRollsBackWithTheBatch() {
+        access.set(Actor.CONSOLE,"user",actor.id(),"rivecore.policy.root",true,Map.of(),Long.MAX_VALUE).join();
+        var viewer=new Actor(UUID.randomUUID().toString(),"Viewer");
+        access.set(Actor.CONSOLE,"user",viewer.id(),"rivecore.admin.*",true,Map.of(),Long.MAX_VALUE).join();
+        var other=editor.redeem(editor.issue(viewer,List.of()).join()).join();
+        var key=editor.redeem(editor.issue(actor,List.of()).join()).join();
+        var session=editor.authorize(key).join();
+        var remove=new Editor.Edit("user",viewer.id(),"rivecore.admin.*","remove","","permanent");
+        var cycle=new Editor.Edit("parent","mod","mod","allow","","permanent");
+        long version=editor.preview("user",viewer.id()).join().revision();
+        assertThrows(CompletionException.class,()->editor.apply(key,session,version,List.of(remove,cycle)).join());
+        assertFalse(editor.authorize(other).join().write());
+        assertEquals(1,editor.apply(key,session,version,List.of(remove)).join());
+        assertTrue(db.read(tx->tx.first("SELECT 1 FROM web_sessions WHERE actor=?",r->true,viewer.id())).join().isEmpty());
+        assertThrows(CompletionException.class,()->editor.authorize(other).join());
+        assertEquals(session,editor.authorize(key).join());
+    }
     @Test void previewChecksSubjectsAndBatchFieldsBeforeWriting() {
         assertThrows(CompletionException.class,()->editor.preview("rank","missing").join());
         assertThrows(CompletionException.class,()->editor.preview("user","0-0-0-0-0").join());

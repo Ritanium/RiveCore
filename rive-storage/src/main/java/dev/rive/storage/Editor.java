@@ -47,6 +47,14 @@ public final class Editor {
                 && v.context().isEmpty() && v.expiry()==Long.MAX_VALUE);
         return new Session(row.actor,row.server,root,row.protectedIds,row.expiry);
     }
+    // A viewer's existing link or token must never acquire root rights on promotion.
+    // Retire the affected account's credentials inside the same transaction as the rule change.
+    private static final Set<String> SESSION_RULES=Set.of("rivecore.policy.root","rivecore.admin.editor",
+            "rivecore.admin.*","rivecore.*","*");
+    static void invalidateDirectAccess(Sql tx,String kind,String subject,String node) throws SQLException {
+        if (kind.equals("user") && SESSION_RULES.contains(node))
+            tx.update("DELETE FROM web_sessions WHERE actor=?",subject);
+    }
     public CompletableFuture<Integer> invalidateServerSessions() {
         return db.write(tx->tx.update("DELETE FROM web_sessions WHERE server_name=?",db.server()));
     }
@@ -190,6 +198,7 @@ public final class Editor {
                     tx.update("INSERT INTO permission_rules VALUES (?,?,?,?,?,?)",subject,edit.kind,node,
                             edit.action.equals("allow")?1:0,ctx,Inputs.until(edit.duration,now));
                 }
+                invalidateDirectAccess(tx,edit.kind,subject,node);
             }
             Access.graph(tx);
             return new Delta<>(batch.size(),before.toString(),batch.toString());
