@@ -33,6 +33,20 @@ class MenuDirectoryTest {
         assertTrue(MenuDirectory.FIRST.step(1).slice(NAMES,LAYOUT,visible::contains).entries().isEmpty());
     }
 
+    @Test void playerEntriesKeepTheirOriginalIdentityAndRefreshVisibilityOnNavigation() {
+        record Connection(String name) {}
+        var first=new Connection("Alex");
+        var replacement=new Connection("Alex");
+        var hidden=new Connection("Alexander");
+        var query=MenuDirectory.FIRST.search("aLeX");
+        var page=query.slice(List.of(hidden,first),LAYOUT,Connection::name,target->target!=hidden);
+        assertSame(first,page.entries().getFirst());
+        var updated=query.slice(List.of(replacement,hidden),LAYOUT,Connection::name,target->target!=hidden);
+        assertSame(replacement,updated.entries().getFirst());
+        assertNotSame(page.entries().getFirst(),updated.entries().getFirst());
+        assertEquals(1,updated.entries().size());
+    }
+
     @Test void filtersAreLiteralAndBounded() {
         for (var query:List.of(".*","%","[a-z]","<red>"))
             assertTrue(MenuDirectory.FIRST.search(query).slice(NAMES,LAYOUT,s->true).entries().isEmpty());

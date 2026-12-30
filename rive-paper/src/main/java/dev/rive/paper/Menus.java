@@ -10,6 +10,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.SkullMeta;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -30,10 +31,20 @@ final class Menus implements Listener {
         View(UUID owner) { this.owner = owner; }
         @Override public Inventory getInventory() { return inventory; }
         void display(int slot,Material icon,String title,List<String> lore,String value) {
+            display(slot,icon,title,lore,value,null);
+        }
+        void display(int slot,Material icon,String title,List<String> lore,String value,Player head) {
             var item=ItemStack.of(icon);
             var placeholder=Placeholder.unparsed("value",value);
             var mini=MiniMessage.miniMessage();
             item.editMeta(meta->{
+                if (head!=null && meta instanceof SkullMeta skull) {
+                    // Copy only the online player's current textures. No offline profile lookups.
+                    var profile=Bukkit.createProfileExact(head.getUniqueId(),head.getName());
+                    for (var property:head.getPlayerProfile().getProperties())
+                        if ("textures".equals(property.getName())) profile.setProperty(property);
+                    skull.setPlayerProfile(profile);
+                }
                 meta.displayName(mini.deserialize(title,placeholder));
                 if (!lore.isEmpty()) meta.lore(lore.stream().map(line->mini.deserialize(line,placeholder)).toList());
             });
@@ -56,7 +67,7 @@ final class Menus implements Listener {
         layout=new MenuDirectory.Layout(config.getInt("directory.rows"),config.getInt("directory.footer.previous"),
                 config.getInt("directory.footer.search"),config.getInt("directory.footer.close"),
                 config.getInt("directory.footer.back"),config.getInt("directory.footer.next"));
-        for (var key:List.of("homes","warps","kits","previous","next","close","search","back","loading","empty"))
+        for (var key:List.of("homes","warps","kits","players","previous","next","close","search","back","loading","empty"))
             directoryIcon(key);
         Bukkit.getPluginManager().registerEvents(this,app);
     }
@@ -83,9 +94,63 @@ final class Menus implements Listener {
     }
 
     void browse(Routes.Call call,CompletionStage<List<String>> loading,String command,Predicate<String> visible) {
-        call.player();
-        load(call,call.label(),loading,choices->
-                new Directory(call,List.copyOf(choices),command,visible).open(MenuDirectory.FIRST));
+        var player=call.player();
+        load(call,call.label(),loading,choices->{
+            var names=List.copyOf(choices);
+            new Directory<String>(call,call.label(),null) {
+                @Override MenuDirectory.Page<String> page(MenuDirectory cursor) {
+                    return cursor.slice(names,layout,visible);
+                }
+                @Override void populate(View view,List<String> entries) {
+                    boolean allowed=app.routes.available(player,command);
+                    var lore=config.getStringList(allowed?"directory.lore":"directory.locked-lore");
+                    var icon=directoryIcon(call.label());
+                    var title=label("directory.item");
+                    int slot=0;
+                    for (var name:entries) {
+                        view.display(slot,icon,title,lore,name);
+                        if (allowed) view.actions.put(slot,()->{
+                            if (!visible.test(name) || !app.routes.available(player,command))
+                                throw new IllegalArgumentException("denied");
+                            player.performCommand("rivecore:"+command+" "+dev.rive.common.Inputs.name(name));
+                        });
+                        slot++;
+                    }
+                }
+            }.open(MenuDirectory.FIRST);
+        });
+    }
+
+    void players(Routes.Call call,String key,BooleanSupplier authorized,Predicate<Player> eligible,
+                 Consumer<Player> select,Runnable parent) {
+        new Directory<Player>(call,key,parent) {
+            @Override void check() {
+                super.check();
+                if (!authorized.getAsBoolean()) throw new IllegalArgumentException("denied");
+            }
+            private boolean visible(Player target) {
+                return target.isOnline() && call.visible(target) && eligible.test(target);
+            }
+            @Override MenuDirectory.Page<Player> page(MenuDirectory cursor) {
+                return cursor.slice(Bukkit.getOnlinePlayers(),layout,Player::getName,this::visible);
+            }
+            @Override void populate(View view,List<Player> entries) {
+                var icon=directoryIcon("players");
+                var title=label("directory.player");
+                var lore=config.getStringList("directory.player-lore");
+                int slot=0;
+                for (var target:entries) {
+                    view.display(slot,icon,title,lore,target.getName(),target);
+                    view.actions.put(slot,()->{
+                        check();
+                        if (Bukkit.getPlayer(target.getUniqueId())!=target || !visible(target))
+                            throw new IllegalArgumentException("unknown");
+                        select.accept(target);
+                    });
+                    slot++;
+                }
+            }
+        }.open(MenuDirectory.FIRST);
     }
 
     /** Keep the request bound to the exact inventory, even across multiple asynchronous reads. */
@@ -111,52 +176,40 @@ final class Menus implements Listener {
         }));
     }
 
-    private final class Directory {
+    private abstract class Directory<T> {
         private final Routes.Call call;
-        private final Player player;
-        private final List<String> names;
-        private final String command;
-        private final Predicate<String> visible;
-        Directory(Routes.Call call,List<String> names,String command,Predicate<String> visible) {
+        private final String key;
+        private final Runnable parent;
+        Directory(Routes.Call call,String key,Runnable parent) {
             this.call=call;
-            player=call.player();
-            this.names=names;
-            this.command=command;
-            this.visible=visible;
+            this.key=key;
+            this.parent=parent;
         }
-        private void select(String name) {
-            call.require(call.entry.node());
-            if (!visible.test(name) || !app.routes.available(player,command)) throw new IllegalArgumentException("denied");
-            player.performCommand("rivecore:"+command+" "+dev.rive.common.Inputs.name(name));
-        }
-        private void open(MenuDirectory cursor) {
-            call.require(call.entry.node());
-            var page=cursor.slice(names,layout,visible);
-            var view=directoryView(player,call.label(),cursor.query());
+        void check() {call.require(call.entry.node());}
+        abstract MenuDirectory.Page<T> page(MenuDirectory cursor);
+        abstract void populate(View view,List<T> entries);
+
+        final void open(MenuDirectory cursor) {
+            check();
+            var player=call.player();
+            var page=page(cursor);
+            var view=directoryView(player,key,cursor.query());
+            view.authority=call;
             int base=layout.capacity();
             if (page.entries().isEmpty())
                 view.display(base/2,directoryIcon("empty"),label("directory.empty"),List.of(),"");
-            int slot=0;
-            boolean allowed=app.routes.available(player,command);
-            var lore=config.getStringList(allowed?"directory.lore":"directory.locked-lore");
-            var icon=directoryIcon(call.label());
-            var title=label("directory.item");
-            for (var name:page.entries()) {
-                view.display(slot,icon,title,lore,name);
-                if (allowed) view.actions.put(slot,()->call.safe(()->select(name)));
-                slot++;
-            }
+            else populate(view,page.entries());
             if (cursor.page()>0) view.put(base+layout.previous(),new Button(label("previous"),directoryIcon("previous"),
-                    ()->call.safe(()->open(cursor.step(-1)))));
+                    ()->open(cursor.step(-1))));
             if (page.more()) view.put(base+layout.next(),new Button(label("next"),directoryIcon("next"),
-                    ()->call.safe(()->open(cursor.step(1)))));
-            view.put(base+layout.search(),new Button(label("directory.search"),directoryIcon("search"),
-                    ()->call.safe(()->{
-                        call.require(call.entry.node());
-                        input(player,"directory.prompt",text->call.safe(()->open(cursor.search(text))));
-                    })));
-            if (!cursor.query().isEmpty()) view.put(base+layout.back(),new Button(label("directory.back"),directoryIcon("back"),
-                    ()->call.safe(()->open(cursor.back()))));
+                    ()->open(cursor.step(1))));
+            view.put(base+layout.search(),new Button(label("directory.search"),directoryIcon("search"),()->{
+                check();
+                input(call,"directory.prompt",text->open(cursor.search(text)));
+            }));
+            if (!cursor.query().isEmpty()) view.put(base+layout.back(),new Button(label("directory.back"),
+                    directoryIcon("back"),()->open(cursor.back())));
+            else if (parent!=null) view.put(base+layout.back(),new Button(label("directory.parent"),directoryIcon("back"),parent));
             player.openInventory(view.inventory);
         }
     }

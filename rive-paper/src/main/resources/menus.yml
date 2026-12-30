@@ -5,7 +5,7 @@ next: Next
 confirm: Confirm
 cancel: Cancel
 select: BOOK
-# Homes, warps and kits reserve the last row for five distinct buttons (columns 0–8).
+# Searchable directories reserve the last row for five distinct buttons (columns 0–8).
 directory:
   rows: 6
   footer: {previous: 0, search: 2, close: 4, back: 6, next: 8}
@@ -13,6 +13,7 @@ directory:
     homes: RED_BED
     warps: ENDER_PEARL
     kits: CHEST
+    players: PLAYER_HEAD
     previous: ARROW
     next: ARROW
     close: BARRIER
@@ -28,7 +29,15 @@ directory:
   empty: '<gray>No entries to display'
   search: Search
   back: Back to all
+  parent: Back
+  player: '<aqua><value>'
+  player-lore: ['<gray>Left-click to select this player']
   prompt: Enter up to 64 characters in chat to search, or type cancel
+staff: Staff tools
+tp: Teleport to player
+inspect: Inspect player
+freeze: Freeze player
+invsee: Inspect inventory
 rank: NAME_TAG
 create: Create rank
 reason: Enter a reason in chat, or type cancel

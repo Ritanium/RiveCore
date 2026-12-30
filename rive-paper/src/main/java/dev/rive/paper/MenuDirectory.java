@@ -1,6 +1,7 @@
 package dev.rive.paper;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Cursor for a list of command arguments. Never treat the search string as an argument. */
@@ -15,7 +16,7 @@ record MenuDirectory(String query,int page,int origin) {
         }
         int capacity() {return (rows-1)*9;}
     }
-    record Page(List<String> entries,boolean more) {}
+    record Page<T>(List<T> entries,boolean more) {}
 
     MenuDirectory {
         query=query.strip().toLowerCase(Locale.ROOT);
@@ -29,18 +30,22 @@ record MenuDirectory(String query,int page,int origin) {
     MenuDirectory back() {return new MenuDirectory("",query.isEmpty()?page:origin,0);}
     MenuDirectory step(int delta) {return new MenuDirectory(query,Math.addExact(page,delta),origin);}
 
-    // Test visibility before counting an entry toward the page, including the lookahead.
-    Page slice(List<String> names,Layout layout,Predicate<String> visible) {
+    Page<String> slice(List<String> names,Layout layout,Predicate<String> visible) {
+        return slice(names,layout,Function.identity(),visible);
+    }
+
+    // Preserve the exact target object that was shown. Never resolve a click by the display name.
+    <T> Page<T> slice(Iterable<? extends T> values,Layout layout,Function<T,String> label,Predicate<T> visible) {
         int size=layout.capacity();
         long skip=(long)page*size;
-        var entries=new ArrayList<String>(size);
-        for (var name:names) {
-            if (!query.isEmpty() && !name.toLowerCase(Locale.ROOT).contains(query)) continue;
-            if (!visible.test(name)) continue;
+        var entries=new ArrayList<T>(size);
+        for (T value:values) {
+            if (!query.isEmpty() && !label.apply(value).toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (!visible.test(value)) continue;
             if (skip>0) {skip--;continue;}
-            if (entries.size()==size) return new Page(List.copyOf(entries),true);
-            entries.add(name);
+            if (entries.size()==size) return new Page<>(List.copyOf(entries),true);
+            entries.add(value);
         }
-        return new Page(List.copyOf(entries),false);
+        return new Page<>(List.copyOf(entries),false);
     }
 }

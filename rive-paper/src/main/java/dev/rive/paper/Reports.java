@@ -91,6 +91,9 @@ final class Reports {
             app.menus.show(c,key,buttons);
         });
     }
+    private static boolean involved(Report ticket,String id) {
+        return ticket.creator().equals(id) || ticket.target().equals(id);
+    }
     private void actions(Routes.Call c,Player p,Report t) {
         if (!app.routes.available(p,"reports")) {c.say("denied","");return;}
         var menu=app.menus;
@@ -98,23 +101,19 @@ final class Reports {
         if (app.routes.available(p,"reportinfo")) buttons.add(new Menus.Button(menu.label("reportinfo")+" • "+t.id(),
                 Material.BOOK,()->p.performCommand("rivecore:reportinfo "+t.id())));
         String actor=c.actor().id();
-        if (t.resolved()==0 && !actor.equals(t.creator()) && !actor.equals(t.target())
+        if (t.resolved()==0 && !involved(t,actor)
                 && (t.assignee().isEmpty() || actor.equals(t.assignee()))) {
             if (t.assignee().isEmpty() && app.routes.available(p,"claimreport"))
                 buttons.add(new Menus.Button(menu.label("claimreport"),Material.NAME_TAG,
                         ()->confirm(c,p,t,"claimreport",null,"")));
             if (app.routes.available(p,"assignreport"))
-                buttons.add(new Menus.Button(menu.label("assignreport"),Material.PLAYER_HEAD,()->{
-                    if (!app.routes.available(p,"assignreport")) {c.say("denied","");return;}
-                    var staff=Bukkit.getOnlinePlayers().stream().filter(other->{
-                        var id=other.getUniqueId().toString();
-                        return p.canSee(other) && !id.equals(t.creator()) && !id.equals(t.target())
-                                && !id.equals(t.assignee()) && app.routes.available(other,"claimreport");
-                    }).map(other->new Menus.Button(other.getName(),Material.PLAYER_HEAD,
-                            ()->confirm(c,p,t,"assignreport",other,other.getName()))).toList();
-                    if (staff.isEmpty()) c.say("empty","");
-                    else menu.show(c,"assignreport",staff);
-                }));
+                buttons.add(new Menus.Button(menu.label("assignreport"),Material.PLAYER_HEAD,()->
+                        menu.players(c,"assignreport",()->app.routes.available(p,"assignreport"),other->{
+                            var id=other.getUniqueId().toString();
+                            return !involved(t,id) && !id.equals(t.assignee()) && app.routes.available(other,"claimreport");
+                        },other->confirm(c,p,t,"assignreport",other,other.getName()),
+                        ()->c.sensitiveMenu("reportinfo",t.id(),tickets.report(t.id()),
+                                row->actions(c,p,row.orElseThrow())))));
             if (app.routes.available(p,"closereport"))
                 buttons.add(new Menus.Button(menu.label("closereport"),Material.LIME_DYE,
                         ()->menu.input(c,"ticket-response",text->confirm(c,p,t,"closereport",null,Inputs.text(text)))));
@@ -126,7 +125,8 @@ final class Reports {
         if (!app.routes.available(p,label)) {c.say("denied","");return;}
         app.menus.confirm(c,app.menus.label(label)+" • "+t.id()+" "+value,()->{
             if (!app.routes.available(p,label)) throw new IllegalArgumentException("denied");
-            if (staff!=null && (!staff.isOnline() || !p.canSee(staff) || !app.routes.available(staff,"claimreport")))
+            if (staff!=null && (Bukkit.getPlayer(staff.getUniqueId())!=staff || !staff.isOnline()
+                    || !p.canSee(staff) || !app.routes.available(staff,"claimreport")))
                 throw new IllegalArgumentException("unknown");
             c.await(tickets.confirm(c.actor(),t,label,staff==null?null:staff.getUniqueId(),value),c::line);
         });

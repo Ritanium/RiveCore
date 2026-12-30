@@ -130,18 +130,22 @@ final class Staff implements Listener, StaffService {
                 "reports",tx.first("SELECT COUNT(*) FROM reports WHERE assignee=? AND resolved>0",r->r.getLong(1),id).orElse(0L),
                 "punishments",tx.first("SELECT COUNT(*) FROM punishments WHERE issuer=?",r->r.getLong(1),id).orElse(0L))),c::line);
     }
+    private boolean canUseTools(Player p) {
+        return onDuty(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.mode");
+    }
     private void menu(Routes.Call c,Player p) {
+        if (!canUseTools(p)) throw new IllegalArgumentException("denied");
         var buttons=new ArrayList<Menus.Button>();
         tools.forEach((cmd,icon)->{
             if (app.routes.available(p,cmd)) buttons.add(new Menus.Button(cmd,icon,()->{
-                if (!onDuty(p.getUniqueId()) || !app.routes.allowed(p,"rivecore.staff.mode") || !app.routes.available(p,cmd))
-                    throw new IllegalArgumentException("denied");
+                if (!canUseTools(p) || !app.routes.available(p,cmd)) throw new IllegalArgumentException("denied");
                 if (List.of("freeze","invsee","inspect","tp").contains(cmd))
-                    app.menus.select(p,cmd,c.names(),name->p.performCommand("rivecore:"+cmd+" "+name));
+                    app.menus.players(c,cmd,()->canUseTools(p) && app.routes.available(p,cmd),target->true,
+                            target->p.performCommand("rivecore:"+cmd+" "+target.getName()),()->menu(c,p));
                 else p.performCommand("rivecore:"+cmd);
             }));
         });
-        app.menus.show(p,"staff",buttons,0);
+        app.menus.show(c,"staff",buttons);
     }
     void connected(Player player) {
         if (connected.add(player.getUniqueId())) presence(player,"staffjoin",player.getName());
