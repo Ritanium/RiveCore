@@ -53,11 +53,12 @@ final class AccessModule implements Listener {
                             .filter(track->c.can(track.permission())).map(RankTrack::id).toList():List.of());
         r.add("permissions","rank","rank.manage","<action> [name] [value]",this::rank,
                 c -> c.args.length<=1 ? OPERATIONS : ranks());
-        r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree|editor|import|export> [target] [operation] [node] [value] [duration] [key=value...]",
+        r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree|editor|import|export|menu> [target] [operation] [node] [value] [duration] [key=value...]",
                 this::permission,c -> switch (c.args.length) {
-                    case 0,1 -> List.of("user","group","search","tree","verbose");
-                    case 2 -> c.args[0].equals("group") ? ranks() : c.names();
-                    case 3 -> List.of("info","check","set","settemp","unset");
+                    case 0,1 -> List.of("user","group","search","tree","verbose","menu");
+                    case 2 -> c.args[0].equals("menu") ? List.of("user","group") : c.args[0].equals("group") ? ranks() : c.names();
+                    case 3 -> c.args[0].equals("menu") ? (c.args[1].equals("group") ? ranks() : c.names())
+                            : List.of("info","check","set","settemp","unset");
                     case 4 -> app.routes.nodes();
                     case 5 -> List.of("true","false");
                     case 6 -> List.of("30m","1d","7d","permanent");
@@ -205,6 +206,7 @@ final class AccessModule implements Listener {
     }
     private void permission(Routes.Call c) {
         switch (c.arg(0)) {
+            case "menu" -> new PermissionMenus(app,c).open();
             case "editor" -> app.integrations.editor(c);
             case "import","export" -> app.transfers.run(c);
             case "tree" -> c.line(graph.parents());

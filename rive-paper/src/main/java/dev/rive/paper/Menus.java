@@ -24,6 +24,7 @@ final class Menus implements Listener {
     record Button(Component title, Material icon, Runnable action) {
         Button(String title,Material icon,Runnable action) {this(Component.text(title),icon,action);}
     }
+    record Card(String template,String icon,TagResolver values,Consumer<Runnable> select) {}
     private record Prompt(long expiry, Consumer<String> answer) {}
     private static final class View implements InventoryHolder {
         private final Map<Integer,Runnable> actions = new HashMap<>();
@@ -72,7 +73,8 @@ final class Menus implements Listener {
         layout=new MenuDirectory.Layout(config.getInt("directory.rows"),config.getInt("directory.footer.previous"),
                 config.getInt("directory.footer.search"),config.getInt("directory.footer.close"),
                 config.getInt("directory.footer.back"),config.getInt("directory.footer.next"));
-        for (var key:List.of("homes","warps","kits","players","offline","dates","playtime","refresh","previous","next","close","search","back","loading","empty"))
+        for (var key:List.of("homes","warps","kits","players","offline","dates","playtime","refresh",
+                "group","allow","deny","unset","previous","next","close","search","back","loading","empty"))
             directoryIcon(key);
         Bukkit.getPluginManager().registerEvents(this,app);
     }
@@ -106,7 +108,7 @@ final class Menus implements Listener {
                 @Override MenuDirectory.Page<String> page(MenuDirectory cursor) {
                     return cursor.slice(names,layout,visible);
                 }
-                @Override void populate(View view,List<String> entries) {
+                @Override void populate(View view,List<String> entries,MenuDirectory cursor) {
                     boolean allowed=app.routes.available(player,command);
                     var lore=config.getStringList(allowed?"directory.lore":"directory.locked-lore");
                     var icon=directoryIcon(call.label());
@@ -164,7 +166,7 @@ final class Menus implements Listener {
             @Override MenuDirectory.Page<Player> page(MenuDirectory cursor) {
                 return cursor.slice(Bukkit.getOnlinePlayers(),layout,Player::getName,this::visible);
             }
-            @Override void populate(View view,List<Player> entries) {
+            @Override void populate(View view,List<Player> entries,MenuDirectory cursor) {
                 var icon=directoryIcon("players");
                 var title=label("directory.player");
                 var lore=config.getStringList("directory.player-lore");
@@ -206,6 +208,47 @@ final class Menus implements Listener {
         }));
     }
 
+    private void paint(View view,int slot,Card card) {
+        view.display(slot,directoryIcon(card.icon()),label(card.template()+".title"),
+                config.getStringList(card.template()+".lore"),card.values(),null);
+    }
+
+    void detail(Routes.Call call,String key,Card card,Runnable back) {
+        var viewer=call.player();
+        var view=directoryView(viewer,key,"");
+        view.authority=call;
+        paint(view,(layout.rows()-2)/2*9+4,card);
+        view.put(layout.capacity()+layout.back(),new Button(label("directory.parent"),directoryIcon("back"),back));
+        viewer.openInventory(view.inventory);
+    }
+
+    // Build only the visible page. A drill-down can return to its exact search and page.
+    <T> void cards(Routes.Call call,String key,List<T> choices,Function<T,String> search,
+                   Runnable guard,Function<T,Card> render,Runnable parent) {
+        var rows=List.copyOf(choices);
+        new Directory<T>(call,key,parent) {
+            @Override void check() {
+                super.check();
+                guard.run();
+            }
+            @Override MenuDirectory.Page<T> page(MenuDirectory cursor) {
+                return cursor.slice(rows,layout,search,entry->true);
+            }
+            @Override void populate(View view,List<T> entries,MenuDirectory cursor) {
+                int slot=0;
+                for (var entry:entries) {
+                    var card=render.apply(entry);
+                    paint(view,slot,card);
+                    if (card.select()!=null) view.actions.put(slot,()->{
+                        check();
+                        card.select().accept(()->open(cursor));
+                    });
+                    slot++;
+                }
+            }
+        }.open(MenuDirectory.FIRST);
+    }
+
     private abstract class Directory<T> {
         private final Routes.Call call;
         private final String key;
@@ -217,7 +260,7 @@ final class Menus implements Listener {
         }
         void check() {call.require(call.entry.node());}
         abstract MenuDirectory.Page<T> page(MenuDirectory cursor);
-        abstract void populate(View view,List<T> entries);
+        abstract void populate(View view,List<T> entries,MenuDirectory cursor);
 
         final void open(MenuDirectory cursor) {
             check();
@@ -228,7 +271,7 @@ final class Menus implements Listener {
             int base=layout.capacity();
             if (page.entries().isEmpty())
                 view.display(base/2,directoryIcon("empty"),label("directory.empty"),List.of(),"");
-            else populate(view,page.entries());
+            else populate(view,page.entries(),cursor);
             if (cursor.page()>0) view.put(base+layout.previous(),new Button(label("previous"),directoryIcon("previous"),
                     ()->open(cursor.step(-1))));
             if (page.more()) view.put(base+layout.next(),new Button(label("next"),directoryIcon("next"),

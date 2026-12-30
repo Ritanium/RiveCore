@@ -33,6 +33,23 @@ class DatabaseTest {
         assertEquals(10,after.playedMillis());
         assertEquals(2,db.read(tx -> tx.first("SELECT COUNT(*) FROM username_history",r -> r.getInt(1))).join().orElseThrow());
     }
+    @Test void directRulesAreScopedSortedAndIncludeExpiredValues() {
+        var access=new Access(db,Set.of());
+        access.seed(Map.of("default",0),List.of("group.test")).join();
+        String user=UUID.randomUUID().toString();
+        access.set(Actor.CONSOLE,"user",user,"example.z",false,Map.of(),Long.MAX_VALUE).join();
+        access.set(Actor.CONSOLE,"user",user,"example.a",true,Map.of("world","hub"),123L).join();
+        access.set(Actor.CONSOLE,"user",user,"example.a",false,Map.of(),Long.MAX_VALUE).join();
+        var rows=access.directRules("user",user).join();
+        assertEquals(List.of("example.a","example.a","example.z"),rows.stream().map(Policy.Rule::pattern).toList());
+        assertFalse(rows.getFirst().allow());
+        assertEquals(new Policy.Rule(user,"example.a",true,Map.of("world","hub"),123L),rows.get(1));
+        assertTrue(access.directRules("user",UUID.randomUUID().toString()).join().isEmpty());
+        assertEquals("group.test",access.directRules("rank","DEFAULT").join().getFirst().pattern());
+        assertThrows(CompletionException.class,()->access.directRules("rank","missing").join());
+        assertThrows(IllegalArgumentException.class,()->access.directRules("other",user));
+    }
+
     @Test void previewRollsBackDataAndWriteGuardOnSuccessAndFailure() {
         String insert = "INSERT INTO imports VALUES (?, ?, ?)";
         var count = (Database.Work<Integer>) tx ->

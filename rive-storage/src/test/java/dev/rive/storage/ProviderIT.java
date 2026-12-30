@@ -139,6 +139,12 @@ class ProviderIT {
             var session=UUID.randomUUID();
             new Profiles(primary).join(alice,"Player",session,System.currentTimeMillis()).join();
             assertTrue(new Profiles(other).find(alice).join().isPresent());
+            access.set(Actor.CONSOLE,"user",alice.toString(),"example.view",false,Map.of("server","game"),Long.MAX_VALUE).join();
+            var rules=new Access(other,List.of()).directRules("user",alice.toString()).join();
+            assertEquals(1,rules.size());
+            assertEquals("example.view",rules.getFirst().pattern());
+            assertFalse(rules.getFirst().allow());
+            assertEquals(Map.of("server","game"),rules.getFirst().context());
             assertEquals(1,new Profiles(other).leave(alice,session,System.currentTimeMillis()+1).join());
             primary.preview(tx->tx.update("UPDATE players SET username=? WHERE id=?","Rollback",alice)).join();
             assertEquals("Player",new Profiles(other).find(alice).join().orElseThrow().name());

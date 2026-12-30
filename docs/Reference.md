@@ -94,7 +94,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/ogrant <player> <rank> <duration> [scope=server] [delay=duration] <reason>` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/pay <player> <amount> [currency]` | `economy` | — | Yes | `rivecore.command.pay` |
 | `/paytoggle` | `economy` | — | Yes | `rivecore.command.paytoggle` |
-| `/permission <user\|group\|search\|verbose\|tree\|editor\|import\|export> [target] [operation] [node] [value] [duration] [key=value...]` | `permissions` | `perm, perms` | Yes | `rivecore.permission.manage` |
+| `/permission <user\|group\|search\|verbose\|tree\|editor\|import\|export\|menu> [target] [operation] [node] [value] [duration] [key=value...]` | `permissions` | `perm, perms` | Yes | `rivecore.permission.manage` |
 | `/ping [player]` | `essentials` | — | Yes | `rivecore.command.ping` |
 | `/playtime [player]` | `profiles` | — | Yes | `rivecore.command.playtime` |
 | `/potion <effect> [seconds] [level]` | `essentials` | — | Yes | `rivecore.command.potion` |

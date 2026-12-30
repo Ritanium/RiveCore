@@ -18,6 +18,10 @@ directory:
     dates: WRITABLE_BOOK
     playtime: CLOCK
     refresh: SUNFLOWER
+    group: NAME_TAG
+    allow: LIME_DYE
+    deny: RED_DYE
+    unset: GRAY_DYE
     previous: ARROW
     next: ARROW
     close: BARRIER
@@ -88,6 +92,37 @@ warps: Warps
 homes: Homes
 kits: Kits
 perms: Permissions
+permission-users: Player permissions
+permission-groups: Group permissions
+permission-rules: Direct permissions
+permission-check: Effective permission
+permission-prompt: Enter an exact permission node or type cancel
+permission-card:
+  allow: Allow
+  deny: Deny
+  unset: Unset
+  permanent: Permanent
+  all: All contexts
+  none: None
+  group:
+    title: '<aqua><group>'
+    lore: ['<gray>Inherits from <white><parents>', '<gray>View direct rules']
+  rule:
+    title: '<aqua><node>'
+    lore:
+      - '<gray>Stored value <white><state>'
+      - '<gray>Owner <white><owner>'
+      - '<gray>Context <white><scope>'
+      - '<gray>Expires <white><expiry>'
+      - '<yellow>Check effective permission'
+  result:
+    title: '<aqua><node>'
+    lore:
+      - '<gray>Decision <white><state>'
+      - '<gray>Player <white><owner>'
+      - '<gray>Context <white><scope>'
+      - '<gray>Source <white><source>'
+      - '<gray>Matching rule <white><pattern>'
 tags: Tags
 tags-other: Other
 tags-off: Clear tag

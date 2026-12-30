@@ -275,6 +275,20 @@ public final class Access implements PermissionService, RankService, GrantServic
         return db.read(tx -> tx.rows("SELECT * FROM rank_grants WHERE "+(byId?"id":"player")+"=? ORDER BY created DESC,id DESC LIMIT 50",
                 Access::grant,key));
     }
+    /** A single owner's stored rules, including expired entries, without loading unrelated accounts or grants. */
+    public CompletableFuture<List<Rule>> directRules(String kind,String owner) {
+        String id=switch (kind) {
+            case "user" -> accountId(owner);
+            case "rank" -> name(owner);
+            default -> throw new IllegalArgumentException("invalid");
+        };
+        return db.read(tx->{
+            if (kind.equals("rank") && tx.first("SELECT id FROM ranks WHERE id=?",r->r.getString(1),id).isEmpty())
+                throw new IllegalArgumentException("rank");
+            return List.copyOf(tx.rows("SELECT * FROM permission_rules WHERE kind=? AND owner_id=? ORDER BY node,context_key",
+                    Access::rule,kind,id));
+        });
+    }
     public CompletableFuture<List<Rule>> search(String node) {
         return db.read(tx -> tx.rows("SELECT * FROM permission_rules WHERE node=? LIMIT 100",Access::rule,node));
     }
