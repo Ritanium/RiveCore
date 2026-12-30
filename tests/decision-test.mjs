@@ -88,6 +88,7 @@ async function run() {
   if (retention) return checkRetention()
   if (process.argv.includes('--playtime')) return checkPlaytime()
   if (process.argv.includes('--settings')) return checkSettings()
+  if (process.argv.includes('--duty-time')) return checkDutyTime()
   for (const {uuid} of accounts) {
     const rank=uuid===reviewer?'senior_moderator':'moderator'
     consoleCommand('ogrant '+uuid+' '+rank+' permanent scope=local fixture')
@@ -572,6 +573,51 @@ async function guardPrompts(a,b,audits) {
   assert.equal(record().revoked_at,0)
   assert.equal(audits('appeal.deny'),1)
   console.log('Appeal denial recorded without revoking the warning')
+}
+
+async function checkDutyTime() {
+  for (const node of ['command.staffinfo','command.staffstats']) await permission(reviewer,node)
+  for (const node of ['staff.mode','staff.vanish','command.inspect']) await permission(issuer,node)
+  const viewer=await join(accounts[0].name)
+  const staff=await join(accounts[1].name)
+  const session=()=>one('SELECT id,started,ended,return_pending FROM staff_sessions WHERE player=? ORDER BY started DESC LIMIT 1',issuer)
+  async function stats(command,live) {
+    const current=session(),before=Date.now()
+    viewer.command(command+' SecondTest')
+    const line=await viewer.message('duty_ms=')
+    const after=Date.now()
+    const elapsed=Number(line.match(/duty_ms=(\d+)/)?.[1])
+    assert.ok(Number.isSafeInteger(elapsed))
+    assert.match(line,/reports=0/)
+    assert.match(line,/punishments=0/)
+    if (current) assert.ok(!line.includes(current.id))
+    if (live) {
+      assert.equal(current.ended,0)
+      const measured=current.started+elapsed
+      assert.ok(measured>=before-50 && measured<=after+50,'expected exactly one live duty interval, got '+elapsed+' ms')
+    } else assert.equal(elapsed,current?.ended?current.ended-current.started:0)
+  }
+
+  await stats('staffstats',false)
+  staff.command('staff')
+  await until(()=>staff.menu.matches('Staff tools',['inspect']),'duty entry')
+  staff.menu.dismiss()
+  await pause(500)
+  await stats('staffstats',true)
+  staff.command('vanish')
+  await staff.message('true')
+  await stats('staffinfo',false)
+  staff.command('vanish')
+  await staff.message('false')
+  await stats('staffinfo',true)
+  staff.command('staffmode')
+  await staff.message('Returned to your pre-duty location')
+  await until(()=>session()?.return_pending===0,'duty exit recorded')
+  assert.ok(session().ended>session().started)
+  await stats('staffstats',false)
+  const audit=one("SELECT COUNT(*) AS n FROM audit_logs WHERE actor=? AND subject_id=? AND action_name IN ('read.staffinfo','read.staffstats') AND old_value='' AND new_value='' AND reason=''",reviewer,issuer)
+  assert.equal(audit.n,5)
+  console.log('Live duty, hidden staff, closed duty and metadata-only audits passed')
 }
 
 async function checkSettings() {

@@ -24,6 +24,26 @@ final class StaffDuty {
         this.unsafe=unsafe;
     }
     boolean active(UUID id) {return active.containsKey(id);}
+    private UUID visibleSession(Routes.Call call,UUID id) {
+        var session=active.get(id);
+        if (session==null) return null;
+        var target=Bukkit.getPlayer(id);
+        if (target==null || !call.visible(target)) return null;
+        if (call.sender instanceof Player viewer && !id.equals(viewer.getUniqueId())
+                && app.staff.vanished(id) && !call.can("rivecore.staff.vanish.see")) return null;
+        return session.id();
+    }
+
+    void statistics(Routes.Call call,UUID id) {
+        var session=visibleSession(call,id);
+        call.sensitive(id,sessions.statistics(id,session),stats->{
+            // Visibility and duty ownership can change while waiting for the read audit to commit.
+            boolean live=session!=null && session.equals(visibleSession(call,id));
+            long millis=live?stats.dutyMillis(System.currentTimeMillis()):stats.completedMillis();
+            call.line(Map.of("duty_ms",millis,"reports",stats.reports(),"punishments",stats.punishments()));
+        });
+    }
+
     private Actor actor(Player p) {return new Actor(p.getUniqueId().toString(),p.getName());}
     private UUID start(Player p) {
         var token=UUID.randomUUID();

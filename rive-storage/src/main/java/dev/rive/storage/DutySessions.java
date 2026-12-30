@@ -23,6 +23,13 @@ public final class DutySessions {
         }
     }
     public record Session(UUID id,Origin origin) {}
+    public record Statistics(long completedMillis,long localStart,long reports,long punishments) {
+        public long dutyMillis(long now) {
+            if (localStart<=0 || now<=localStart) return completedMillis;
+            return Math.addExact(completedMillis,now-localStart);
+        }
+    }
+
     private final Database db;
     public DutySessions(Database db) {this.db=db;}
     private Optional<Session> pending(Sql tx,String player) throws SQLException {
@@ -41,6 +48,19 @@ public final class DutySessions {
                     session.id,actor.id(),db.server(),System.currentTimeMillis(),origin.encode());
             return new Database.Delta<>(session,"",session.id.toString());
         });
+    }
+
+    /** Read all counters together. Only the live local token can identify a billable open interval. */
+    public CompletableFuture<Statistics> statistics(UUID player,UUID localSession) {
+        return db.read(tx->tx.first("""
+                SELECT COALESCE(SUM(CASE WHEN ended>0 AND ended>started THEN ended-started ELSE 0 END),0),
+                       COALESCE(MAX(CASE WHEN id=? AND server_name=? AND ended=0 AND return_pending=1
+                                         THEN started ELSE 0 END),0),
+                       (SELECT COUNT(*) FROM reports WHERE assignee=? AND resolved>0),
+                       (SELECT COUNT(*) FROM punishments WHERE issuer=?)
+                FROM staff_sessions WHERE player=?
+                """,row->new Statistics(row.getLong(1),row.getLong(2),row.getLong(3),row.getLong(4)),
+                localSession,db.server(),player,player,player).orElseThrow());
     }
 
     /** Close the time interval once, even if teleport is delayed, cancelled or retried later. */

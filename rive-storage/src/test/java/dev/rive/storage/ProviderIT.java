@@ -210,8 +210,16 @@ class ProviderIT {
             var duty=new DutySessions(primary);
             var helper=new Actor(alice.toString(),"Player");
             var dutySession=duty.enter(helper,new DutySessions.Origin(UUID.randomUUID(),1,64,1,0,0)).join();
-            assertTrue(new DutySessions(other).pending(alice).join().isEmpty());
+            var otherDuty=new DutySessions(other);
+            assertTrue(otherDuty.pending(alice).join().isEmpty());
+            var activeDuty=duty.statistics(alice,dutySession.id()).join();
+            assertTrue(activeDuty.localStart()>0);
+            assertEquals(2000,activeDuty.dutyMillis(activeDuty.localStart()+2000));
+            assertEquals(0,otherDuty.statistics(alice,dutySession.id()).join().localStart());
             assertTrue(duty.end(helper,dutySession.id()).join());
+            var closedDuty=duty.statistics(alice,dutySession.id()).join();
+            assertEquals(0,closedDuty.localStart());
+            assertEquals(closedDuty,otherDuty.statistics(alice,null).join());
             assertEquals(dutySession,duty.pending(alice).join().orElseThrow());
             assertTrue(duty.returned(helper,dutySession.id()).join());
 

@@ -128,10 +128,7 @@ final class Staff implements Listener, StaffService {
                     return new Delta<>(true,"",note);
                 }),ok->c.done());
             }
-        } else c.sensitive(id,app.db.read(tx->Map.of(
-                "duty_ms",tx.first("SELECT COALESCE(SUM(ended-started),0) FROM staff_sessions WHERE player=? AND ended>0",r->r.getLong(1),id).orElse(0L),
-                "reports",tx.first("SELECT COUNT(*) FROM reports WHERE assignee=? AND resolved>0",r->r.getLong(1),id).orElse(0L),
-                "punishments",tx.first("SELECT COUNT(*) FROM punishments WHERE issuer=?",r->r.getLong(1),id).orElse(0L))),c::line);
+        } else duty.statistics(c,id);
     }
     private boolean canUseTools(Player p) {
         return onDuty(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.mode");
