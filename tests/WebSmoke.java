@@ -22,8 +22,7 @@ public class WebSmoke {
         String prefix="jdbc:sqlite:"+java.nio.file.Path.of(".work","web-smoke-").toAbsolutePath();
         if (jdbc==null || !jdbc.startsWith(prefix) || !jdbc.substring(prefix.length()).matches("[a-f0-9-]{36}\\.db"))
             throw new IllegalArgumentException("Run through tests/web-test.mjs with a disposable SQLite database");
-        System.setProperty("javax.net.ssl.trustStorePassword",System.getenv("RIVE_KEYSTORE_PASSWORD"));
-        try (var http=HttpClient.newHttpClient();var db=new Database(new Settings("local",jdbc,"","",2),Logger.getAnonymousLogger())) {
+        try (var db=new Database(new Settings("local",jdbc,"","",2),Logger.getAnonymousLogger())) {
             db.open().join();
             var access=new Access(db,List.of());
             access.seed(Map.of("default",0,"moderator",600),List.of()).join();
@@ -47,6 +46,13 @@ public class WebSmoke {
                 }
                 return;
             }
+            if (args.length!=0) throw new IllegalArgumentException("Unknown smoke test mode");
+            checkApi(db,access);
+        }
+    }
+    private static void checkApi(Database db,Access access) throws Exception {
+        System.setProperty("javax.net.ssl.trustStorePassword",System.getenv("RIVE_KEYSTORE_PASSWORD"));
+        try (var http=HttpClient.newHttpClient()) {
             var user=new Actor(UUID.randomUUID().toString(),"Tester");
             access.set(Actor.CONSOLE,"user",user.id(),"rivecore.admin.editor",true,Map.of(),Long.MAX_VALUE).join();
             var code=new Editor(db).issue(user,List.of()).join();

@@ -9,10 +9,19 @@ const jdbc=process.env.RIVE_JDBC_URL??''
 assert.ok(jdbc.startsWith('jdbc:sqlite:'+path.resolve('.work/web-smoke-')))
 const browser=await chromium.launch({headless:true,executablePath:process.env.RIVE_CHROME,channel:process.env.RIVE_CHROME?undefined:'chrome'})
 const errors=[]
+function fixture(mode) {
+  const result=spawnSync('java',['-cp','rive-web/build/install/rive-web/lib/*','tests/WebSmoke.java',mode],{encoding:'utf8'})
+  if (result.error) throw result.error
+  if (result.status!==0) {
+    // stdout contains sign-in links. Report exception classes and locations only.
+    const causes=Array.from(result.stderr.matchAll(/^(?:Exception in thread "main" |Caused by: )([\w.$]+)/gm),m=>m[1])
+    const line=result.stderr.match(/WebSmoke\.java:\d+/)?.[0]??'WebSmoke.java'
+    throw Error([mode,line,result.status??result.signal,...causes].join(' '))
+  }
+  return result.stdout
+}
 try {
-  const seed=spawnSync('java',['-cp','rive-web/build/install/rive-web/lib/*','tests/WebSmoke.java','--browser'],{encoding:'utf8'})
-  assert.equal(seed.status,0,'Unable to create disposable browser accounts')
-  const links=new Map([...seed.stdout.matchAll(/^browser-(\w+)=([\w-]{43})$/gm)].map(m=>[m[1],m[2]]))
+  const links=new Map([...fixture('--browser').matchAll(/^browser-(\w+)=([\w-]{43})$/gm)].map(m=>[m[1],m[2]]))
   assert.equal(links.size,3)
   async function login(name,width=1360) {
     const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height:850},colorScheme:'light'})
@@ -96,8 +105,7 @@ try {
     assert.ok(await viewer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Document overflows at width '+width)
   }
   await stage(main,'example.revoked','allow')
-  const revoke=spawnSync('java',['-cp','rive-web/build/install/rive-web/lib/*','tests/WebSmoke.java','--revoke-browser'],{encoding:'utf8'})
-  assert.equal(revoke.status,0,'Unable to revoke the disposable editor account')
+  fixture('--revoke-browser')
   const rejected=main.waitForResponse(r=>r.url()===origin+'/api/policy' && r.request().method()==='POST')
   await open(main,'Apply all changes')
   assert.equal((await rejected).status(),401)
