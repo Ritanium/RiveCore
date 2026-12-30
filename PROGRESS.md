@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · profile menu performance. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · interrupted inventory actions. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — SPEC.md §§22 and 31 delayed inventory results.** Use tests/paper-fixture.mjs and tests/decision-test.mjs to cover closing or replacing an inventory while an audited read is delayed and freezing during navigation. Check that no stale inventory opens or action executes, and preserve the inventory assertions. Continue the outstanding staging and release checks in docs/Release.md. Do not publish a release.
+**Phase 9 — SPEC.md §§11 and 22 personal profile history.** Add bounded, searchable account name and completed session histories to /profile --menu. Reuse existing tables and filters. Require separate authorization and an audit for another account, preserve local vanish checks, and verify isolation, live revocation, offline browsing and return navigation. Continue local release checks in docs/Release.md.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- Latest `./gradlew.bat clean build :rive-web:installDist --no-build-cache` passed in 57 s. All 155 default tests passed with zero failures, errors or skips. Refreshed local build/SHA256SUMS. `java tests/CheckPackages.java` and `node tests/web-test.mjs --browser` passed. All temporary services stopped.
+- Latest `./gradlew.bat build :rive-web:installDist` passed in 94 s. All 155 default tests passed with zero failures, errors or skips. The preceding clean build passed in 57 s with `java tests/CheckPackages.java` and `node tests/web-test.mjs --browser`. All temporary services stopped.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 21, AdvancedBan import, session revocation, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · interrupted inventory actions** Closing a menu invalidates queued clicks and pending results. Freeze closes RiveCore inventories and clears the private prompt callback, with one pending reply safely consumed after thaw. The previous build reproduced the stale menu. The local build and 155 tests passed. Private Paper 93 passed `node tests/decision-test.mjs --interruptions` with three SQLite-delayed audit scenarios, freeze during navigation and search, an observer checking chat privacy, and server inventory assertions.
 - **9 follow-up · local verification** Removed automatic push and pull request triggers from the single GitHub workflow. Local build, archive and HTTPS checks are documented in docs/Release.md and service tests in docs/Operations.md. Normal Git checkpoint pushes continue.
 - **9 follow-up · profile menu performance** Added tests/profile-menus.mjs and shared isolated Paper startup. Two 30-second JFR recordings exposed profile lookups on textureless heads, including 18 HTTP 429 responses. Set a static UUID and name profile component after item metadata. The repeat completed all 40 and 240 opens with zero recorded profile lookup frames and zero logged lookup errors. P95 latency was 61 ms for two clients and 56 ms for twelve. See docs/Performance.md for measurements and limits. Clean build, 155 default tests, archive checks, HTTPS browser and Redis integration passed. The full two-client Paper decision fixture passed again with the static profile, including head UUIDs and actual inventory checks. Representative deployment load and client-side skin rendering are still unverified.
 - **9 follow-up · server-side inventory checks** The Paper decision test now checks the full inventory, an empty cursor and absence of nearby drops on the server itself. Seven invalid interactions, duty exit, successful commands and a reconnect preserved both initial hotbar stacks and all other slots on a fresh Paper 93 run. No runtime changes in this test checkpoint. The separate --menus and --reviews packet checks remain available. Graphical drag interactions and third-party plugins still require staging.

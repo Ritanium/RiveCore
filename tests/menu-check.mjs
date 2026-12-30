@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict'
 
 export function menuWindow(read,num,send) {
-  let screen
+  let screen,opened=0
   function receive(id,body) {
     if (id===61) {
       const [window,length]=read(body)
+      opened++
       screen={window,state:null,title:body.subarray(length),items:Buffer.alloc(0)}
     } else if (screen && (id===18 || id===19 || id===21)) {
       const [window,length]=read(body)
@@ -27,11 +28,16 @@ export function menuWindow(read,num,send) {
     // Pickup, quick move or hotbar swap. The fixture never predicts any item transfer.
     send(18,num(screen.window),num(screen.state),Buffer.from([0,slot,button]),num(mode),num(0),Buffer.from([0]))
   }
+  function dismiss() {
+    assert.ok(screen?.window>0)
+    send(19,num(screen.window))
+    screen=undefined
+  }
   function closed() {assert.ok(!screen,'Expected closed menu')}
   function matches(title,include=[]) {
     return screen?.title.includes(title) && screen.state!==null && include.every(value=>screen.items.includes(value))
   }
-  return {receive,expect,click,closed,matches,isClosed:()=>!screen}
+  return {receive,expect,click,dismiss,closed,matches,isClosed:()=>!screen,openCount:()=>opened}
 }
 
 export function menuCheck(name,proxy,{expect,click,closed},scenario) {

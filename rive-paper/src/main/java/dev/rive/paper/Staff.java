@@ -55,7 +55,10 @@ final class Staff implements Listener, StaffService {
             r.add("staff",label,"staff.freeze","<player>",c->{
                 var p=c.online(c.arg(0));
                 c.intent(p,()->{
-                    if (label.equals("freeze")) frozen.add(p.getUniqueId()); else frozen.remove(p.getUniqueId());
+                    if (label.equals("freeze")) {
+                        frozen.add(p.getUniqueId());
+                        app.menus.interrupt(p);
+                    } else frozen.remove(p.getUniqueId());
                     p.sendMessage(app.cfg.text(label,""));
                     c.done();
                 });

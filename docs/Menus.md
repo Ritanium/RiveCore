@@ -5,7 +5,8 @@ Use `/homes`, `/warps` or `/kits` to open a directory. Left-click with an empty 
 - **Search** closes the menu and uses the next chat message as a case-insensitive text filter across all pages. Enter up to 64 characters within 60 seconds. Type `cancel` to abandon input. Opening another inventory also ends the prompt.
 - **Back to all** returns to the original unfiltered page, including after more than one search.
 - **View only** means the player lacks the corresponding action command. Kits also require their individual `rivecore.kit.<id>` permission to appear. Selecting an entry uses its stored name and the namespaced command. Normal permission, cooldown and delivery checks still apply.
-- **Cancel** during loading discards the result. Reopen the directory to fetch changed records. Entries are a snapshot, and permissions are checked again on navigation and selection.
+- **Cancel**, closing the loading inventory, or opening another inventory discards the pending display. Reopen the directory to fetch changed records. Entries are a snapshot, and permissions are checked again on navigation and selection.
+- **Freeze** closes a RiveCore menu and invalidates its queued actions. Unfreezing does not reopen a menu. If staff interrupt a private prompt, the next reply is discarded even after unfreezing. Opening another inventory or disconnecting also ends the prompt.
 
 ## Player selection
 
@@ -85,5 +86,7 @@ It checks cancellation, concurrent edits, evidence changes, permission loss duri
 Permission checks cover rule search, an out-of-scope denial, an inherited result, hidden players, revocation during input and an offline account. The test also covers a revoked rank prompt, delegation and action revocation at confirmation, literal reasons and appeal denial without punishment revocation.
 
 For the inventory check, the fixture places known stacks of stone and diamonds in separate hotbar slots. A console query checks that the cursor is empty, that there are no dropped items within three blocks and that the full inventory matches the original. It repeats the checks after attempted quick moves, a right click, hotbar swap, throw, double click and regular inventory click, then after duty exit, ordinary actions and a reconnect.
+
+Use `node tests/decision-test.mjs --interruptions` to run just the interruption cases. A separate connection to the disposable SQLite database temporarily holds a write lock and rolls it back without changing rows. The test dismisses, cancels or replaces a loading screen while the audit write is blocked. After the audit commits, it checks that the old screen never reopens. It also checks the inventory, cursor, nearby drops and private chat after freezing and unfreezing during selection and search.
 
 The original world and database are never opened. The server stops after the run. The printed fixture path contains the logs and test database for inspection. Keep these local and remove the disposable directory when finished.

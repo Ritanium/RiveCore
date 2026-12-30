@@ -26,13 +26,19 @@ final class Menus implements Listener {
         Button(String title,Material icon,Runnable action) {this(Component.text(title),icon,action);}
     }
     record Card(String template,String icon,TagResolver values,Consumer<Runnable> select) {}
-    private record Prompt(long expiry, Consumer<String> answer) {}
+    // The chat listener only captures the prompt's identity. Its callback stays on the main thread.
+    private static final class Prompt {
+        final long expiry=System.currentTimeMillis()+60000;
+        Consumer<String> answer;
+        Prompt(Consumer<String> answer) {this.answer=answer;}
+    }
+    private enum State { OPEN, CLICKED, CLOSED }
     private static final class View implements InventoryHolder {
         private final Map<Integer,Runnable> actions = new HashMap<>();
         private final UUID owner;
         private Inventory inventory;
         private final Routes.Call authority;
-        private boolean used;
+        private State state=State.OPEN;
         View(Routes.Call authority) {
             this.authority=authority;
             owner=authority.player().getUniqueId();
@@ -97,6 +103,7 @@ final class Menus implements Listener {
 
     private View directoryView(Routes.Call call,String key,String query) {
         var p=call.player();
+        if (!usable(p)) throw new IllegalArgumentException("denied");
         prompts.remove(p.getUniqueId());
         var view=new View(call);
         var title=MiniMessage.miniMessage().deserialize(label(query.isEmpty()?"title":"directory.filtered-title"),
@@ -196,13 +203,12 @@ final class Menus implements Listener {
             call.await(loading,render);
             return;
         }
-        if (!usable(p)) throw new IllegalArgumentException("denied");
         var view=directoryView(call,key,"");
         view.display(layout.capacity()/2,directoryIcon("loading"),label("directory.loading"),List.of(),"");
         p.openInventory(view.inventory);
         loading.whenComplete((result,error)->app.main(()->{
-            if (!p.isOnline() || view.used || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
-            view.used=true;
+            if (!p.isOnline() || view.state!=State.OPEN || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
+            view.state=State.CLOSED;
             p.closeInventory();
             if (!usable(p)) return;
             if (error!=null) {call.error(error);return;}
@@ -323,7 +329,7 @@ final class Menus implements Listener {
         var p=call.player();
         if (!usable(p)) throw new IllegalArgumentException("denied");
         p.closeInventory();
-        prompts.put(p.getUniqueId(),new Prompt(System.currentTimeMillis()+60000,text->call.safe(()->{
+        prompts.put(p.getUniqueId(),new Prompt(text->call.safe(()->{
             call.require(call.entry.node());
             next.accept(text);
         })));
@@ -340,9 +346,20 @@ final class Menus implements Listener {
         String text=PlainTextComponentSerializer.plainText().serialize(e.originalMessage());
         app.main(()->{
             if (!prompts.remove(id,prompt) || cancelled || !usable(p)) return;
-            if (prompt.expiry()<System.currentTimeMillis()) p.sendMessage(app.cfg.text("prompt-expired",""));
-            else if (!text.equalsIgnoreCase("cancel")) prompt.answer().accept(text);
+            if (prompt.answer==null) p.sendMessage(app.cfg.text("prompt-cancelled",""));
+            else if (prompt.expiry<System.currentTimeMillis()) p.sendMessage(app.cfg.text("prompt-expired",""));
+            else if (!text.equalsIgnoreCase("cancel")) prompt.answer.accept(text);
         });
+    }
+    void interrupt(Player p) {
+        // Consume one pending private reply even if the player is unfrozen before sending it.
+        var prompt=prompts.get(p.getUniqueId());
+        if (prompt!=null) prompt.answer=null;
+        if (p.getOpenInventory().getTopInventory().getHolder() instanceof View) p.closeInventory();
+    }
+    @EventHandler public void closed(InventoryCloseEvent e) {
+        if (e.getInventory().getHolder() instanceof View view && view.owner.equals(e.getPlayer().getUniqueId()))
+            view.state=State.CLOSED;
     }
     @EventHandler public void quit(PlayerQuitEvent e) { prompts.remove(e.getPlayer().getUniqueId()); }
     @EventHandler(priority=EventPriority.HIGHEST) public void drag(InventoryDragEvent e) {
@@ -355,13 +372,14 @@ final class Menus implements Listener {
         if (!(e.getView().getTopInventory().getHolder() instanceof View view)) return;
         boolean cancelled=e.isCancelled();
         e.setCancelled(true);
-        if (cancelled || !(e.getWhoClicked() instanceof Player p) || !view.owner.equals(p.getUniqueId()) || view.used
+        if (cancelled || !(e.getWhoClicked() instanceof Player p) || !view.owner.equals(p.getUniqueId()) || view.state!=State.OPEN
                 || !usable(p) || e.getClick()!=ClickType.LEFT || e.getAction()!=InventoryAction.PICKUP_ALL
                 || !e.getCursor().getType().isAir() || !view.actions.containsKey(e.getRawSlot())) return;
-        view.used = true;
+        view.state=State.CLICKED;
         var action = view.actions.get(e.getRawSlot());
         app.main(() -> {
-            if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
+            if (!p.isOnline() || view.state!=State.CLICKED
+                    || p.getOpenInventory().getTopInventory().getHolder()!=view) return;
             p.closeInventory();
             if (!usable(p)) return;
             view.authority.safe(()->{

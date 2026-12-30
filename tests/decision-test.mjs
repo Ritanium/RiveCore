@@ -13,6 +13,7 @@ const accounts=[
 ]
 const [reviewer,issuer]=accounts.map(a=>a.uuid)
 const subject=randomUUID()
+const interruptionsOnly=process.argv.includes('--interruptions')
 const {dir,server,ready,stop}=paperFixture('decision',accounts)
 let db
 const clients=[]
@@ -75,7 +76,7 @@ async function join(name) {
     menu.click(slot)
     await until(()=>!menu.matches(title,[item]),name+' leaving '+title)
   }
-  return {command,click,message,menu,leave:client.close}
+  return {command,click,message,menu,leave:client.close,received:text=>inbox.some(line=>line.includes(text))}
 }
 async function run() {
   await until(ready,'Paper startup',120000)
@@ -90,6 +91,10 @@ async function run() {
   for (const node of ['punishment.revoke','punishment.appeal.review','staff.mode','command.inspect'])
     await permission(reviewer,node)
   await permission(issuer,'staff.vanish')
+  if (interruptionsOnly) {
+    await permission(reviewer,'permission.manage')
+    await permission(reviewer,'command.profile.others')
+  }
   const a=await join(accounts[0].name)
   let b=await join(accounts[1].name)
   server.stdin.write('minecraft:item replace entity RiveTest hotbar.0 with minecraft:stone 17\n')
@@ -97,6 +102,7 @@ async function run() {
   const expected=await inventory('before interaction')
   assert.match(expected,/Slot: 0b, id: "minecraft:stone", count: 17/)
   assert.match(expected,/Slot: 8b, id: "minecraft:diamond", count: 5/)
+  if (interruptionsOnly) return interruptions(a,b,expected)
   b.command('warn '+subject+' test warning')
   const id=await until(()=>one('SELECT id FROM punishments WHERE player=?',subject)?.id,'local warning')
   const current=()=>one('SELECT * FROM punishments WHERE id=?',id)
@@ -326,9 +332,79 @@ async function run() {
   assert.equal(await inventory('after normal actions'),expected)
   a.leave()
   await until(()=>!one('SELECT 1 FROM player_sessions WHERE player=? AND ended IS NULL',reviewer),'reviewer logout')
-  await join(accounts[0].name)
+  const reviewerClient=await join(accounts[0].name)
   assert.equal(await inventory('after reconnect'),expected)
   console.log('Server inventory and empty cursor verified through denied clicks, normal actions, duty exit and reconnect')
+  await interruptions(reviewerClient,await join(accounts[1].name),expected)
+}
+
+async function interruptions(a,b,expected) {
+  const reads=()=>one("SELECT COUNT(*) AS n FROM audit_logs WHERE action_name='read.profile'").n
+  // Reserve the SQLite writer without changing data. SELECT can still complete, but the
+  // plugin must wait for its audit INSERT before it can display another account.
+  const lock=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{timeout:1800})
+  try {
+    for (const action of ['dismiss','cancel','replace']) {
+      const before=reads()
+      lock.exec('BEGIN IMMEDIATE')
+      let opens
+      try {
+        a.command('profile --menu SecondTest')
+        await until(()=>a.menu.matches('Player profile',['Loading']),'blocked profile audit',2000)
+        if (action==='dismiss') a.menu.dismiss()
+        else if (action==='cancel') await a.click('Player profile','Cancel',49)
+        else {
+          a.command('permission menu')
+          await until(()=>a.menu.matches('Permissions',['Group permissions']),'replacement inventory',2000)
+        }
+        assert.equal(reads(),before)
+        opens=a.menu.openCount()
+      } finally {
+        lock.exec('ROLLBACK')
+      }
+      await until(()=>reads()===before+1,'audit committed after '+action)
+      // A following local profile read passes through the same worker and main-thread queue.
+      a.command('profile')
+      await a.message(reviewer)
+      assert.equal(a.menu.openCount(),opens,'stale inventory after '+action)
+      if (action==='replace') await a.click('Permissions','Cancel',49)
+      a.menu.closed()
+    }
+  } finally {lock.close()}
+  assert.equal(await inventory('after interrupted reads'),expected)
+  console.log('Closing, cancelling and replacing a delayed audited profile passed')
+
+  const browse=async()=>{
+    a.command('permission menu')
+    await a.click('Permissions','Player permissions',0)
+    await until(()=>a.menu.matches('Player permissions',['SecondTest']),'visible player list')
+  }
+  const freeze=async()=>{
+    consoleCommand('freeze RiveTest')
+    await a.message('Movement frozen')
+    a.menu.closed()
+  }
+  const thaw=async()=>{
+    consoleCommand('unfreeze RiveTest')
+    await a.message('Movement restored')
+  }
+  await browse()
+  await freeze()
+  const opens=a.menu.openCount()
+  await thaw()
+  assert.equal(a.menu.openCount(),opens)
+  await browse()
+  await a.click('Player permissions','Search',47)
+  await a.message('Enter up to 64 characters')
+  await freeze()
+  await thaw()
+  const marker='interrupted-'+randomUUID()
+  a.command('chat>'+marker)
+  await a.message('Input cancelled')
+  a.menu.closed()
+  assert.equal(await inventory('after freeze and thaw'),expected)
+  assert.ok(!b.received(marker),'interrupted input reached another client')
+  console.log('Freeze closes the menu and prevents a stale or public search response after thaw')
 }
 
 async function permissions(a,b,audits) {
