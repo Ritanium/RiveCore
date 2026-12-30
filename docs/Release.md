@@ -6,12 +6,12 @@ The current artifacts are for private evaluation. Passing a build covers only th
 
 Pushes and pull requests start [Verify RiveCore](../.github/workflows/verify.yml). You can also start it from the Actions tab. Successful runs publish the development JARs and web ZIP in the `RiveCore-development` artifact. Run the following checks locally before release.
 
-Use the Java and Node versions in the [README](../README.md). From the root run the following, replacing ./gradlew with .\gradlew.bat on Windows.
+Use the Java and Node versions in the [README](../README.md). Install Google Chrome or set `RIVE_CHROME` to a local Chromium executable for the [browser regression](Web.md#browser-regression). From the root run the following, replacing ./gradlew with .\gradlew.bat on Windows.
 
 ```sh
 ./gradlew clean build :rive-web:installDist --no-build-cache
 java tests/CheckPackages.java
-node tests/web-test.mjs
+node tests/web-test.mjs --browser
 ```
 
 The archive check reads both deployment plugins and the web ZIP, verifies the provider entries, SQL migrations and application resources, rejects test fixtures and unwanted libraries and checks that the web JAR matches the one inside the ZIP. Inspect the runtime inventory in each package. Hashes identify resolved build inputs. They do not validate a dependency publisher.

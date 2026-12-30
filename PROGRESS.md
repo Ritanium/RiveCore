@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · private placeholder permissions. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · panel browser verification. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — packaged browser checks in Actions.** Run the existing `node tests/web-test.mjs --browser` regression for the installed HTTPS app in the verification workflow. Confirm authorization, interactions, session expiry, mobile layout and package upload on the hosted runner. Update docs/Release.md.
+**Phase 9 — permission attachments on Paper.** Automate the existing [attachment test](docs/DeveloperAPI.md#permission-attachment-test) with the private Paper fixture. Verify the exact sequence of effective wildcard, world denial, temporary override, expiry and removal through a second plugin. Check the public rank presentation while the higher rank is hidden.
 
 ## Build and verification
 
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · panel browser verification** `node tests/web-test.mjs --browser` passed locally on the installed distribution along with the package checks. Enabled the same HTTPS and Chrome checks on pushes, pull requests and manual Actions runs. The browser test uses a disposable database, two editors and a viewer to check concurrent changes, authorization, expiration, revocation, mobile layouts and sign-out.
 - **9 follow-up · private placeholder permissions** Reproduced the disclosure on Paper with overridden permissions. Private lookups now use registered command nodes and check each viewer at render time. Disabled commands deny the linked staff counters and other-player lookups. [The two-client check](docs/PlaceholderAPI.md#private-verification) passed with all 13 services, custom permissions and disabled commands. [The private message push](https://github.com/Ritanium/RiveCore/actions/runs/52747999154) passed Actions.
 - **9 follow-up · private message visibility** Paper 93 with three private accounts reproduced a monitored copy of a message to a hidden recipient. `/socialspy` now validates the configured permission at delivery, checks both participants and drops unauthorized observers. Commands and monitored labels share the visibility check. `node tests/decision-test.mjs --social-spy` passed hidden sender, hidden recipient, custom permissions, old permission revoked, reactivation and opt-out checks. The generated permission index used only the configured node. [The previous staff command push](https://github.com/Ritanium/RiveCore/actions/runs/52747349409) passed CI and published the packages.
 - **9 follow-up · staff command validation** Finished the interrupted schema 23 regression. Split the statistics and note commands. Paper verified that missing and extra statistics arguments return usage before a read, while `/notes` and `/staffnotes` share literal multiword notes. Refreshed docs/Reference.md from Paper. [The first restored automatic run](https://github.com/Ritanium/RiveCore/actions/runs/52746890470) passed all checks including Docker Compose with the pinned databases and Redis and published RiveCore-development.

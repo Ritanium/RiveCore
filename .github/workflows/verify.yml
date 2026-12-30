@@ -26,8 +26,8 @@ jobs:
         run: ./gradlew clean build :rive-web:installDist
       - name: Check packaged classes, service providers and notices
         run: java tests/CheckPackages.java
-      - name: Check TLS and authorization on the packaged application
-        run: node tests/web-test.mjs
+      - name: Check TLS, API authorization and panel interactions in Chrome
+        run: node tests/web-test.mjs --browser
       - name: Check migration, concurrency and Redis
         shell: bash
         run: |
