@@ -93,6 +93,8 @@ Permission checks cover rule search, an out-of-scope denial, an inherited result
 
 For the inventory check, the fixture places known stacks of stone and diamonds in separate hotbar slots. A console query checks that the cursor is empty, that there are no dropped items within three blocks and that the full inventory matches the original. It repeats the checks after attempted quick moves, a right click, hotbar swap, throw, double click and regular inventory click, then after duty exit, ordinary actions and a reconnect.
 
+Use `node tests/decision-test.mjs --settings` to hold a SQLite writer during quick preference changes and verify double toggles, explicit values, account isolation and a reconnect. It uses the same private setup as the menu checks.
+
 Use `node tests/decision-test.mjs --playtime` to compare the command with the active session start and the credited time in SQLite. It checks two logins, both logouts, offline reads, audit, vanish and permission revocation.
 
 Use `node tests/decision-test.mjs --retention` to exercise opt-in cleanup on the disposable database. It seeds old names and sessions, checks the menus before cleanup, waits for a scheduled pass and checks the current account and logout. Repeat with `--retention-disabled` instead to verify that disabling the profiles module preserves all rows for a full maintenance interval.

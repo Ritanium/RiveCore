@@ -194,9 +194,9 @@ public final class RiveCore extends JavaPlugin implements Listener {
         var operations=CompletableFuture.allOf(
                 network==null?CompletableFuture.completedFuture(null):network.stop(),
                 kits==null?CompletableFuture.completedFuture(null):kits.stop(),
+                identity==null?CompletableFuture.completedFuture(null):identity.stop(),
                 utilities==null?CompletableFuture.completedFuture(null):utilities.stop());
         if (displays!=null) displays.close();
-        if (identity!=null) identity.close();
         if (unregisterHooks!=null) unregisterHooks.run();
         if (staffLogin!=null) staffLogin.close();
         if (transfers!=null) transfers.close();
@@ -210,7 +210,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
         if (db!=null) Thread.ofPlatform().name("rive-shutdown").start(()->{
             try {drained.get(15,TimeUnit.SECONDS);}
             catch (InterruptedException ex) {Thread.currentThread().interrupt();}
-            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Pending network or delivery operations at shutdown");}
+            catch (TimeoutException | ExecutionException ex) {getLogger().warning("Pending network, preference or delivery operations at shutdown");}
             finally {db.close();}
         });
     }

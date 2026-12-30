@@ -1,6 +1,7 @@
 package dev.rive.paper;
 
 import dev.rive.common.Policy.Rank;
+import dev.rive.storage.Database;
 import java.util.*;
 import java.util.concurrent.*;
 import org.bukkit.Bukkit;
@@ -18,6 +19,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
                 TextColor chatColor,boolean bypass,String channel,String effect,DisplayLayout.Options options) {}
     private final Map<UUID,View> views=new ConcurrentHashMap<>();
     private final Map<UUID,Map<String,String>> prefs=new HashMap<>();
+    private final PreferenceQueue preferences=new PreferenceQueue();
     private final Disguises disguises;
     private final Map<UUID,String> channels=new HashMap<>();
     private final RiveCore app;
@@ -53,9 +55,16 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         });
         routes.add("profiles","settings","command.settings","[sidebar|tablist|nametags|below-name] [on|off]",c->{
             if (c.args.length>2) throw new IllegalArgumentException("usage");
-            var values=prefs.getOrDefault(c.player().getUniqueId(),Map.of());
+            var id=c.player().getUniqueId();
             String key=c.opt(0,"sidebar");
-            save(c,key,String.valueOf(DisplayLayout.Options.update(values,key,c.opt(1,"toggle"))));
+            var change=DisplayLayout.Options.change(key,c.opt(1,"toggle"));
+            save(c,key,tx->{
+                String previous=DisplayLayout.Options.DEFAULT;
+                if (change==DisplayLayout.Options.Change.TOGGLE)
+                    previous=tx.first("SELECT setting_value FROM player_settings WHERE player=? AND setting=?",
+                            row->row.getString(1),id,key).orElse(previous);
+                return change.apply(previous);
+            });
         },c->c.args.length<=1?DisplayLayout.Options.KEYS:List.of("on","off"));
     }
     private void tagCommand(Routes.Call c) {
@@ -97,14 +106,31 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         app.menus.show(c,"tags",buttons);
     }
     private void save(Routes.Call c,String key,String value) {
+        save(c,key,tx->value);
+    }
+    private void save(Routes.Call c,String key,Database.Work<String> resolve) {
         var p=c.player();
         var id=p.getUniqueId();
-        c.await(app.db.write(tx->{
+        var write=preferences.save(id,()->app.db.write(tx->{
+            String value=resolve.run(tx);
             tx.update("DELETE FROM player_settings WHERE player=? AND setting=?",id,key);
-            return tx.update("INSERT INTO player_settings VALUES (?,?,?)",id,key,value);
-        }),ok->{prefs.computeIfAbsent(id,k->new HashMap<>()).put(key,value);refresh(p);c.done();});
+            tx.update("INSERT INTO player_settings VALUES (?,?,?)",id,key,value);
+            return Map.of(key,value);
+        }).thenAccept(values->publish(p,id,values)));
+        c.await(write,ok->c.done());
     }
-    void close() {if (disguises!=null) disguises.close();}
+    // Schedule the cache update before releasing the next operation, even across a fast reconnect.
+    private void publish(Player p,UUID id,Map<String,String> values) {
+        app.main(()->{
+            if (!p.isOnline() || Bukkit.getPlayer(id)!=p) return;
+            prefs.computeIfAbsent(id,k->new HashMap<>()).putAll(values);
+            refresh(p);
+        });
+    }
+    CompletableFuture<Void> stop() {
+        if (disguises!=null) disguises.close();
+        return preferences.stop();
+    }
     void channel(Player p,String name) {channels.put(p.getUniqueId(),name);refresh(p);}
     View get(UUID id) {return views.get(id);}
     private Optional<View> visible(UUID id) {
@@ -152,13 +178,16 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         UUID id=p.getUniqueId();
         if (disguises!=null) disguises.joined(p);
         refresh(p);
-        app.db.read(tx->tx.rows("SELECT setting,setting_value FROM player_settings WHERE player=?",
-                r->Map.entry(r.getString(1),r.getString(2)),id)).thenAccept(rows->app.main(()->{
-            if (!p.isOnline()) return;
-            var values=prefs.computeIfAbsent(id,k->new HashMap<>());
-            rows.forEach(pair->values.putIfAbsent(pair.getKey(),pair.getValue()));
-            refresh(p);
-        }));
+        var logger=app.getLogger();
+        preferences.load(id,()->app.db.read(tx->{
+            var values=new HashMap<String,String>();
+            for (var row:tx.rows("SELECT setting,setting_value FROM player_settings WHERE player=?",
+                    r->Map.entry(r.getString(1),r.getString(2)),id)) values.put(row.getKey(),row.getValue());
+            return values;
+        }).thenAccept(values->publish(p,id,values))).exceptionally(error->{
+            logger.warning("Could not load player preferences for "+id);
+            return null;
+        });
     }
     @EventHandler(priority=EventPriority.MONITOR) public void quit(PlayerQuitEvent e) {
         UUID id=e.getPlayer().getUniqueId();

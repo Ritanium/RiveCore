@@ -16,16 +16,27 @@ record DisplayLayout(Frame title,List<Frame> lines,Frame header,Frame footer) {
     }
     record Options(boolean sidebar,boolean tablist,boolean nametags,boolean below) {
         static final List<String> KEYS=List.of("sidebar","tablist","nametags","below-name");
+        static final String DEFAULT="true";
         static Options read(Map<String,String> saved) {
             return new Options(on(saved,"sidebar"),on(saved,"tablist"),on(saved,"nametags"),on(saved,"below-name"));
         }
-        static boolean on(Map<String,String> saved,String key) {return Boolean.parseBoolean(saved.getOrDefault(key,"true"));}
-        static boolean update(Map<String,String> saved,String key,String value) {
+        static boolean on(Map<String,String> saved,String key) {return Boolean.parseBoolean(saved.getOrDefault(key,DEFAULT));}
+        enum Change {
+            ON, OFF, TOGGLE;
+            String apply(String previous) {
+                return switch (this) {
+                    case ON -> "true";
+                    case OFF -> "false";
+                    case TOGGLE -> Boolean.toString(!Boolean.parseBoolean(previous));
+                };
+            }
+        }
+        static Change change(String key,String value) {
             if (!KEYS.contains(key)) throw new IllegalArgumentException("usage");
             return switch (value) {
-                case "on" -> true;
-                case "off" -> false;
-                case "toggle" -> !on(saved,key);
+                case "on" -> Change.ON;
+                case "off" -> Change.OFF;
+                case "toggle" -> Change.TOGGLE;
                 default -> throw new IllegalArgumentException("usage");
             };
         }

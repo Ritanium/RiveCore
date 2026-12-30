@@ -181,7 +181,11 @@ servers:
         lines: ['<name>', '<gray>Online <white><online>']
 ```
 
-`/settings` toggles the sidebar. Use `/settings sidebar|tablist|nametags|below-name [on|off]` to choose a stored preference. The tablist preference controls the viewer's header and footer. List names and visual rank ordering apply to everyone on the backend. Hidden players do not count toward the public total. Visibility events remove and restore teams and scores for individual viewers. When RiveCore controls nametags, it hides the vanilla account label during a nickname disguise. It also suppresses the below-name score for an alias. Team entries still use real account identifiers.
+`/settings` toggles the sidebar. Use `/settings sidebar|tablist|nametags|below-name [on|off]` to choose a stored preference. Omitting the second argument toggles the chosen setting. All four default to on. Each toggle reads the committed value in the same transaction as its write.
+
+On one backend, changes to display preferences, colors, tags and cosmetics run in submission order per account. At 16 pending operations for an account, new saves return a wait message. A reconnect has one additional slot to load after pending saves. Other accounts can still submit work. A failed write leaves the prior value in place. Changes made by another backend are visible on the next login or when the affected setting is changed locally. The queue does not coordinate input order across servers.
+
+The tablist preference controls the viewer's header and footer. List names and visual rank ordering apply to everyone on the backend. Hidden players do not count toward the public total. Visibility events remove and restore teams and scores for individual viewers. When RiveCore controls nametags, it hides the vanilla account label during a nickname disguise. It also suppresses the below-name score for an alias. Team entries still use real account identifiers.
 
 A viewer keeps the same private scoreboard while it is needed. RiveCore yields if another plugin replaces it. Disable competing managers before enabling this module. On shutdown it restores the previous board and tab fields it still owns. Test combinations in staging.
 

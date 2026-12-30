@@ -79,13 +79,15 @@ async function join(name) {
     menu.click(slot)
     await until(()=>!menu.matches(title,[item]),name+' leaving '+title)
   }
-  return {command,click,message,menu,leave:client.close,received:text=>inbox.some(line=>line.includes(text))}
+  return {command,click,message,menu,leave:client.close,received:text=>inbox.some(line=>line.includes(text)),
+    count:text=>inbox.filter(line=>line.includes(text)).length}
 }
 async function run() {
   await until(ready,'Paper startup',120000)
   db=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{readOnly:true,timeout:1500})
   if (retention) return checkRetention()
   if (process.argv.includes('--playtime')) return checkPlaytime()
+  if (process.argv.includes('--settings')) return checkSettings()
   for (const {uuid} of accounts) {
     const rank=uuid===reviewer?'senior_moderator':'moderator'
     consoleCommand('ogrant '+uuid+' '+rank+' permanent scope=local fixture')
@@ -570,6 +572,59 @@ async function guardPrompts(a,b,audits) {
   assert.equal(record().revoked_at,0)
   assert.equal(audits('appeal.deny'),1)
   console.log('Appeal denial recorded without revoking the warning')
+}
+
+async function checkSettings() {
+  await permission(reviewer,'command.settings')
+  await permission(issuer,'command.settings')
+  let a=await join(accounts[0].name)
+  const b=await join(accounts[1].name)
+  const value=(player,key)=>one('SELECT setting_value FROM player_settings WHERE player=? AND setting=?',player,key)?.setting_value
+  const saved=async(client,command)=>{
+    client.command(command)
+    await client.message('Saved.')
+  }
+  const delayed=async(...commands)=>{
+    const lock=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{timeout:1800})
+    try {
+      lock.exec('BEGIN IMMEDIATE')
+      for (const command of commands) a.command(command)
+      // Invalid input replies synchronously, proving Paper received the burst before releasing the writer.
+      a.command('settings sidebar invalid')
+      await a.message('Usage /')
+    } finally {lock.close()}
+    await until(()=>a.count('Saved.')===commands.length,'all queued preferences committed')
+  }
+
+  assert.equal(value(reviewer,'sidebar'),undefined)
+  await delayed('settings','settings sidebar')
+  assert.equal(value(reviewer,'sidebar'),'true','two toggles must restore the default')
+  await delayed('settings sidebar on','settings sidebar off','settings sidebar')
+  assert.equal(value(reviewer,'sidebar'),'true','explicit values and toggles must commit in order')
+  // Space independent bursts so the fixture respects Paper's normal command spam limiter.
+  await pause(4000)
+  await delayed('settings tablist off','settings nametags','settings below-name off')
+  for (const key of ['tablist','nametags','below-name']) assert.equal(value(reviewer,key),'false')
+  assert.equal(value(issuer,'sidebar'),undefined)
+  await saved(b,'settings sidebar off')
+  assert.equal(value(issuer,'sidebar'),'false')
+  assert.equal(value(reviewer,'sidebar'),'true')
+  a.leave()
+  await until(()=>!one('SELECT 1 FROM player_sessions WHERE player=? AND ended IS NULL',reviewer),'settings logout')
+  a=await join(accounts[0].name)
+  await saved(a,'settings tablist')
+  assert.equal(value(reviewer,'tablist'),'true')
+  assert.equal(value(reviewer,'nametags'),'false')
+  assert.equal(value(issuer,'sidebar'),'false')
+  // A second writer changes the saved value while the original connection still caches false.
+  const other=new DatabaseSync(dir+'/plugins/RiveCore/core.db',{timeout:1800})
+  try {
+    const result=other.prepare("UPDATE player_settings SET setting_value='true' WHERE player=? AND setting='nametags'").run(reviewer)
+    assert.equal(result.changes,1)
+  } finally {other.close()}
+  await saved(a,'settings nametags')
+  assert.equal(value(reviewer,'nametags'),'false','toggle must use the committed row')
+  console.log('Delayed toggles, explicit ordering, isolation, reconnect and a second writer passed')
 }
 
 async function checkPlaytime() {

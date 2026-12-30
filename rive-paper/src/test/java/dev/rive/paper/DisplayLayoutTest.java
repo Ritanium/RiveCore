@@ -43,15 +43,18 @@ class DisplayLayoutTest {
         assertThrows(IllegalArgumentException.class,()->DisplayLayout.load(cfg,"hub"));
         cfg.set("lines",List.of(17));
         assertThrows(IllegalArgumentException.class,()->DisplayLayout.load(cfg,"hub"));
-        assertThrows(IllegalArgumentException.class,()->DisplayLayout.Options.update(Map.of(),"tag","off"));
-        assertThrows(IllegalArgumentException.class,()->DisplayLayout.Options.update(Map.of(),"sidebar","yes"));
+        assertThrows(IllegalArgumentException.class,()->DisplayLayout.Options.change("tag","off"));
+        assertThrows(IllegalArgumentException.class,()->DisplayLayout.Options.change("sidebar","yes"));
     }
     @Test void legacySidebarPreferencePreservesOtherControls() {
         var saved=Map.of("sidebar","false");
         var options=DisplayLayout.Options.read(saved);
         assertFalse(options.sidebar());
         assertTrue(options.tablist() && options.nametags() && options.below());
-        assertTrue(DisplayLayout.Options.update(saved,"sidebar","toggle"));
-        assertFalse(DisplayLayout.Options.update(saved,"tablist","off"));
+        var toggle=DisplayLayout.Options.change("sidebar","toggle");
+        assertEquals("true",toggle.apply(saved.get("sidebar")));
+        assertEquals("false",toggle.apply("true"));
+        assertEquals("false",DisplayLayout.Options.change("tablist","off").apply("false"));
+        assertEquals("true",DisplayLayout.Options.change("nametags","on").apply("true"));
     }
 }
