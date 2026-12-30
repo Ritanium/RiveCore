@@ -11,6 +11,7 @@ This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verifi
 - Direct changes to policy root, editor access or matching user wildcards now retire pending editor links and active sessions for the affected account. Issue a fresh link after changing these rules.
 - Bound evidence confirmations to the reviewed case and link list. Staff prompts recheck authorization before showing a confirmation.
 - Restored automated GitHub Actions checks for pushes and pull requests. Successful runs include the development packages.
+- Permission refreshes skip the registry scan when wildcards are inactive and allocate less memory while resolving registered permissions.
 - Private PlaceholderAPI values now respect custom command permissions and block cross-account lookups and counters tied to disabled commands.
 - `/socialspy` checks its configured permission and the visibility of both participants before forwarding each private message or reply.
 - `/staffinfo` and `/staffstats` accept exactly one player. `/notes` and `/staffnotes` accept an optional note after the player.

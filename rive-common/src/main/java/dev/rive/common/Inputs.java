@@ -43,9 +43,11 @@ public final class Inputs {
         if (!(raw instanceof String value) || value.contains("*")) throw new IllegalArgumentException("invalid");
         return node(value);
     }
+    static boolean validNode(String s) {
+        return s.length()<=160 && NODE.matcher(s).matches();
+    }
     public static String node(String s) {
-        if (s.length()>160 || !NODE.matcher(s).matches())
-            throw new IllegalArgumentException("invalid");
+        if (!validNode(s)) throw new IllegalArgumentException("invalid");
         return s.toLowerCase(Locale.ROOT);
     }
     public static String text(String s) {

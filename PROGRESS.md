@@ -1,10 +1,10 @@
 # RiveCore handoff · 2026-12-30
 
-**Verified through Phase 9 follow-up · registered permission attachments. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+**Verified through Phase 9 follow-up · wildcard expansion. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
 ## Exact next task
 
-**Phase 9 — SPEC.md §28 wildcard expansion.** Benchmark the main-thread permission map calculation for a large third-party registry, remove avoidable pattern compilation and allocations and verify exact, nested, context, expiry and malformed node cases. Rerun the attachment scenario on Paper and record results in docs/Performance.md.
+**Phase 9 — SPEC.md §28 larger workload.** Add an opt-in 24-client loopback profile workload using the existing Paper fixture. Check every response, inspect JFR for profile network calls and server-thread waits, check for SQL queue rejections and record results in docs/Performance.md.
 
 ## Build and verification
 
@@ -16,7 +16,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat clean build --no-build-cache
 ```
 
-- `./gradlew.bat build :rive-web:installDist :rive-paper:serviceCheckJar` succeeded in 12 s. All 170 default tests passed with zero skips. Paper 93 passed `--placeholders` with the published PlaceholderAPI 2.12.3. The full schema 23 menu regression passed again after the shared visibility change, alongside the focused `--social-spy` and `--duty-time` checks.
+- `./gradlew.bat clean build :rive-web:installDist :rive-paper:serviceCheckJar --no-build-cache` passed in 56 s with all 172 default tests, zero failures and zero skips. `java tests/CheckPackages.java` passed and `build/SHA256SUMS` was regenerated. Paper 93 passed the full menu regression and the separate attachment scenario on the new permission code. The two-client PlaceholderAPI, private monitoring and staff scenarios passed earlier this session.
 - Phase 7 display clean build with :rive-web:installDist and --no-build-cache succeeded in 55 s. All 133 default tests passed, with zero failures, errors or skips. Counts were common 10, Paper 54, storage 65 and web 4. SQLite native-access and Gradle 10 deprecation warnings remain.
 - Verified archive contents in `rive-paper/build/libs/RiveCore.jar`, `rive-velocity/build/libs/RiveCore-Velocity.jar` and `rive-web/build/distributions/rive-web-0.1.0-dev.zip`. Use the packaged artifacts. Build products, local toolchains, test worlds and credentials are ignored.
 - Separately ran `:rive-storage:providerTest` successfully against fresh PostgreSQL 18.7, MariaDB 11.8.6 and MySQL 8.4.13.1 on loopback. Schema 23, cross-server duty totals, history retention boundaries, AdvancedBan import, session revocation, rollback, profiles, cross-pool grants and 40 payment IDs submitted twice all passed. Verified 40 transfers. `:rive-paper:redisTest` passed on the Windows Redis 8.4.7 port, including signed delivery, duplicate suppression and recovery after disconnecting the subscriber. All temporary servers stopped.
@@ -25,6 +25,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## Development checkpoints
 
+- **9 follow-up · wildcard expansion** Restricted registry scans to active wildcards. Expansion shares validation and policy selection, orders resolved keys and keeps explicit denials. The [allocation benchmark](docs/Performance.md#wildcard-permission-expansion) matched the previous permission order and values. The repeat measured 1.006 ms per scoped map and 1.199 ms per global map. Randomized policy comparisons and both live regressions passed. [The preceding attachment checkpoint](https://github.com/Ritanium/RiveCore/actions/runs/52749812742) passed Actions.
 - **9 follow-up · registered permission attachments** Paper 93 with the separate service plugin observed `00 → 10 → 11 → 10 → 00` on the real permission checks for a server wildcard, a world denial, a temporary user override, its expiry and wildcard removal. [The new `--attachments` scenario](docs/DeveloperAPI.md#permission-attachment-test) also verifies hidden moderator presentation through PlaceholderAPI. Both private service scenarios passed. [The fixed workflow](https://github.com/Ritanium/RiveCore/actions/runs/52749485501) passed the hosted Chrome and service checks.
 - **9 follow-up · panel browser verification** [The initial Actions run](https://github.com/Ritanium/RiveCore/actions/runs/52749031710) stopped during browser account creation. The fixture used an HTTP client even for database-only calls. Locally, a mismatched Java trust store reproduced setup failure and the isolated fixture created all three accounts with the same test condition. Failure reports now include Java exception types and source locations without printing sign-in links. [The previous API-only workflow](https://github.com/Ritanium/RiveCore/actions/runs/52748901568) passed.
 - **9 follow-up · Chrome workflow** `node tests/web-test.mjs --browser` passed locally on the installed distribution along with the package checks. Enabled the same HTTPS and Chrome checks on pushes, pull requests and manual Actions runs. The browser test uses a disposable database, two editors and a viewer to check concurrent changes, authorization, expiration, revocation, mobile layouts and sign-out.

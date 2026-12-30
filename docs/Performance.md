@@ -54,6 +54,24 @@ java tests/ServerProfile.java /private/path/paper.jfr
 
 The JDK 25 reader reports periodic averages, GC samples, server-thread samples and recorded file, socket, monitor, park and sleep events with plugin frames. Capture individual tick percentiles separately. Use longer runs with deployment-sized populations and real SQL contention before rollout.
 
+## Wildcard permission expansion
+
+[AttachmentBenchmark.java](../tests/AttachmentBenchmark.java) compares the expansion loop from eaa5026 with the current code on the same policy snapshot. The fixture uses 256 command nodes, 2,048 simulated plugin registrations, an exact denial and an unregistered exact grant. It compares every decision in application order before timing. Three warmup batches precede seven measured batches of 32 maps. Results below are medians from a repeat run on Windows with Temurin 25 and a 256 MiB heap.
+
+| Rule | Entries | Previous ms/map | Current ms/map | Previous KiB/map | Current KiB/map |
+|---|---:|---:|---:|---:|---:|
+| `plugin7.*` | 65 | 2.485 | 1.006 | 5,630.0 | 1,371.4 |
+| `*` | 2,305 | 2.447 | 1.199 | 5,748.6 | 1,458.9 |
+
+The allocation columns count bytes allocated by the measuring thread. The benchmark excludes registry retrieval, Paper permission recalculation and command tree updates. Use the [private attachment test](DeveloperAPI.md#permission-attachment-test) to check actual behavior. Policies with no active wildcard skip registry access. Active wildcards use the current registry on each refresh. A shared validator checks each concrete name and only resolved permissions enter the sorted map.
+
+```powershell
+.\gradlew.bat :rive-common:classes
+$cp = 'rive-common/build/classes/java/main;rive-api/build/classes/java/main'
+javac.exe -cp $cp -d .work/bench tests/AttachmentBenchmark.java
+java.exe -Xms256m -Xmx256m -cp ".work/bench;$cp" AttachmentBenchmark
+```
+
 ## Permission evaluation measurement
 
 The [fixture](../tests/PolicyBenchmark.java) builds 24 ranks and 1,200 rank rules, with eight active ranks, one direct rule, context filters, denies and nested wildcards. A run takes an initial checksum, warms up three times and reports the median and range of seven rounds in one JVM. Each lookup round runs 32,768 queries. Each refresh round evaluates 128 snapshots with 64 queries each.
@@ -67,7 +85,7 @@ The [fixture](../tests/PolicyBenchmark.java) builds 24 ranks and 1,200 rank rule
 
 Measured on this Windows development host with Temurin 25 and a fixed 256 MiB heap. Both versions returned checksums -6354757018117223936 and 586289284833246976. In a separate Java Flight Recorder run, AbstractCollection.containsAll accounted for 224 of 299 baseline execution samples. Context matching now occurs once per rule during snapshot creation. Lookup walks only complete namespace boundaries. Paper avoids rebuilding an unchanged attachment and skips redundant assignments when only values change.
 
-These are synthetic timings for one process per revision. Results depend on the workload, hardware, compiler and collector. They exclude SQL, real player counts, network, Paper attachment recalculation and tick time. Use staging telemetry for capacity decisions. Remaining profiling work includes initial wildcard attachment expansion, the network-wide SQL write guard and large invalidations.
+These are synthetic timings for one process per revision. Results depend on the workload, hardware, compiler and collector. They exclude SQL, real player counts, network, Paper attachment recalculation and tick time. Use staging telemetry for capacity decisions. Remaining profiling work includes the cost of mutating Paper attachments, the network-wide SQL write guard and large invalidations.
 
 ### Reproduce from PowerShell
 

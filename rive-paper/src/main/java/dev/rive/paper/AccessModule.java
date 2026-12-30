@@ -6,10 +6,12 @@ import dev.rive.api.*;
 import dev.rive.storage.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
+import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.ServicePriority;
 import static dev.rive.common.Inputs.*;
@@ -134,19 +136,8 @@ final class AccessModule implements Listener {
         var policy = account.at(context(p),System.currentTimeMillis());
         boolean joined=active.put(id,policy)==null;
         if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(p);
-        var desired = new LinkedHashMap<String,Boolean>();
-        var keys = policy.exactNodes();
-        if (policy.hasWildcards()) {
-            keys.addAll(app.routes.nodes());
-            for (var perm : Bukkit.getPluginManager().getPermissions()) {
-                var key = perm.getName().toLowerCase(Locale.ROOT);
-                if (key.matches("[a-z0-9_:-]+(\\.[a-z0-9_:-]+)*") && key.length()<=160) keys.add(key);
-            }
-        }
-        for (var key : keys) {
-            var result = policy.check(key);
-            if (result.value()!=PermissionService.Decision.UNSET) desired.put(key,result.allowed());
-        }
+        var desired=policy.expandPermissions(()->Stream.concat(app.routes.nodes().stream(),
+                Bukkit.getPluginManager().getPermissions().stream().map(Permission::getName)));
         var attachment=attachments.get(id);
         var prior=attachment==null?Map.<String,Boolean>of():attachment.getPermissions();
         boolean changed=attachment==null || !prior.equals(desired);

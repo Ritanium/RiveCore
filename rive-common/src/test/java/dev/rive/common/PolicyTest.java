@@ -44,6 +44,32 @@ class PolicyTest {
         assertFalse(account.at(Map.of("server","hub","world","other"),15).check("shop.admin.open").allowed());
         assertFalse(account.at(ctx,100).check("shop.use").allowed());
     }
+    @Test void expansionSkipsIrrelevantRegistriesAndRechecksContextAndExpiry() {
+        var graph=new Graph(ranks,Map.of(),List.of(
+                new Rule("default","exact.node",false,Map.of(),Long.MAX_VALUE),
+                new Rule("default","shop.*",true,Map.of("world","spawn"),25),
+                new Rule("default","shop.admin.*",false,Map.of("world","spawn"),25),
+                new Rule("default","shop.admin.open",true,Map.of("world","spawn"),20)));
+        var account=new Account(user,graph,List.of(),List.of());
+        var registered=List.of("shop.SELL","shop.admin.delete","shop.admin.open","shop","Shopping.use","shop.sell");
+        var active=account.at(ctx,15);
+        var expanded=active.expandPermissions(registered::stream);
+        assertEquals(Map.of("shop.sell",true,"shop.admin.delete",false,"shop.admin.open",true,"exact.node",false),expanded);
+        assertEquals(List.of("exact.node","shop.admin.delete","shop.admin.open","shop.sell"),List.copyOf(expanded.keySet()));
+        assertFalse(account.at(ctx,20).expandPermissions(registered::stream).get("shop.admin.open"));
+        for (Policy policy:List.of(account.at(ctx,25),account.at(Map.of("world","other"),15))) {
+            assertEquals(Map.of("exact.node",false),policy.expandPermissions(()->fail("unnecessary registry scan")));
+        }
+    }
+    @Test void globalWildcardOnlyExpandsConcreteNodesFromTheCurrentRegistry() {
+        var graph=new Graph(ranks,Map.of(),List.of(new Rule("default","*",true,Map.of(),Long.MAX_VALUE)));
+        var policy=new Account(user,graph,List.of(),List.of()).at(ctx,15);
+        String boundary="a".repeat(160);
+        var registered=List.of("","*","abc.*","a..b",".prefix","suffix.","invalid path","x.*.z",boundary+"a",
+                "n.".repeat(5000)+"n","plugin:A-B.use_1",boundary);
+        assertEquals(Map.of("plugin:a-b.use_1",true,boundary,true),policy.expandPermissions(registered::stream));
+        assertEquals(Map.of("new.node",true),policy.expandPermissions(List.of("new.node")::stream));
+    }
     @Test void indexedResultsAgreeWithLinearEvaluation() {
         var patterns=List.of("*","pkg.*","pkg.a.*","pkg.a.one","pkg.one","pkg.b","other.*");
         var queries=List.of("pkg","pkg.*","pkg.a","pkg.a.one","pkg.a.two","pkg.a.b.c","pkg.one","pkg.b","other","other.key","else");
@@ -63,11 +89,13 @@ class PolicyTest {
             var account=new Account(user,graph,rules.stream().filter(r->r.owner().equals("user")).toList(),List.of(grant));
             for(var context:List.of(ctx,Map.of("server","hub","world","other"))) {
                 var snapshot=account.at(context,20);
+                var expanded=snapshot.expandPermissions(queries::stream);
                 for (var query:queries) {
                     var expected=rules.stream().filter(r->r.expiry()>20 && context.entrySet().containsAll(r.context().entrySet()))
                             .filter(r->r.pattern().equals("*") || r.pattern().equals(query) ||
                                     r.pattern().endsWith(".*") && query.startsWith(r.pattern().substring(0,r.pattern().length()-1)))
                             .max(order);
+                    assertEquals(query.endsWith("*")?null:expected.map(Rule::allow).orElse(null),expanded.get(query),query);
                     var actual=snapshot.check(query);
                     assertEquals(expected.map(Rule::allow).orElse(false),actual.allowed());
                     assertEquals(expected.map(Rule::owner).orElse(""),actual.source());

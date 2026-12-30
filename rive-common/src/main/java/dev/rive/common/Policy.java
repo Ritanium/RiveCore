@@ -2,6 +2,8 @@ package dev.rive.common;
 
 import dev.rive.api.PermissionService.*;
 import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import static dev.rive.common.Inputs.*;
 
 public final class Policy {
@@ -129,8 +131,8 @@ public final class Policy {
         if (r.expiry<=now) return;
         next = Math.min(next,r.expiry);
         if (!r.pattern.endsWith("*")) exact.add(r.pattern);
-        else wildcard=true;
         if (!context.entrySet().containsAll(r.context.entrySet())) return;
+        if (r.pattern.endsWith("*")) wildcard=true;
         var candidate=new Candidate(r,depth,weight);
         var prior=winners.get(r.pattern);
         if (prior==null || ORDER.compare(candidate,prior)>0) winners.put(r.pattern,candidate);
@@ -139,8 +141,7 @@ public final class Policy {
     public Rank presentation() { return presentation; }
     public int authority() { return authority; }
     public long expires() { return next; }
-    public Result check(String key) {
-        String k = node(key);
+    private Candidate match(String k) {
         var match=winners.get(k);
         if (match==null && wildcard) {
             // Exact first, then complete namespace boundaries from most to least specific.
@@ -148,9 +149,27 @@ public final class Policy {
                 match=winners.get(k.substring(0,i)+".*");
             if (match==null) match=winners.get("*");
         }
+        return match;
+    }
+    public Result check(String key) {
+        var match=match(node(key));
         if (match==null) return new Result(Decision.UNSET,"","",next);
         var rule=match.rule;
         return new Result(rule.allow?Decision.ALLOW:Decision.DENY,rule.owner,rule.pattern,next);
+    }
+    /** Concrete permissions in deterministic application order. Only consult the live registry for active wildcards. */
+    public Map<String,Boolean> expandPermissions(Supplier<Stream<String>> registered) {
+        var permissions=new TreeMap<String,Boolean>();
+        for (String key:exact) resolve(permissions,node(key));
+        if (wildcard) registered.get().sequential().forEach(name->{
+            String key=name.toLowerCase(Locale.ROOT);
+            if (key.indexOf('*')<0 && validNode(key)) resolve(permissions,key);
+        });
+        return permissions;
+    }
+    private void resolve(Map<String,Boolean> permissions,String key) {
+        var match=match(key);
+        if (match!=null) permissions.put(key,match.rule.allow);
     }
     public Set<String> exactNodes() {return new TreeSet<>(exact);}
     public boolean hasWildcards() {return wildcard;}
