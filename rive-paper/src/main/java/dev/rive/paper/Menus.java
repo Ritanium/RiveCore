@@ -1,5 +1,7 @@
 package dev.rive.paper;
 
+import dev.rive.api.ProfileService.Profile;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
@@ -15,6 +17,7 @@ import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 final class Menus implements Listener {
@@ -34,8 +37,10 @@ final class Menus implements Listener {
             display(slot,icon,title,lore,value,null);
         }
         void display(int slot,Material icon,String title,List<String> lore,String value,Player head) {
+            display(slot,icon,title,lore,Placeholder.unparsed("value",value),head);
+        }
+        void display(int slot,Material icon,String title,List<String> lore,TagResolver placeholder,Player head) {
             var item=ItemStack.of(icon);
-            var placeholder=Placeholder.unparsed("value",value);
             var mini=MiniMessage.miniMessage();
             item.editMeta(meta->{
                 if (head!=null && meta instanceof SkullMeta skull) {
@@ -67,7 +72,7 @@ final class Menus implements Listener {
         layout=new MenuDirectory.Layout(config.getInt("directory.rows"),config.getInt("directory.footer.previous"),
                 config.getInt("directory.footer.search"),config.getInt("directory.footer.close"),
                 config.getInt("directory.footer.back"),config.getInt("directory.footer.next"));
-        for (var key:List.of("homes","warps","kits","players","previous","next","close","search","back","loading","empty"))
+        for (var key:List.of("homes","warps","kits","players","offline","dates","playtime","refresh","previous","next","close","search","back","loading","empty"))
             directoryIcon(key);
         Bukkit.getPluginManager().registerEvents(this,app);
     }
@@ -119,6 +124,31 @@ final class Menus implements Listener {
                 }
             }.open(MenuDirectory.FIRST);
         });
+    }
+
+    void profile(Routes.Call call,Profile profile,Player online,ProfileTimes times,Runnable refresh,Runnable browse) {
+        var viewer=call.player();
+        var view=directoryView(viewer,"profile","");
+        view.authority=call;
+        var values=TagResolver.resolver(
+                Placeholder.unparsed("name",profile.name()),
+                Placeholder.unparsed("uuid",profile.id().toString()),
+                Placeholder.unparsed("server",app.db.server()),
+                Placeholder.unparsed("first",Instant.ofEpochMilli(profile.firstJoin()).toString()),
+                Placeholder.unparsed("last",Instant.ofEpochMilli(profile.lastSeen()).toString()),
+                Placeholder.unparsed("total",times.total()),
+                Placeholder.unparsed("session",times.session()));
+        int center=(layout.rows()-2)/2*9+4;
+        view.display(center-2,directoryIcon(online==null?"offline":"players"),label("profile-card.name"),
+                config.getStringList(online==null?"profile-card.away":"profile-card.here"),values,online);
+        view.display(center,directoryIcon("dates"),label("profile-card.dates"),
+                config.getStringList("profile-card.timestamps"),values,null);
+        view.display(center+2,directoryIcon("playtime"),label("profile-card.playtime"),
+                config.getStringList(online==null?"profile-card.completed":"profile-card.current"),values,null);
+        view.put(layout.capacity()+layout.search(),new Button(label("profile-card.refresh"),directoryIcon("refresh"),refresh));
+        if (browse!=null) view.put(layout.capacity()+layout.back(),
+                new Button(label("profile-players"),directoryIcon("search"),browse));
+        viewer.openInventory(view.inventory);
     }
 
     void players(Routes.Call call,String key,BooleanSupplier authorized,Predicate<Player> eligible,

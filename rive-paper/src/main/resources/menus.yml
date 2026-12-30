@@ -14,6 +14,10 @@ directory:
     warps: ENDER_PEARL
     kits: CHEST
     players: PLAYER_HEAD
+    offline: NAME_TAG
+    dates: WRITABLE_BOOK
+    playtime: CLOCK
+    refresh: SUNFLOWER
     previous: ARROW
     next: ARROW
     close: BARRIER
@@ -33,6 +37,18 @@ directory:
   player: '<aqua><value>'
   player-lore: ['<gray>Left-click to select this player']
   prompt: Enter up to 64 characters in chat to search, or type cancel
+profile: Player profile
+profile-players: Browse players
+profile-card:
+  name: '<aqua><name>'
+  here: ['<green>Online on <server>', '<gray><uuid>']
+  away: ['<gray>Not on this server', '<gray><uuid>']
+  dates: '<aqua>Account activity'
+  timestamps: ['<gray>First join <white><first>', '<gray>Last recorded activity <white><last>']
+  playtime: '<aqua>Playtime'
+  completed: ['<gray>Completed sessions <white><total>']
+  current: ['<gray>Total <white><total>', '<gray>Current session <white><session>']
+  refresh: Refresh
 staff: Staff tools
 tp: Teleport to player
 inspect: Inspect player

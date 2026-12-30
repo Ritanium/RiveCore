@@ -36,7 +36,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Menus menus;
     volatile boolean ready;
     private volatile boolean stopping;
-    private final Map<UUID,CompletableFuture<UUID>> sessions = new HashMap<>();
+    private record Session(long started,CompletableFuture<UUID> token) {}
+    private final Map<UUID,Session> sessions = new HashMap<>();
     private final Set<CompletableFuture<?>> closing=ConcurrentHashMap.newKeySet();
 
     @Override public void onEnable() {
@@ -126,8 +127,9 @@ public final class RiveCore extends JavaPlugin implements Listener {
         if (!ready || transfers.busy() || !staffLogin.admit(p.getUniqueId())) { p.kick(cfg.text("unavailable","")); return; }
         var id = p.getUniqueId();
         var session = UUID.randomUUID();
-        var load = profiles.join(id, p.getName(), session, System.currentTimeMillis()).thenApply(profile -> session);
-        sessions.put(id, load);
+        long started=System.currentTimeMillis();
+        var load = profiles.join(id, p.getName(), session, started).thenApply(profile -> session);
+        sessions.put(id, new Session(started,load));
         load.whenComplete((v,e) -> {
             if (e != null) main(() -> {
                 getLogger().severe("Cannot open session for " + id);
@@ -138,14 +140,20 @@ public final class RiveCore extends JavaPlugin implements Listener {
     CompletableFuture<UUID> session(UUID id) {
         var current=sessions.get(id);
         if (current==null) throw new IllegalArgumentException("unavailable");
-        return current;
+        return current.token();
+    }
+    long sessionStart(UUID id) {
+        var current=sessions.get(id);
+        if (current==null || !current.token().isDone() || current.token().isCompletedExceptionally())
+            throw new IllegalArgumentException("unavailable");
+        return current.started();
     }
     // Preserve the order of visibility changes and logout, even while login SQL is still completing.
     void visibility(org.bukkit.entity.Player player,boolean hidden) {
         if (network==null || !ready) return;
         var id=player.getUniqueId();
         var name=player.getName();
-        sessions.computeIfPresent(id,(key,opened)->opened.thenCompose(session->
+        sessions.computeIfPresent(id,(key,opened)->new Session(opened.started(),opened.token().thenCompose(session->
                 network.presence.visibility(id,session,name,hidden).handle((updated,error)->{
                     if (error!=null || !updated) main(()->{
                         if (player.isOnline() && Bukkit.getPlayer(id)==player) {
@@ -154,13 +162,13 @@ public final class RiveCore extends JavaPlugin implements Listener {
                         }
                     });
                     return session;
-                })));
+                }))));
     }
     private void leave(UUID id) {
         var open = sessions.remove(id);
         long now = System.currentTimeMillis();
         if (open==null) return;
-        var done=open.thenCompose(session -> profiles.leave(id,session,now))
+        var done=open.token().thenCompose(session -> profiles.leave(id,session,now))
                 .exceptionally(e -> {getLogger().log(Level.WARNING,"Cannot close session for "+id);return 0;});
         closing.add(done);
         done.whenComplete((ok,error)->closing.remove(done));

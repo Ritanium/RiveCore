@@ -98,7 +98,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/ping [player]` | `essentials` | — | Yes | `rivecore.command.ping` |
 | `/playtime [player]` | `profiles` | — | Yes | `rivecore.command.playtime` |
 | `/potion <effect> [seconds] [level]` | `essentials` | — | Yes | `rivecore.command.potion` |
-| `/profile [player]` | `profiles` | `playerinfo, userinfo` | Yes | `rivecore.command.profile` |
+| `/profile [--menu] [player]` | `profiles` | `playerinfo, userinfo` | Yes | `rivecore.command.profile` |
 | `/promote <player> <track> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/punish <player> [#template [-s]]` | `moderation` | — | Yes | `rivecore.punishment.punish` |
 | `/punishmentinfo <id>` | `moderation` | — | Yes | `rivecore.punishment.history` |

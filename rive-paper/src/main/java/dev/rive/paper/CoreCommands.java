@@ -1,6 +1,8 @@
 package dev.rive.paper;
 
+import dev.rive.api.ProfileService.Profile;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -51,14 +53,19 @@ final class CoreCommands {
             return options;
         });
         for (String name : List.of("profile","seen","whois","playtime"))
-            app.routes.add("profiles",name,"[player]",c -> {
+            app.routes.add("profiles",name,"command."+name,name.equals("profile")?"[--menu] [player]":"[player]",c -> {
+                if (name.equals("profile") && c.opt(0,"").equals("--menu")) {
+                    if (c.args.length>2) throw new IllegalArgumentException("usage");
+                    profileMenu(c,c.opt(1,c.player().getUniqueId().toString()));
+                    return;
+                }
                 var self = c.sender instanceof Player p ? p : null;
                 String key = c.args.length == 0 ? c.player().getUniqueId().toString() : c.arg(0);
                 if (self == null || !self.getName().equalsIgnoreCase(key) && !self.getUniqueId().toString().equals(key))
                     c.require(c.entry.node() + ".others");
                 c.await(app.profiles.lookup(key), result -> {
                     var profile = result.orElseThrow(() -> new IllegalArgumentException("unknown"));
-                    c.account(profile.id(),java.util.concurrent.CompletableFuture.completedFuture(profile),record->{
+                    c.account(profile.id(),CompletableFuture.completedFuture(profile),record->{
                         var online=Bukkit.getPlayer(record.id());
                         if (online!=null && !c.visible(online)) throw new IllegalArgumentException("unknown");
                         c.say("profile",switch(name) {
@@ -68,13 +75,49 @@ final class CoreCommands {
                         });
                     });
                 });
-            });
+            },this::profileOptions);
         app.routes.add("core","audit","admin.audit","[player|staff|action|server] [value] [from=instant] [until=instant]",c -> {
             var input=AuditInput.parse(c.args);
             if (input.resolvePlayer()) c.await(app.profiles.resolve(input.value()),id->audit(c,input,id.toString()));
             else audit(c,input,input.value());
         },Routes.Call::names);
     }
+    private Collection<String> profileOptions(Routes.Call c) {
+        boolean menu=c.label().equals("profile") && c.sender instanceof Player;
+        if (c.args.length>1 && !(menu && c.args.length==2 && c.args[0].equals("--menu"))) return List.of();
+        var choices=new ArrayList<String>();
+        if (menu && c.args.length<=1) choices.add("--menu");
+        if (c.can(c.entry.node()+".others")) choices.addAll(c.names());
+        return choices;
+    }
+
+    private void profileMenu(Routes.Call c,String key) {
+        var viewer=c.player();
+        var id=viewer.getUniqueId();
+        boolean self=viewer.getName().equalsIgnoreCase(key) || id.toString().equalsIgnoreCase(key);
+        String others=c.entry.node()+".others";
+        if (!self) c.require(others);
+        var actor=c.actor();
+        var lookup=self?app.profiles.find(id):app.profiles.lookup(key);
+        // Resolve and audit in one loading view. Never consult Bukkit from a SQL callback.
+        var loading=lookup.thenCompose(found->{
+            Profile profile=found.orElseThrow(()->new IllegalArgumentException("unknown"));
+            var result=CompletableFuture.completedFuture(profile);
+            return id.equals(profile.id())?result:app.audit.read(actor,profile.id(),"profile",result);
+        });
+        app.menus.load(c,"profile",loading,profile->{
+            if (!id.equals(profile.id())) c.require(others);
+            var online=Bukkit.getPlayer(profile.id());
+            if (online!=null && !c.visible(online)) throw new IllegalArgumentException("unknown");
+            Long started=online==null?null:app.sessionStart(profile.id());
+            var times=ProfileTimes.of(profile,started,System.currentTimeMillis());
+            Runnable refresh=()->profileMenu(c,profile.id().toString());
+            Runnable browse=()->app.menus.players(c,"profile-players",()->c.can(others),target->true,
+                    target->profileMenu(c,target.getUniqueId().toString()),refresh);
+            app.menus.profile(c,profile,online,times,refresh,c.can(others)?browse:null);
+        });
+    }
+
     private void audit(Routes.Call c,AuditInput input,String value) {
         c.sensitive(input.resolvePlayer()?UUID.fromString(value):null,app.audit.search(input.query(value)),rows->c.line(rows.stream().map(row->
                 java.time.Instant.ofEpochMilli(row.timestamp())+" "+row.actorName()+" "+row.action()+" "+
