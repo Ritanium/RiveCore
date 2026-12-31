@@ -1,0 +1,15 @@
+version: 1
+# Each tool has a title, subtitle, description and live left-click action.
+tp: ['Teleport', 'Movement', 'Visit a player on this server.', 'Choose a player']
+inspect: ['Inspect', 'Player information', 'Check health, game mode, ping and location.', 'Inspect a player']
+freeze: ['Freeze', 'Moderation', 'Stop a player from moving while you investigate.', 'Choose a player']
+unfreeze: ['Unfreeze', 'Moderation', 'Restore movement for a frozen player.', 'Choose a player']
+randomtp: ['Random teleport', 'Patrol', 'Visit a random player who is off duty.', 'Start patrolling']
+invsee: ['Inventory', 'Player inspection', 'Open a player’s inventory.', 'Choose a player']
+stafflist: ['Staff online', 'Team', 'See which staff members are on duty.', 'Show the staff list']
+reports: ['Reports', 'Ticket queue', 'Review, assign and resolve player reports.', 'Open the queue']
+vanish: ['Vanish', 'Visibility', 'Hide from players or become visible again.', 'Toggle vanish']
+staffmode: ['End duty', 'Staff session', 'Finish your shift and return to your saved position.', 'Leave staff mode']
+fallback: ['Tool', 'Staff command', 'Run the selected staff command.', 'Run command']
+close: ['Close', 'Staff tools', 'Close this menu and stay on duty.', 'Close menu']
+click: '<yellow>Left-click <dark_gray>• <green><value>'

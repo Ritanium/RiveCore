@@ -12,12 +12,18 @@ import org.bukkit.entity.Player;
 
 final class Routes {
     @FunctionalInterface interface Handler { void run(Call c); }
-    record Entry(String module, String label, String node, String usage, List<String> aliases,
+    record Entry(String module, String label, String node, String usage, String syntax, List<String> aliases,
                  Handler action, Function<Call,Collection<String>> options) {}
     final RiveCore app;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final Map<String,String> secondary = new TreeMap<>();
-    Routes(RiveCore app) { this.app = app; }
+    final CommandHelp guide;
+    final Suggestions suggestions;
+    Routes(RiveCore app) {
+        this.app=app;
+        guide=new CommandHelp(app,entries.values());
+        suggestions=new Suggestions(app);
+    }
     void secondary(String node,String purpose) { secondary.put(node,purpose); }
 
     void add(String module, String label, String permission, String args, Handler handler,
@@ -26,11 +32,11 @@ final class Routes {
         if (!app.cfg.enabled(module) || cfg.getStringList("disabled-commands").contains(label)) return;
         String node = permission.isEmpty() ? "" : app.cfg.permissions.getOrDefault(label, "rivecore." + permission);
         String usage = cfg.getString("usage." + label, (label + " " + args).trim());
-        var entry = new Entry(module, label, node, usage, cfg.getStringList("aliases." + label), handler, options);
+        var entry = new Entry(module, label, node, usage, args, cfg.getStringList("aliases." + label), handler, options);
         if (entries.putIfAbsent(label, entry) != null) throw new IllegalStateException("Duplicate command " + label);
     }
     void add(String module, String name, String args, Handler h) {
-        add(module, name, "command." + name, args, h, Call::names);
+        add(module, name, "command." + name, args, h, suggestions::standard);
     }
     boolean allowed(CommandSender sender, String node) {
         return node.isEmpty() || sender instanceof ConsoleCommandSender
@@ -51,9 +57,6 @@ final class Routes {
     boolean available(Player player,String label) {
         var entry = entries.get(label);
         return entry!=null && allowed(player,entry.node());
-    }
-    List<String> help(CommandSender sender) {
-        return entries.values().stream().filter(e -> allowed(sender,e.node())).map(Entry::label).sorted().toList();
     }
     Set<String> nodes() {
         var result = new TreeSet<>(secondary.keySet());
@@ -80,10 +83,10 @@ final class Routes {
                 var names = event.registrar().register(e.label(), e.usage(), e.aliases(), new BasicCommand() {
                     @Override public boolean canUse(CommandSender sender) { return allowed(sender, e.node()); }
                     @Override public Collection<String> suggest(CommandSourceStack source, String[] args) {
-                        if (!Bukkit.isPrimaryThread() || !canUse(source.getSender())) return List.of();
+                        if (!app.ready || !Bukkit.isPrimaryThread() || !canUse(source.getSender())) return List.of();
                         var call = new Call(source.getSender(), e, args);
                         String part = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
-                        return e.options().apply(call).stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(part))
+                        return suggestions.forCall(call).stream().distinct().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(part))
                                 .limit(100).toList();
                     }
                     @Override public void execute(CommandSourceStack source, String[] args) {
@@ -91,7 +94,7 @@ final class Routes {
                         call.safe(() -> {
                             if (!app.ready) throw new IllegalArgumentException("unavailable");
                             call.require(e.node());
-                            e.action().run(call);
+                            if (!guide.show(call)) e.action().run(call);
                         });
                     }
                 });
@@ -145,7 +148,21 @@ final class Routes {
             return p;
         }
         void say(String key, Object value) { sender.sendMessage(app.cfg.text(key, value)); }
-        void line(Object value) { say("line", value); }
+        void say(String key,Object value,Object detail) { sender.sendMessage(app.cfg.text(key,value,detail)); }
+        // The write has already succeeded. A missing offline profile must never turn it into a failure.
+        void about(String key,UUID id,String fallback,Object detail) {
+            await(app.identity.resolve(id,fallback).exceptionally(ex->new Identity.Named(id,fallback,null)),
+                    who->say(key,who.display(app.identity),detail));
+        }
+        void ok(Object value) {say("ok-"+label(),value);}
+        void toggle(boolean enabled) {say("ok-"+label(),app.cfg.fragment(enabled?"enabled":"disabled",""));}
+        void line(Object value) {
+            if (value instanceof Collection<?> rows) {
+                if (rows.isEmpty()) {say("empty","");return;}
+                value=String.join(", ",rows.stream().map(String::valueOf).toList());
+            }
+            say("line",value);
+        }
         <T> void sensitive(UUID subject,CompletionStage<T> result,Consumer<T> show) {
             auditSubject=subject;
             await(app.audit.read(actor(),subject,label(),result),show);
@@ -177,7 +194,7 @@ final class Routes {
                 perform.run();
             });
         }
-        void done() { say("done", ""); }
+        void done() {ok("");}
         void safe(Runnable body) {
             try { body.run(); }
             catch (RuntimeException ex) { error(ex); }
@@ -192,7 +209,7 @@ final class Routes {
                 });
             }
             if (ex instanceof IllegalArgumentException && key != null && key.matches("[a-z-]{1,30}"))
-                say(key, entry.usage());
+                say(key,entry.usage().replaceFirst("^/",""));
             else if (ex instanceof IllegalArgumentException || ex instanceof NoSuchElementException
                     || ex instanceof ArithmeticException) say("invalid", "");
             else {

@@ -51,7 +51,12 @@ final class RemoteActions {
         }
         actions=Set.copyOf(allowed);
         app.routes.add("network","remote","command.remote","<peer> <action>",this::run,
-                call->call.args.length<=1?peers:call.args.length==2?labels:List.of());
+                call->{
+                    if (!(call.sender instanceof org.bukkit.entity.Player)) return List.of();
+                    var available=actions.stream().filter(action->permitted(call,action)).map(Action::label).toList();
+                    if (available.isEmpty()) return List.of();
+                    return call.args.length<=1?peers:call.args.length==2?available:List.of();
+                });
     }
 
     private boolean permitted(Routes.Call c,Action action) {

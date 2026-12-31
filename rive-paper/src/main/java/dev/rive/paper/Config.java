@@ -9,7 +9,6 @@ import java.util.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 
 final class Config {
     private final RiveCore plugin;
@@ -21,7 +20,7 @@ final class Config {
     private CompletableFuture<YamlConfiguration> pending;
     private final String locale;
     private final Path translations;
-    private final String bundledEnglish;
+    private final String bundledEnglish, previousEnglish;
     Config(RiveCore plugin) {
         this.plugin = plugin;
         Path file=plugin.getDataFolder().toPath().resolve("config.yml");
@@ -54,6 +53,9 @@ final class Config {
         try (var stream=Objects.requireNonNull(plugin.getResource("lang/en_US.yml"))) {
             bundledEnglish=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
         } catch (IOException error) { throw new IllegalStateException("Missing bundled translations",error); }
+        try (var stream=Objects.requireNonNull(plugin.getResource("lang/previous.yml"))) {
+            previousEnglish=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException error) {throw new IllegalStateException("previous translations",error);}
         messages=loadMessages();
         try {
             ConfigUpgrade.finish(file,source,root).ifPresent(backup->
@@ -81,7 +83,7 @@ final class Config {
         try {
             var bundled=translations(bundledEnglish);
             var defaults=translations(Files.readString(translations.resolve("en_US.yml")));
-            defaults.setDefaults(bundled);
+            upgradeDefaults(defaults,translations(previousEnglish),bundled);
             if (locale.equals("en_US")) return defaults;
             var next=translations(Files.readString(translations.resolve(locale+".yml")));
             next.setDefaults(defaults);
@@ -90,6 +92,13 @@ final class Config {
             throw new IllegalArgumentException("invalid",error);
         }
     }
+    // Keep local translations, including partial files. Old shipped values inherit the new defaults.
+    static void upgradeDefaults(YamlConfiguration local,YamlConfiguration previous,YamlConfiguration bundled) {
+        for (String key:previous.getKeys(false))
+            if (!key.equals("version") && Objects.equals(local.getString(key),previous.getString(key)))
+                local.set(key,null);
+        local.setDefaults(bundled);
+    }
     static YamlConfiguration translations(String source) throws org.bukkit.configuration.InvalidConfigurationException {
         var next=new YamlConfiguration();
         next.loadFromString(source);
@@ -97,7 +106,7 @@ final class Config {
         for (var key : next.getKeys(false)) {
             if (key.equals("version")) continue;
             if (!next.isString(key)) throw new IllegalArgumentException("invalid");
-            MiniMessage.miniMessage().deserialize(next.getString(key, ""));
+            MiniMessage.miniMessage().deserialize(Texts.markup(next.getString(key, "")));
         }
         return next;
     }
@@ -116,13 +125,14 @@ final class Config {
         messages=next;
         pending=null;
     }
-    Component text(String key, Object value) {
-        var lang = messages;
-        // An explicit default passed to getString(path, default) bypasses Bukkit's bundled defaults.
-        String prefix=Objects.toString(lang.getString("prefix"),"");
-        String template=Objects.toString(lang.getString(key),"<red>"+key);
-        return MiniMessage.miniMessage().deserialize(prefix+template,
-                Placeholder.unparsed("value", String.valueOf(value)));
+    Component text(String key,Object value) {return text(key,value,"");}
+    Component text(String key,Object value,Object detail) {
+        return Texts.render(messages,true,key,value,detail);
+    }
+    Component fragment(String key,Object value) {return Texts.render(messages,false,key,value,"");}
+    Component action(String key,String command) {
+        return fragment("button-"+key,"").hoverEvent(fragment("hint-"+key,""))
+                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/rivecore:"+command));
     }
     boolean enabled(String feature) { return feature.equals("core") || modules.getBoolean(feature); }
 }

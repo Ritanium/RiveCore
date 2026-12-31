@@ -19,7 +19,7 @@ function read(b) {
 }
 
 // Shared transport for scripted checks and the two-player decision fixture.
-export function connect(name,{message=console.log,joined,closed}={}) {
+export function connect(name,{message=console.log,joined,closed,packet:observe}={}) {
   const proxy = process.env.RIVE_TEST_PROXY === '1'
   const port = proxy ? 25585 : 25584
   const socket = net.createConnection({port,host:'127.0.0.1',
@@ -72,6 +72,7 @@ export function connect(name,{message=console.log,joined,closed}={}) {
         if (id === 4) send(4,body)
         if (id === 3) { send(3); stage='play' }
       } else {
+        observe?.(id,body)
         menu.receive(id,body)
         if (id === 33) console.log('disconnect',body.toString())
         if (id === 46) send(28,body)
@@ -102,7 +103,11 @@ export function connect(name,{message=console.log,joined,closed}={}) {
       send(9,string(cmd.slice(5)),fields)
     } else send(7,string(cmd))
   }
-  return {menu,command,playing:()=>stage==='play',close:()=>socket.end()}
+  function suggest(id,command) {
+    if (stage!=='play'||!socket.writable) throw Error('Client is not in play')
+    send(15,num(id),string('/rivecore:'+command))
+  }
+  return {menu,command,suggest,playing:()=>stage==='play',close:()=>socket.end()}
 }
 
 if (import.meta.main) {

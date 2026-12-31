@@ -1,6 +1,13 @@
-# RiveCore handoff · 2026-12-30
+# RiveCore handoff · 2026-12-31
 
 **Verified through Phase 9 follow-up · verified installation bundle. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+
+## Command messages and completion
+
+- Added the RiveMC prefix, red usage and error feedback, green action-specific results, paged permission-filtered help, rank-aware names, staff tool lore, and command-specific suggestions. Typed player content stays literal. Help links suggest commands and only navigation buttons switch pages. Teleport buttons carry the request ID. Mail deletion requires a 30-second confirmation and only removes messages through the original cutoff.
+- Existing English files use the new bundled defaults for unchanged legacy values. Customized values remain on disk. Configure help and staff buttons in `help.yml` and `staff-tools.yml`. Database-backed completion uses asynchronous reads of up to 512 sorted names per category with a 60-second cache and refresh after local changes. Free text and opaque IDs intentionally have no player suggestions.
+- Clean Java 25 build passed with 178 tests, zero failures or skips. `java tests/CheckPackages.java` verified the staged JARs, panel, ZIP and checksums. `node tests/messages.mjs` passed the two-client legacy translation, color, ranked name, paging, 15 completion, mail, stale button and staff lore checks. Paper startup, decision menus, settings, social spy, staff duty, playtime, Velocity startup and HTTPS panel checks passed during development. Cross-proxy chat formatting was not exercised live. The deployment files are in `build/installation` and `build/distributions`. No live server JARs were replaced.
+- The next planned phase remains the shared SQL test below. For this change the default Paper fixture generated 185 command entries. No schema or permission policy changes.
 
 ## Exact next task
 

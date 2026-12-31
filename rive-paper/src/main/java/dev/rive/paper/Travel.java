@@ -16,7 +16,9 @@ final class Travel implements Listener {
     private final RiveCore app;
     private final YamlConfiguration config;
     private final Set<String> unsafe;
-    private record Request(UUID player,long expiry) {}
+    private record Request(UUID player,long expiry,UUID token) {
+        boolean matches(String[] args) {return args.length==0 || args.length==1 && token.toString().equals(args[0]);}
+    }
     private record Spot(UUID world,double x,double y,double z,float yaw,float pitch) {
         Spot(Location loc) { this(loc.getWorld().getUID(),loc.getX(),loc.getY(),loc.getZ(),loc.getYaw(),loc.getPitch()); }
         Location location() {
@@ -164,7 +166,11 @@ final class Travel implements Listener {
                 if (!c.player().isOnline()) return;
                 if (error!=null) c.error(error);
                 else if (!success) c.say("unsafe","");
-                else c.done();
+                else {
+                    c.say("teleported",app.identity.name(p),destination.getWorld().getName()+" "+
+                            destination.getBlockX()+" "+destination.getBlockY()+" "+destination.getBlockZ());
+                    if (p!=c.sender && p.isOnline()) p.sendMessage(app.cfg.text("travel-arrived",""));
+                }
             }));
         } catch (RuntimeException failure) {
             departing.remove(id);
@@ -181,11 +187,14 @@ final class Travel implements Listener {
         switch(c.label()) {
             case "tp" -> toPlayer(c,p,c.online(c.arg(0)));
             case "tphere" -> summon(c,c.online(c.arg(0)));
-            case "tpall" -> Bukkit.getOnlinePlayers().stream().filter(t->t!=p && c.visible(t))
-                    .forEach(t->c.safe(()->summon(c,t)));
+            case "tpall" -> {
+                var targets=Bukkit.getOnlinePlayers().stream().filter(t->t!=p && c.visible(t)).toList();
+                if (targets.isEmpty()) throw new IllegalArgumentException("no-players");
+                targets.forEach(t->c.safe(()->summon(c,t)));
+            }
             case "tppos" -> teleport(c,p,new Location(w,Double.parseDouble(c.arg(0)),Double.parseDouble(c.arg(1)),
                     Double.parseDouble(c.arg(2))),false);
-            case "back" -> teleport(c,p,Optional.ofNullable(back.get(id)).orElseThrow().clone(),false);
+            case "back" -> teleport(c,p,Optional.ofNullable(back.get(id)).orElseThrow(()->new IllegalArgumentException("no-destination")).clone(),false);
             case "top" -> teleport(c,p,p.getLocation(),true);
             case "world" -> teleport(c,p,Optional.ofNullable(Bukkit.getWorld(c.arg(0))).orElseThrow().getSpawnLocation(),false);
             case "jump" -> teleport(c,p,Optional.ofNullable(p.getTargetBlockExact(80)).orElseThrow().getLocation().add(.5,1,.5),false);
@@ -197,17 +206,29 @@ final class Travel implements Listener {
             case "tpa" -> {
                 var other=c.online(c.arg(0));
                 if (other==p) throw new IllegalArgumentException("invalid");
-                if (!other.canSee(p)) throw new IllegalArgumentException("unknown");
-                requests.put(other.getUniqueId(),new Request(id,System.currentTimeMillis()+config.getInt("request-seconds")*1000L));
-                other.sendMessage(app.cfg.text("request",p.getName()));
-                c.done();
+                if (!app.routes.visible(other,p)) throw new IllegalArgumentException("unknown");
+                var req=new Request(id,System.currentTimeMillis()+config.getInt("request-seconds")*1000L,UUID.randomUUID());
+                requests.put(other.getUniqueId(),req);
+                var message=app.cfg.text("request",app.identity.name(p));
+                if (app.routes.available(other,"tpaccept"))
+                    message=message.appendSpace().append(app.cfg.action("accept","tpaccept "+req.token()));
+                if (app.routes.available(other,"tpdeny"))
+                    message=message.appendSpace().append(app.cfg.action("deny","tpdeny "+req.token()));
+                other.sendMessage(message);
+                c.ok(app.identity.name(other));
             }
             case "tpaccept","tpdeny" -> {
-                var req=Optional.ofNullable(requests.remove(id)).orElseThrow();
+                var req=requests.get(id);
+                if (req==null || !req.matches(c.args)) throw new IllegalArgumentException("request-expired");
+                requests.remove(id);
+                if (req.expiry()<=System.currentTimeMillis()) throw new IllegalArgumentException("request-expired");
                 var requester=Bukkit.getPlayer(req.player());
-                if (req.expiry()<=System.currentTimeMillis() || requester==null || !requester.canSee(p) || !p.canSee(requester)) throw new IllegalArgumentException("unknown");
+                if (requester==null || !app.routes.visible(requester,p) || !c.visible(requester)) throw new IllegalArgumentException("unknown");
                 if (c.label().equals("tpaccept")) toPlayer(c,requester,p);
-                else c.done();
+                else {
+                    c.ok(app.identity.name(requester));
+                    requester.sendMessage(app.cfg.text("request-denied",app.identity.name(p)));
+                }
             }
             default -> location(c,p);
         }
@@ -227,7 +248,7 @@ final class Travel implements Listener {
             c.await(app.db.read(tx->tx.first("SELECT * FROM locations WHERE server_name=? AND owner_id=? AND label=?",
                     r->new Spot(UUID.fromString(r.getString(4)),r.getDouble(5),r.getDouble(6),r.getDouble(7),r.getFloat(8),r.getFloat(9)),
                     server,owner,label)),opt -> {
-                if (opt.isEmpty() && !owner.equals("spawn")) throw new IllegalArgumentException("unknown");
+                if (opt.isEmpty() && !owner.equals("spawn")) throw new IllegalArgumentException("location-missing");
                 teleport(c,p,opt.map(Spot::location).orElseGet(()->p.getWorld().getSpawnLocation()),false);
             });
             return;
@@ -239,10 +260,13 @@ final class Travel implements Listener {
             int existed=tx.update("DELETE FROM locations WHERE server_name=? AND owner_id=? AND label=?",server,owner,label);
             if (key.startsWith("set")) {
                 if (home && tx.first("SELECT COUNT(*) FROM locations WHERE server_name=? AND owner_id=?",r->r.getInt(1),server,owner)
-                        .orElseThrow()>=limit) throw new IllegalArgumentException("limit");
+                        .orElseThrow()>=limit) throw new IllegalArgumentException("home-limit");
                 tx.update("INSERT INTO locations VALUES (?,?,?,?,?,?,?,?,?)",server,owner,label,s.world,s.x,s.y,s.z,s.yaw,s.pitch);
-            } else if (existed==0) throw new IllegalArgumentException("unknown");
+            } else if (existed==0) throw new IllegalArgumentException("location-missing");
             return new Delta<>(true,""+existed,key.startsWith("set")?s.toString():"");
-        }),ok->c.done());
+        }),ok->{
+            if (!owner.equals("spawn")) app.routes.suggestions.refresh(owner);
+            c.ok(label);
+        });
     }
 }

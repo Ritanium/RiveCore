@@ -20,7 +20,7 @@ final class MigrationCommands implements AutoCloseable {
             if (c.args.length!=2) throw new IllegalArgumentException("migration-usage");
             if (!busy.compareAndSet(false,true)) throw new IllegalArgumentException("limit");
             try {
-                c.await(store.export(c.arg(1)).whenComplete((v,e)->busy.set(false)),result->c.say("done",result));
+                c.await(store.export(c.arg(1)).whenComplete((v,e)->busy.set(false)),result->c.say("exported",result));
             } catch (RuntimeException ex) { busy.set(false);throw ex; }
             return;
         }

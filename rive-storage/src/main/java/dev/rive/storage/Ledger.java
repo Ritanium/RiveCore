@@ -131,9 +131,13 @@ public final class Ledger implements EconomyService {
         return db.read(tx -> tx.rows("SELECT * FROM transactions WHERE sender=? OR recipient=? ORDER BY recorded DESC,id LIMIT 20 OFFSET ?",
                 Ledger::row,id,id,offset));
     }
-    public CompletableFuture<List<String>> top(String currency) {
+    public record Standing(UUID id,String name,long amount) {}
+    public CompletableFuture<List<Standing>> standings(String currency) {
         long seed=unit(currency).initial();
-        return db.read(tx -> tx.rows("SELECT p.username,COALESCE(b.amount,?) AS total FROM players p LEFT JOIN balances b ON "
-                +"p.id=b.player AND b.currency=? ORDER BY total DESC,p.id LIMIT 10",r->r.getString(1)+" "+format(r.getLong(2)),seed,currency));
+        return db.read(tx -> tx.rows("SELECT p.id,p.username,COALESCE(b.amount,?) AS total FROM players p LEFT JOIN balances b ON "
+                +"p.id=b.player AND b.currency=? ORDER BY total DESC,p.id LIMIT 10",r->new Standing(UUID.fromString(r.getString(1)),r.getString(2),r.getLong(3)),seed,currency));
+    }
+    public CompletableFuture<List<String>> top(String currency) {
+        return standings(currency).thenApply(rows->rows.stream().map(r->r.name()+" "+format(r.amount())).toList());
     }
 }

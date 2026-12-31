@@ -89,7 +89,8 @@ class CheckPackages {
              var panel=new ZipFile(one("rive-web/build/libs","rive-web-*.jar").toFile())) {
             inspect(paper,"com/google/gson/","org/bukkit/","org/slf4j/","com/zaxxer/hikari/","me/clip/placeholderapi/","net/milkbowl/vault/");
             require(paper,"plugin.yml","dev/rive/paper/RiveCore.class","dev/rive/internal/hikari/HikariDataSource.class",
-                    "redis/clients/jedis/Jedis.class","dev/rive/api/RiveAPI.class","lang/en_US.yml","placeholders.yml",
+                    "redis/clients/jedis/Jedis.class","dev/rive/api/RiveAPI.class","lang/en_US.yml","help.yml","lang/previous.yml",
+                    "staff-tools.yml","placeholders.yml",
                     META+"licenses/mariadb-LGPL.txt",META+"licenses/jedis-MIT.txt");
             try (var sql=Files.newDirectoryStream(Path.of("rive-storage/src/main/resources/sql"),"v*.sql")) {
                 for (var migration:sql) require(paper,"sql/"+migration.getFileName());

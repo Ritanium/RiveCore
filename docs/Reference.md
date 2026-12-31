@@ -26,13 +26,13 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/clearchat` | `chat` | — | Yes | `rivecore.command.clearchat` |
 | `/clearinventory [player]` | `essentials` | — | Yes | `rivecore.command.clearinventory` |
 | `/closereport <id> <resolution>` | `reports` | — | Yes | `rivecore.command.closereport` |
-| `/createkit <value>` | `essentials` | — | Yes | `rivecore.command.createkit` |
+| `/createkit <kit>` | `essentials` | — | Yes | `rivecore.command.createkit` |
 | `/day` | `essentials` | — | Yes | `rivecore.command.day` |
-| `/deletekit <value>` | `essentials` | — | Yes | `rivecore.command.deletekit` |
+| `/deletekit <kit>` | `essentials` | — | Yes | `rivecore.command.deletekit` |
 | `/delhome <name>` | `teleportation` | — | Yes | `rivecore.command.delhome` |
 | `/delwarp <name>` | `teleportation` | — | Yes | `rivecore.command.delwarp` |
 | `/demote <player> <track> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
-| `/difficulty <value>` | `essentials` | — | Yes | `rivecore.command.difficulty` |
+| `/difficulty <peaceful\|easy\|normal\|hard>` | `essentials` | — | Yes | `rivecore.command.difficulty` |
 | `/disguise [nickname\|random] [rank]` | `disguise` | — | Yes | `rivecore.command.disguise` |
 | `/disguisehistory <player>` | `disguise` | — | Yes | `rivecore.command.disguisehistory` |
 | `/eco <give\|take\|set\|reset> <player> [amount] [currency]` | `economy` | — | Yes | `rivecore.economy.admin` |
@@ -73,7 +73,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/itemname <text>` | `essentials` | — | Yes | `rivecore.command.itemname` |
 | `/jump` | `teleportation` | — | Yes | `rivecore.command.jump` |
 | `/kick <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.kick` |
-| `/kit <value>` | `essentials` | — | Yes | `rivecore.command.kit` |
+| `/kit <kit>` | `essentials` | — | Yes | `rivecore.command.kit` |
 | `/kits` | `essentials` | — | Yes | `rivecore.command.kits` |
 | `/lightning` | `essentials` | — | Yes | `rivecore.command.lightning` |
 | `/list` | `essentials` | — | Yes | `rivecore.command.list` |
@@ -132,7 +132,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/shadowmute <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.shadowmute` |
 | `/shutdown` | `essentials` | — | Yes | `rivecore.command.shutdown` |
 | `/skin <id\|off>` | `disguise` | — | Yes | `rivecore.command.skin` |
-| `/skull <value>` | `essentials` | — | Yes | `rivecore.command.skull` |
+| `/skull <player>` | `essentials` | — | Yes | `rivecore.command.skull` |
 | `/slowchat <duration\|off>` | `chat` | — | Yes | `rivecore.command.slowchat` |
 | `/smithing` | `essentials` | — | Yes | `rivecore.command.smithing` |
 | `/socialspy` | `essentials` | — | Yes | `rivecore.command.socialspy` |
@@ -158,7 +158,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/tempmute <player> <duration> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.mute` |
 | `/thunder` | `essentials` | — | Yes | `rivecore.command.thunder` |
 | `/tickets` | `reports` | — | Yes | `rivecore.command.tickets` |
-| `/time <value>` | `essentials` | — | Yes | `rivecore.command.time` |
+| `/time <ticks>` | `essentials` | — | Yes | `rivecore.command.time` |
 | `/top` | `teleportation` | — | Yes | `rivecore.command.top` |
 | `/tp <player>` | `teleportation` | — | Yes | `rivecore.command.tp` |
 | `/tpa <player>` | `teleportation` | — | Yes | `rivecore.command.tpa` |
@@ -170,22 +170,22 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/tps` | `essentials` | — | Yes | `rivecore.command.tps` |
 | `/transactions [player]` | `economy` | — | Yes | `rivecore.command.transactions` |
 | `/tree` | `essentials` | — | Yes | `rivecore.command.tree` |
-| `/unban <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unban` |
-| `/unblacklist <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unblacklist` |
+| `/unban <player> <reason>` | `moderation` | — | Yes | `rivecore.punishment.unban` |
+| `/unblacklist <player> <reason>` | `moderation` | — | Yes | `rivecore.punishment.unblacklist` |
 | `/undisguise` | `disguise` | — | Yes | `rivecore.command.undisguise` |
 | `/unfreeze <player>` | `staff` | — | Yes | `rivecore.staff.freeze` |
 | `/ungrant <player> <id> [reason]` | `permissions` | — | Yes | `rivecore.grant.manage` |
-| `/unmute <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unmute` |
+| `/unmute <player> <reason>` | `moderation` | — | Yes | `rivecore.punishment.unmute` |
 | `/unnick` | `disguise` | — | Yes | `rivecore.command.unnick` |
-| `/unrestrict <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.unrestrict` |
+| `/unrestrict <player> <reason>` | `moderation` | — | Yes | `rivecore.punishment.unrestrict` |
 | `/uptime` | `essentials` | — | Yes | `rivecore.command.uptime` |
 | `/vanish` | `staff` | — | Yes | `rivecore.staff.vanish` |
 | `/walkspeed <0-10> [player]` | `essentials` | — | Yes | `rivecore.command.walkspeed` |
 | `/warn <player> [-s] <reason>` | `moderation` | — | Yes | `rivecore.punishment.warn` |
 | `/warp <name>` | `teleportation` | — | Yes | `rivecore.command.warp` |
 | `/warps` | `teleportation` | — | Yes | `rivecore.command.warps` |
-| `/weather <value>` | `essentials` | — | Yes | `rivecore.command.weather` |
-| `/whitelist <value>` | `essentials` | — | Yes | `rivecore.command.whitelist` |
+| `/weather <sun\|rain\|thunder>` | `essentials` | — | Yes | `rivecore.command.weather` |
+| `/whitelist <on\|off\|list>` | `essentials` | — | Yes | `rivecore.command.whitelist` |
 | `/whois [player]` | `profiles` | — | Yes | `rivecore.command.whois` |
 | `/workbench` | `essentials` | — | Yes | `rivecore.command.workbench` |
 | `/world <world>` | `teleportation` | — | Yes | `rivecore.command.world` |

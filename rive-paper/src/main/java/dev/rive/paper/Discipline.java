@@ -52,6 +52,7 @@ final class Discipline implements Listener {
             String args=switch(label) {
                 case "history","punishments","staffhistory","alts" -> "<player>";
                 case "punish" -> "<player> [#template [-s]]";
+                case "unban","unmute","unblacklist","unrestrict" -> "<player> <reason>";
                 case "tempban","tempmute","restrict" -> "<player> <duration> [-s] <reason>";
                 default -> "<player> [-s] <reason>";
             };
@@ -131,6 +132,7 @@ final class Discipline implements Listener {
     }
     private Collection<String> suggest(Routes.Call c) {
         if (c.args.length<2) return c.names();
+        if (c.label().startsWith("un")) return List.of();
         if (c.label().equals("punish")) {
             if (c.args.length==2) return escalations.values().stream().filter(rule->c.can(rule.permission()))
                     .map(rule->"#"+rule.key()).toList();
@@ -138,9 +140,11 @@ final class Discipline implements Listener {
         }
         if (c.args.length==2 && Set.of("restrict","tempban","tempmute").contains(c.label()))
             return List.of("10m","2h","7d");
+        int reason=Set.of("restrict","tempban","tempmute").contains(c.label())?2:1;
+        if (c.args.length>reason+1 && !(c.args.length==reason+2 && c.args[reason].equals("-s"))) return List.of();
         var templates=config.getConfigurationSection("templates");
         var options=new ArrayList<String>();
-        if (c.can("rivecore.punishment.silent")) options.add("-s");
+        if (c.args.length==reason+1 && c.can("rivecore.punishment.silent")) options.add("-s");
         if (templates!=null) for (String key:templates.getKeys(false)) options.add("#"+key);
         return options;
     }
@@ -193,7 +197,7 @@ final class Discipline implements Listener {
         c.require(rule.permission());
         if (silent) c.require("rivecore.punishment.silent");
         c.await(store.escalate(c.actor(),id,rule,silent,expected),item -> {
-            c.say("case",detail(item));
+            c.say("case-applied",app.identity.name(id),detail(item));
             announce(item);
         });
     }
@@ -204,14 +208,14 @@ final class Discipline implements Listener {
         else if (p!=null) p.sendMessage(app.cfg.text("case",detail(item)));
         if (!item.silent() && config.getBoolean("announcements"))
             Bukkit.getOnlinePlayers().forEach(viewer -> {
-                if (p==null || viewer.canSee(p)) viewer.sendMessage(app.cfg.text("case",item.player()+" "+detail(item)));
+                if (p==null || viewer.canSee(p)) viewer.sendMessage(app.cfg.text("case-announced",app.identity.name(item.player()),detail(item)));
             });
     }
 
     private void issue(Routes.Call c,UUID id,String kind,long expiry,boolean silent,String reason) {
         var actor=c.actor();
         c.await(store.issue(actor,id,kind,expiry,actor.console()?"*":app.db.server(),silent,reason),item->{
-            c.line(item.id());
+            c.say("case-applied",app.identity.name(id),detail(item));
             announce(item);
         });
     }
@@ -236,7 +240,7 @@ final class Discipline implements Listener {
                 case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),c::line);
                 case "alts" -> c.sensitive(id,store.associations(id),c::line);
                 case "unban","unmute","unblacklist","unrestrict" ->
-                    c.await(store.revoke(c.actor(),id,label.substring(2),c.tail(1)),c::line);
+                    c.await(store.revoke(c.actor(),id,label.substring(2),c.tail(1)),changed->c.about("case-removed",id,c.arg(0),label.substring(2)));
                 case "punish" -> punish(c,id);
                 default -> {
                     boolean timed=label.startsWith("temp") || label.equals("restrict");

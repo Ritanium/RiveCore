@@ -22,7 +22,8 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 final class Menus implements Listener {
-    record Button(Component title, Material icon, Runnable action) {
+    record Button(Component title, Material icon, List<Component> lore, Runnable action) {
+        Button(Component title,Material icon,Runnable action) {this(title,icon,List.of(),action);}
         Button(String title,Material icon,Runnable action) {this(Component.text(title),icon,action);}
     }
     record Card(String template,String icon,TagResolver values,Consumer<Runnable> select) {}
@@ -69,18 +70,23 @@ final class Menus implements Listener {
         }
         void put(int slot,Button b) {
             var item = ItemStack.of(b.icon());
-            item.editMeta(meta -> meta.displayName(b.title()));
+            item.editMeta(meta -> {
+                meta.displayName(b.title());
+                if (!b.lore().isEmpty()) meta.lore(b.lore());
+            });
             inventory.setItem(slot,item);
             actions.put(slot,b.action());
         }
     }
     final YamlConfiguration config;
+    private final YamlConfiguration tools;
     private final RiveCore app;
     private final MenuDirectory.Layout layout;
     private final ConcurrentMap<UUID,Prompt> prompts = new ConcurrentHashMap<>();
     Menus(RiveCore app) {
         this.app = app;
         config = app.cfg.load("menus");
+        tools=app.cfg.load("staff-tools");
         layout=new MenuDirectory.Layout(config.getInt("directory.rows"),config.getInt("directory.footer.previous"),
                 config.getInt("directory.footer.search"),config.getInt("directory.footer.close"),
                 config.getInt("directory.footer.back"),config.getInt("directory.footer.next"));
@@ -143,11 +149,11 @@ final class Menus implements Listener {
 
     record ProfileActions(Runnable refresh,Runnable browse,Runnable names,Runnable sessions) {}
 
-    void profile(Routes.Call call,Profile profile,Player online,ProfileTimes times,ProfileActions actions) {
+    void profile(Routes.Call call,Profile profile,Component name,Player online,ProfileTimes times,ProfileActions actions) {
         var viewer=call.player();
         var view=directoryView(call,"profile","");
         var values=TagResolver.resolver(
-                Placeholder.unparsed("name",profile.name()),
+                Placeholder.component("name",name),
                 Placeholder.unparsed("uuid",profile.id().toString()),
                 Placeholder.unparsed("server",app.db.server()),
                 Placeholder.unparsed("first",Instant.ofEpochMilli(profile.firstJoin()).toString()),
@@ -191,7 +197,7 @@ final class Menus implements Listener {
                 var lore=config.getStringList("directory.player-lore");
                 int slot=0;
                 for (var target:entries) {
-                    view.display(slot,icon,title,lore,target.getName(),target);
+                    view.display(slot,icon,title,lore,Placeholder.component("value",app.identity.name(target)),target);
                     view.actions.put(slot,()->{
                         check();
                         if (Bukkit.getPlayer(target.getUniqueId())!=target || !visible(target))
@@ -308,6 +314,18 @@ final class Menus implements Listener {
         }
     }
 
+    Button tool(String cmd,Material icon,Runnable action) {
+        var copy=tools.getStringList(cmd);
+        boolean custom=copy.size()==4;
+        if (!custom) copy=tools.getStringList("fallback");
+        if (copy.size()!=4) throw new IllegalArgumentException("staff-tools");
+        var mini=MiniMessage.miniMessage();
+        var title=mini.deserialize("<!italic><yellow><bold><value>",Placeholder.unparsed("value",custom?copy.get(0):cmd));
+        var subtitle=mini.deserialize("<!italic><dark_gray><value>",Placeholder.unparsed("value",copy.get(1)));
+        var body=mini.deserialize("<!italic><gray><value>",Placeholder.unparsed("value",copy.get(2)));
+        var click=mini.deserialize("<!italic>"+tools.getString("click","<value>"),Placeholder.unparsed("value",copy.get(3)));
+        return new Button(title,icon,List.of(subtitle,Component.empty(),body,Component.empty(),click),action);
+    }
     void show(Routes.Call call,String key,List<Button> buttons) {
         show(call,key,buttons,0);
     }
@@ -323,7 +341,7 @@ final class Menus implements Listener {
         for (int i=start;i<Math.min(start+45,buttons.size());i++) view.put(i-start,buttons.get(i));
         if (page>0) view.put(45,new Button(label("previous"),Material.ARROW,()->show(call,key,buttons,page-1)));
         if (start+45<buttons.size()) view.put(53,new Button(label("next"),Material.ARROW,()->show(call,key,buttons,page+1)));
-        view.put(49,new Button(label("cancel"),Material.BARRIER,p::closeInventory));
+        view.put(49,key.equals("staff")?tool("close",Material.BARRIER,p::closeInventory):new Button(label("cancel"),Material.BARRIER,p::closeInventory));
         p.openInventory(view.inventory);
     }
     void select(Routes.Call call,String key,Collection<String> choices,Consumer<String> next) {

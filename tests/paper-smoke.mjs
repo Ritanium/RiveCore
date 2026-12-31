@@ -39,7 +39,8 @@ try {
   for (const action of ['set','unset']) {
     const offset=log().length
     consoleCommand('permission user '+account.uuid+' '+action+' rivecore.admin.status'+(action==='set'?' true':''))
-    await until(()=>log().slice(offset).includes('Saved. rivecore.admin.status'),'console '+action)
+    const feedback=action==='set'?'Set rivecore.admin.status = true':'Removed permission rivecore.admin.status'
+    await until(()=>log().slice(offset).includes(feedback),'console '+action)
     await pause(1200)
     messages.length=0
     client.command('rivecore:rivecore status')

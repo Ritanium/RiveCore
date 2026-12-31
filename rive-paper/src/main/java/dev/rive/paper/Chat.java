@@ -20,6 +20,7 @@ final class Chat implements Listener {
     private final Map<UUID,ChatRules.Window> messages=new ConcurrentHashMap<>();
     private final Map<AsyncChatEvent,Identity.View> rendered=new ConcurrentHashMap<>();
     private final RiveCore app;
+    private final Set<UUID> pendingJoins=new HashSet<>();
     private final ChatRules rules;
     private final Map<String,String> rankFormats;
     private final int radius;
@@ -65,14 +66,14 @@ final class Chat implements Listener {
             String channel=c.arg(0);
             if (!List.of("server","global","local").contains(channel)) throw new IllegalArgumentException("usage");
             app.identity.channel(c.player(),channel);
-            c.done();
+            c.ok(channel);
         },c->List.of("server","global","local"));
-        r.add("chat","mutechat","",c->c.intent(null,()->{locked=!locked;c.line(locked);}));
+        r.add("chat","mutechat","",c->c.intent(null,()->{locked=!locked;c.toggle(locked);}));
         r.add("chat","slowchat","<duration|off>",c->c.intent(null,()->{
             cooldown=c.arg(0).equals("off")?0:Inputs.until(c.arg(0),0);
-            c.line(cooldown);
+            c.ok(c.arg(0));
         }));
-        r.add("chat","clearchat","",c->c.intent(null,Chat::clear));
+        r.add("chat","clearchat","",c->c.intent(null,()->{clear();c.done();}));
         r.add("chat","chatfilter","",c->c.line(rules.filters()));
         archive=retention>0?new ChatArchive(app.db,retention,java.time.Clock.systemUTC()):null;
         this.reports=archive!=null && reports!=null && reports.archive(archive)?reports:null;
@@ -117,7 +118,7 @@ final class Chat implements Listener {
         Bukkit.getOnlinePlayers().forEach(p->p.sendMessage(lines));
     }
     private Component render(String template,Identity.View view,Component msg,boolean suggest) {
-        var name=view.display().hoverEvent(Component.text(view.rank().displayName()));
+        var name=template.contains("<prefix>")?view.display().hoverEvent(Component.text(view.rank().displayName())):view.named();
         if (clickable && suggest) name=name.clickEvent(ClickEvent.suggestCommand("/rivecore:msg "+view.name()+" "));
         return MiniMessage.miniMessage().deserialize(template,
                 Placeholder.component("name",name),
@@ -155,11 +156,11 @@ final class Chat implements Listener {
             var delivered=reports==null?List.<ChatInbox>of():recipients.stream().map(inboxes::get).filter(Objects::nonNull).toList();
             archive.record(id,text).whenComplete((message,error)->{
                 if (error!=null) {app.getLogger().warning("Chat snapshot unavailable");return;}
-                var entry=new ChatInbox.Entry(view.name(),message);
+                var entry=new ChatInbox.Entry(Texts.plain(view.named()),message);
                 delivered.forEach(inbox->inbox.receive(entry));
             });
         }
-        if (app.network!=null && view.channel().equals("global")) app.network.chat("global",view.name()+" • "+text);
+        if (app.network!=null && view.channel().equals("global")) app.network.chat("global",Texts.plain(view.named())+" • "+text);
         var mentions=mentionSounds?ChatRules.mentions(text):Set.<String>of();
         if (!mentions.isEmpty()) app.main(()->{
             for(UUID recipient:recipients) {
@@ -183,10 +184,26 @@ final class Chat implements Listener {
         var id=e.getPlayer().getUniqueId();
         messages.put(id,rules.new Window());
         if (reports!=null) inboxes.put(id,new ChatInbox(id));
-        if (join!=null && view!=null && e.joinMessage()!=null) e.joinMessage(render(join,view,Component.empty(),false));
+        if (join==null || view==null || e.joinMessage()==null) return;
+        if (app.permissions==null) e.joinMessage(render(join,view,Component.empty(),false));
+        else {
+            // Rank loading happens after the join event. Never broadcast a temporary default rank.
+            e.joinMessage(null);
+            pendingJoins.add(id);
+        }
+    }
+    void joined(Player player) {
+        if (!pendingJoins.remove(player.getUniqueId())) return;
+        var view=app.identity.get(player.getUniqueId());
+        if (view==null) return;
+        var text=render(join,view,Component.empty(),false);
+        for (var viewer:Bukkit.getOnlinePlayers())
+            if (app.routes.visible(viewer,player)) viewer.sendMessage(text);
+        Bukkit.getConsoleSender().sendMessage(text);
     }
     @EventHandler(priority=EventPriority.HIGH) public void quit(PlayerQuitEvent e) {
         var id=e.getPlayer().getUniqueId();
+        pendingJoins.remove(id);
         messages.remove(id);inboxes.remove(id);app.nearby.remove(id);
         var view=app.identity.get(id);
         if (quit!=null && view!=null && e.quitMessage()!=null) e.quitMessage(render(quit,view,Component.empty(),false));

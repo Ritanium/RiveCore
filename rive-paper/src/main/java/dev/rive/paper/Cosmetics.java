@@ -83,7 +83,7 @@ final class Cosmetics implements Listener {
         var source=app.identity.get(killer.getUniqueId());
         var target=app.identity.get(victim.getUniqueId());
         if (source!=null && target!=null) event.deathMessage(MiniMessage.miniMessage().deserialize(rules.killMessage(),
-                Placeholder.component("killer",source.display()),Placeholder.component("victim",target.display())));
+                Placeholder.component("killer",source.named()),Placeholder.component("victim",target.named())));
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void kill(EntityDeathEvent event) {

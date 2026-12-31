@@ -175,7 +175,7 @@ public final class Moderation implements PunishmentService {
             long now = System.currentTimeMillis();
             var affected=tx.rows("SELECT id FROM punishments WHERE player=? AND kind IN (?,?) AND revoked_at=0 AND expires>? AND (scope=? OR ?=1)",
                     r -> r.getString(1),player,kind,extra,now,journal.server(),actor.console()?1:0);
-            if (affected.isEmpty()) throw new IllegalArgumentException("unknown");
+            if (affected.isEmpty()) throw new IllegalArgumentException("no-active-case");
             for (var id : affected) tx.update("UPDATE punishments SET revoked_by=?,revoked_at=?,revoke_reason=? WHERE id=?",
                     actor.id(),now,reason,id);
             return new Delta<>(affected.size(),affected.toString(),"revoked");

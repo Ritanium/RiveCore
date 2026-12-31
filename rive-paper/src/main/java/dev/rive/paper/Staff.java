@@ -1,6 +1,7 @@
 package dev.rive.paper;
 
 import dev.rive.api.StaffService;
+import net.kyori.adventure.text.Component;
 import dev.rive.common.Inputs;
 import dev.rive.storage.Database.Delta;
 import java.util.*;
@@ -49,7 +50,7 @@ final class Staff implements Listener, StaffService {
         r.add("staff","vanish","staff.vanish","",c->{
             var p=c.player();
             boolean hide=!vanished(p.getUniqueId());
-            c.intent(p,()->{visibility(p,hide); c.line(hide);});
+            c.intent(p,()->{visibility(p,hide); c.toggle(hide);});
         },c->List.of());
         for (var label:List.of("freeze","unfreeze"))
             r.add("staff",label,"staff.freeze","<player>",c->{
@@ -60,22 +61,24 @@ final class Staff implements Listener, StaffService {
                         app.menus.interrupt(p);
                     } else frozen.remove(p.getUniqueId());
                     p.sendMessage(app.cfg.text(label,""));
-                    c.done();
+                    c.ok(app.identity.name(p));
                 });
             },Routes.Call::names);
         for (var label:List.of("staffchat","adminchat","managementchat","builderchat")) {
             String node=label.equals("staffchat")?"staff.chat":"staff."+label;
             r.add("staff",label,node,"<message>",c->{
-                var msg=app.cfg.text("staffchat",label+" • "+c.actor().name()+" • "+Inputs.text(c.tail(0)));
+                var sender=c.sender instanceof Player player?app.identity.name(player):Component.text(c.actor().name());
+                var body=Component.text(label+" • ").append(sender).append(Component.text(" • "+Inputs.text(c.tail(0))));
+                var msg=app.cfg.text("staffchat",body);
                 for (var p:Bukkit.getOnlinePlayers()) if (r.allowed(p,"rivecore."+node)) p.sendMessage(msg);
-                if (label.equals("staffchat")) app.integrations.staffChat(c.actor().name(),c.tail(0));
-                if (app.network!=null) app.network.chat(label,label+" • "+c.actor().name()+" • "+c.tail(0));
+                if (label.equals("staffchat")) app.integrations.staffChat(Texts.plain(sender),c.tail(0));
+                if (app.network!=null) app.network.chat(label,Texts.plain(body));
                 if (c.actor().console()) c.sender.sendMessage(msg);
             },c->List.of());
         }
-        r.add("staff","stafflist","",c->c.line(Bukkit.getOnlinePlayers().stream().filter(p->onDuty(p.getUniqueId()) && c.visible(p))
-                .map(Player::getName).toList()));
-        r.add("staff","alerts","",c->c.line(alerts.toggle(c.player().getUniqueId())));
+        r.add("staff","stafflist","",c->c.line(app.identity.list(Bukkit.getOnlinePlayers().stream().filter(p->onDuty(p.getUniqueId()) && c.visible(p))
+                .toList())));
+        r.add("staff","alerts","",c->c.toggle(alerts.toggle(c.player().getUniqueId())));
         r.add("staff","randomtp","",c->{
             var players=Bukkit.getOnlinePlayers().stream().filter(p->p!=c.sender && c.visible(p) && !onDuty(p.getUniqueId())).toList();
             if (players.isEmpty()) throw new IllegalArgumentException("empty");
@@ -88,7 +91,7 @@ final class Staff implements Listener, StaffService {
         });
         r.add("staff","inspect","<player>",c->{
             var p=c.online(c.arg(0));
-            c.intent(p,()->c.line(List.of(p.getName(),p.getUniqueId(),p.getHealth(),p.getGameMode(),p.getPing(),p.getLocation())));
+            c.intent(p,()->c.say("inspect-player",app.identity.name(p),p.getUniqueId()+" • "+p.getHealth()+" HP • "+p.getGameMode()+" • "+p.getPing()+" ms • "+p.getWorld().getName()+" "+p.getLocation().toBlockLocation().toVector()));
         });
         for (var label:List.of("notes","staffnotes"))
             r.add("staff",label,"<player> [note]",c->c.await(app.profiles.resolve(c.arg(0)),id->notes(c,id)));
@@ -117,13 +120,22 @@ final class Staff implements Listener, StaffService {
             if (!target.isOnline() || !player.canSee(target) || onDuty(target.getUniqueId())) throw new IllegalArgumentException("unknown");
             if (player.isDead() || frozen(player.getUniqueId())) throw new IllegalArgumentException("denied");
             if (!Landing.safe(at,unsafe)) throw new IllegalArgumentException("unsafe");
-            c.await(player.teleportAsync(at),ok->{if (ok) c.done(); else c.say("unsafe","");});
+            c.await(player.teleportAsync(at),ok->{if (ok) c.say("teleported",app.identity.name(player),app.identity.name(target)); else c.say("unsafe","");});
         });
     }
     private void notes(Routes.Call c,UUID id) {
         if (c.args.length==1) {
             c.sensitive(id,app.db.read(tx->tx.rows("SELECT issuer,body FROM staff_notes WHERE target=? ORDER BY recorded DESC LIMIT 50",
-                    rs->rs.getString(1)+" "+rs.getString(2),id)),rows->rows.forEach(c::line));
+                    rs->Map.entry(rs.getString(1),rs.getString(2)),id)),rows->{
+                if (rows.isEmpty()) {c.say("empty","");return;}
+                var authors=rows.stream().map(Map.Entry::getKey).filter(key->!key.equals("console")).map(UUID::fromString).toList();
+                c.await(app.identity.resolve(authors),names->{
+                    for (var row:rows) {
+                        var author=row.getKey().equals("console")?null:names.get(UUID.fromString(row.getKey()));
+                        c.say("staff-note",author==null?row.getKey():author.display(app.identity),row.getValue());
+                    }
+                });
+            });
             return;
         }
         String note=Inputs.text(c.tail(1));
@@ -132,7 +144,7 @@ final class Staff implements Listener, StaffService {
             app.access.guard(tx,actor,id,c.entry.node());
             tx.update("INSERT INTO staff_notes VALUES (?,?,?,?,?)",UUID.randomUUID(),id,actor.id(),note,System.currentTimeMillis());
             return new Delta<>(true,"",note);
-        }),ok->c.done());
+        }),ok->c.about("note-added",id,c.arg(0),""));
     }
     private boolean canUseTools(Player p) {
         return onDuty(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.mode");
@@ -141,9 +153,9 @@ final class Staff implements Listener, StaffService {
         if (!canUseTools(p)) throw new IllegalArgumentException("denied");
         var buttons=new ArrayList<Menus.Button>();
         tools.forEach((cmd,icon)->{
-            if (app.routes.available(p,cmd)) buttons.add(new Menus.Button(cmd,icon,()->{
+            if (app.routes.available(p,cmd)) buttons.add(app.menus.tool(cmd,icon,()->{
                 if (!canUseTools(p) || !app.routes.available(p,cmd)) throw new IllegalArgumentException("denied");
-                if (List.of("freeze","invsee","inspect","tp").contains(cmd))
+                if (List.of("freeze","unfreeze","invsee","inspect","tp").contains(cmd))
                     app.menus.players(c,cmd,()->canUseTools(p) && app.routes.available(p,cmd),target->true,
                             target->p.performCommand("rivecore:"+cmd+" "+target.getName()),()->menu(c,p));
                 else p.performCommand("rivecore:"+cmd);
@@ -152,23 +164,23 @@ final class Staff implements Listener, StaffService {
         app.menus.show(c,"staff",buttons);
     }
     void connected(Player player) {
-        if (connected.add(player.getUniqueId())) presence(player,"staffjoin",player.getName());
+        if (connected.add(player.getUniqueId())) presence(player,"staffjoin",app.identity.name(player));
     }
     void switched(Player player,String from) {
-        if (connected.contains(player.getUniqueId())) presence(player,"staffswitch",player.getName()+" • "+from+" → "+app.db.server());
+        if (connected.contains(player.getUniqueId())) presence(player,"staffswitch",app.identity.name(player).append(Component.text(" • "+from+" → "+app.db.server())));
     }
-    private void presence(Player player,String key,String body) {
+    private void presence(Player player,String key,Component body) {
         announce(player,key,body);
         var id=player.getUniqueId();
-        if (app.network!=null && !vanished(id) && !alerts.silent(id)) app.network.chat(key,body);
+        if (app.network!=null && !vanished(id) && !alerts.silent(id)) app.network.chat(key,Texts.plain(body));
     }
     void remote(String key,String body) {
         for (var p:Bukkit.getOnlinePlayers())
             if (alerts.enabled(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.chat"))
                 p.sendMessage(app.cfg.text(key,body));
     }
-    private void announce(Player staff,String key) {announce(staff,key,staff.getName());}
-    private void announce(Player staff,String key,String body) {
+    private void announce(Player staff,String key) {announce(staff,key,app.identity.name(staff));}
+    private void announce(Player staff,String key,Component body) {
         var id=staff.getUniqueId();
         for (var p:Bukkit.getOnlinePlayers())
             if (app.routes.allowed(p,"rivecore.staff.chat") && (p==staff || p.canSee(staff))
@@ -225,7 +237,7 @@ final class Staff implements Listener, StaffService {
         var p=e.getPlayer();
         var id=p.getUniqueId();
         if (alerts.silent(id)) e.quitMessage(null);
-        if (connected.remove(id)) presence(p,"staffquit",p.getName());
+        if (connected.remove(id)) presence(p,"staffquit",app.identity.name(p));
         if (app.permissions==null) app.integrations.staffLeave(id);
         duty.interrupt(p);
         if (hidden.remove(id)) {

@@ -16,13 +16,15 @@ final class ProfileHistory {
     private final RiveCore app;
     private final Routes.Call call;
     private final Profile account;
+    private final Identity.Named identity;
     private final boolean self;
     private final Runnable back;
 
-    ProfileHistory(RiveCore app,Routes.Call call,Profile account,Runnable back) {
+    ProfileHistory(RiveCore app,Routes.Call call,Profile account,Identity.Named identity,Runnable back) {
         this.app=app;
         this.call=call;
         this.account=account;
+        this.identity=identity;
         this.back=back;
         self=call.player().getUniqueId().equals(account.id());
     }
@@ -60,8 +62,8 @@ final class ProfileHistory {
         show("names",()->app.profiles.names(account.id()),app.profiles::retained,
                 row->row.name()+" "+time(row.recorded()),
                 row->new Menus.Card("profile-log.name","offline",TagResolver.resolver(
-                        Placeholder.unparsed("account",account.name()),
-                        Placeholder.unparsed("name",row.name()),
+                        Placeholder.component("account",identity.display(app.identity)),
+                        Placeholder.component("name",Identity.formatted(identity.rank(),row.name())),
                         Placeholder.unparsed("recorded",time(row.recorded()))),null));
     }
 
@@ -69,7 +71,7 @@ final class ProfileHistory {
         show("sessions",()->app.profiles.completedSessions(account.id()),app.profiles::retained,
                 row->row.server()+" "+time(row.started())+" "+time(row.ended()),
                 row->new Menus.Card("profile-log.session","dates",TagResolver.resolver(
-                        Placeholder.unparsed("account",account.name()),
+                        Placeholder.component("account",identity.display(app.identity)),
                         Placeholder.unparsed("server",row.server()),
                         Placeholder.unparsed("start",time(row.started())),
                         Placeholder.unparsed("end",time(row.ended())),

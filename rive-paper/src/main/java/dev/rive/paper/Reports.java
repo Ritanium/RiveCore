@@ -33,8 +33,9 @@ final class Reports {
             if (event.action().equals("report.create")) app.main(()->alert(app,event.subject()));
         });
         var routes=app.routes;
-        routes.add("reports","report","<player> [#category] [https-url] <reason>",c->
-                c.await(app.profiles.resolve(c.arg(0)),id->submit(c,id.toString(),1)));
+        routes.add("reports","report","command.report","<player> [#category] [https-url] <reason>",c->
+                c.await(app.profiles.resolve(c.arg(0)),id->submit(c,id.toString(),1)),c->c.args.length<=1?c.names():
+                c.args.length==2?categories.getKeys(false).stream().map(key->"#"+key).toList():List.of());
         routes.add("reports","request","<message>",c->submit(c,"",0));
         routes.add("reports","tickets","",c->c.await(tickets.history(c.actor()),rows->{
             if (rows.isEmpty()) c.say("empty","");
@@ -44,7 +45,7 @@ final class Reports {
                 else c.say(t.assignee().isEmpty()?"ticket-open":"ticket-claimed",title);
             }
         }));
-        routes.add("reports","reports","command.reports","[closed] [page]",this::queue,c->List.of("closed"));
+        routes.add("reports","reports","command.reports","[closed] [page]",this::queue,c->c.args.length<=1?List.of("closed","1"):c.args[0].equals("closed")?List.of("1"):List.of());
         routes.add("reports","reportinfo","<id>",c->{
             var id=id(c);
             c.sensitive(id,tickets.report(id),t->{
@@ -58,12 +59,12 @@ final class Reports {
                     });
             });
         });
-        routes.add("reports","claimreport","<id>",c->c.await(tickets.process(c.actor(),id(c),false,""),c::line));
+        routes.add("reports","claimreport","<id>",c->c.await(tickets.process(c.actor(),id(c),false,""),v->c.ok(id(c))));
         routes.add("reports","closereport","<id> <resolution>",c->
-                c.await(tickets.process(c.actor(),id(c),true,Inputs.text(c.tail(1))),c::line));
+                c.await(tickets.process(c.actor(),id(c),true,Inputs.text(c.tail(1))),v->c.ok(id(c))));
         routes.add("reports","assignreport","command.assignreport","<id> <staff>",c->{
             var ticket=id(c);
-            c.await(app.profiles.resolve(c.arg(1)),staff->c.await(tickets.assign(c.actor(),ticket,staff),c::line));
+            c.await(app.profiles.resolve(c.arg(1)),staff->c.await(tickets.assign(c.actor(),ticket,staff),v->c.say("ok-assignreport",ticket,app.identity.name(staff,c.arg(1)))));
         },c->c.args.length==2?c.names():List.of());
     }
     private String chatPermission() {return app.cfg.permissions.getOrDefault("chatlog","rivecore.command.chatlog");}
@@ -74,7 +75,7 @@ final class Reports {
     void chat(Routes.Call c,ChatArchive.Snapshot message,String reason) {
         if (!app.routes.available(c.player(),"report") || !app.routes.available(c.player(),"chatreport"))
             throw new IllegalArgumentException("denied");
-        c.await(tickets.submitChat(c.actor(),message,reason,cfg.getInt("categories.chat")),id->c.say("done",id));
+        c.await(tickets.submitChat(c.actor(),message,reason,cfg.getInt("categories.chat")),id->c.say("ticket-created",id));
     }
     private static UUID id(Routes.Call c) {return UUID.fromString(Inputs.accountId(c.arg(0)));}
     private void queue(Routes.Call c) {
@@ -111,7 +112,7 @@ final class Reports {
                         menu.players(c,"assignreport",()->app.routes.available(p,"assignreport"),other->{
                             var id=other.getUniqueId().toString();
                             return !involved(t,id) && !id.equals(t.assignee()) && app.routes.available(other,"claimreport");
-                        },other->confirm(c,p,t,"assignreport",other,other.getName()),
+                        },other->confirm(c,p,t,"assignreport",other,Texts.plain(app.identity.name(other))),
                         ()->c.sensitiveMenu("reportinfo",t.id(),tickets.report(t.id()),
                                 row->actions(c,p,row.orElseThrow())))));
             if (app.routes.available(p,"closereport"))
@@ -128,13 +129,13 @@ final class Reports {
             if (staff!=null && (Bukkit.getPlayer(staff.getUniqueId())!=staff || !staff.isOnline()
                     || !p.canSee(staff) || !app.routes.available(staff,"claimreport")))
                 throw new IllegalArgumentException("unknown");
-            c.await(tickets.confirm(c.actor(),t,label,staff==null?null:staff.getUniqueId(),value),c::line);
+            c.await(tickets.confirm(c.actor(),t,label,staff==null?null:staff.getUniqueId(),value),v->c.say("ok-"+label,t.id(),staff==null?"":app.identity.name(staff)));
         });
     }
     static void alert(RiveCore app,String ticket) {
         for (var p:Bukkit.getOnlinePlayers())
             if (app.routes.available(p,"reports") && (app.staff==null || app.staff.alerts.enabled(p.getUniqueId())))
-                p.sendMessage(app.cfg.text("ticket",ticket));
+                p.sendMessage(app.cfg.text("ticket",ticket).appendSpace().append(app.cfg.action("reports","reports")));
     }
     private void submit(Routes.Call c,String target,int pos) {
         String category=target.isEmpty()?"help":"general";
@@ -142,6 +143,6 @@ final class Reports {
         if (!cfg.isInt("categories."+category)) throw new IllegalArgumentException("invalid");
         String link=c.arg(pos).startsWith("https://")?c.arg(pos++):"";
         c.await(tickets.submit(c.actor(),target,category,c.tail(pos),cfg.getInt("categories."+category),link),
-                id->c.say("done",id));
+                id->c.say("ticket-created",id));
     }
 }

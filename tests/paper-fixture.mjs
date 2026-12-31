@@ -7,7 +7,7 @@ import path from 'node:path'
 
 export const profileClientLimit=24
 
-export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false,serviceCheck}={}) {
+export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false,legacyMessages=false,serviceCheck}={}) {
   assert.ok(['decision','profile','setup'].includes(prefix))
   assert.ok([undefined,'placeholder-overrides','attachments','permission-load'].includes(serviceCheck))
   assert.ok(accounts.length>=1 && accounts.length<=(prefix==='profile'?profileClientLimit:3))
@@ -25,10 +25,15 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
   const plugin=prefix==='setup'?'build/installation/paper/RiveCore.jar':'rive-paper/build/libs/RiveCore.jar'
   fs.copyFileSync(plugin,dir+'/plugins/RiveCore.jar')
   if (serviceCheck) fs.copyFileSync('rive-paper/build/fixtures/RiveServiceCheck.jar',dir+'/plugins/RiveServiceCheck.jar')
+  if (legacyMessages) {
+    fs.mkdirSync(dir+'/plugins/RiveCore/lang',{recursive:true})
+    const original=fs.readFileSync('rive-paper/src/main/resources/lang/previous.yml','utf8')
+    fs.writeFileSync(dir+'/plugins/RiveCore/lang/en_US.yml',original+"\nline: '<gray>Local <value>'\n")
+  }
   const withPlaceholders=serviceCheck==='placeholder-overrides' || serviceCheck==='attachments'
   if (withPlaceholders) fs.copyFileSync('.work/PlaceholderAPI-2.12.3.jar',dir+'/plugins/PlaceholderAPI.jar')
   if (retention || customSpy || withPlaceholders) {
-    fs.mkdirSync(dir+'/plugins/RiveCore')
+    fs.mkdirSync(dir+'/plugins/RiveCore',{recursive:true})
     let config=fs.readFileSync('rive-paper/src/main/resources/config.yml','utf8')
     if (retention) {
       assert.match(config,/^  name-retention-days: 0$/m)

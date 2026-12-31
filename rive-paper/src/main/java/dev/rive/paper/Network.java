@@ -87,9 +87,15 @@ final class Network implements Listener,NetworkService {
             boolean find=label.equals("find");
             var target=find?c.arg(0):"";
             int offset=find?0:100*(Utilities.number(c.opt(0,"1"),1,10000)-1);
-            c.await(presence.online(target,offset),rows->c.line(rows.stream()
-                    .filter(row->app.staff==null || !app.staff.vanished(row.id()))
-                    .map(row->row.username()+" @ "+row.server()).toList()));
+            c.await(presence.online(target,offset),rows->c.await(app.identity.resolve(rows.stream().map(row->row.id()).toList()),names->{
+                var online=rows.stream().filter(row->app.staff==null || !app.staff.vanished(row.id()))
+                        .map(row->{
+                            var entry=names.get(row.id());
+                            var name=entry==null?app.identity.name(row.id(),row.username()):entry.display(app.identity);
+                            return name.append(net.kyori.adventure.text.Component.text(" @ "+row.server()));
+                        }).toList();
+                if (online.isEmpty()) c.say("empty",""); else c.line(Texts.list(online));
+            }));
         });
         for (String label:List.of("maintenance","networkwhitelist")) routes.add("network",label,"<on|off|add|remove> [uuid]",c->{
             String op=c.arg(0);
@@ -102,7 +108,7 @@ final class Network implements Listener,NetworkService {
                 tx.update("DELETE FROM network_flags WHERE flag_id=?",flag);
                 if (op.equals("on") || op.equals("add")) tx.update("INSERT INTO network_flags VALUES (?,'true')",flag);
                 return new Delta<>(true,"",op);
-            }),ok->c.done());
+            }),ok->c.ok(op+" "+c.opt(1,"")));
         });
     }
     private void transfer(Routes.Call c) {

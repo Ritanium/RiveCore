@@ -14,7 +14,7 @@ final class DiscordCommands {
             switch (call.arg(0)) {
                 case "link" -> call.await(service.begin(actor,call.arg(1)),code->
                         p.sendMessage(app.cfg.text("discord-link","").clickEvent(ClickEvent.copyToClipboard(code))));
-                case "unlink" -> call.await(service.unlink(actor),removed->call.done());
+                case "unlink" -> call.await(service.unlink(actor),removed->call.say("discord-unlinked",""));
                 case "confirm" -> app.menus.load(call,"confirm",service.pending(p.getUniqueId()),pending->{
                     if (pending.isEmpty()) {call.say("discord-missing","");return;}
                     var request=pending.getFirst();

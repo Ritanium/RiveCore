@@ -50,12 +50,7 @@ final class Utilities implements Listener {
             };
             if (!key.equals("ping")) eligible.add(key);
             r.secondary("rivecore.command."+key+".others","/"+key+" for another player");
-            r.add("essentials",key,"command."+key,usage,this::target,c -> {
-                if (key.equals("gamemode") && c.args.length<=1)
-                    return MODES.values().stream().map(v->v.name().toLowerCase(Locale.ROOT)).filter(v->c.can("rivecore.command.gamemode."+v)).toList();
-                if (key.equals("give") && c.args.length==2) return materials();
-                return c.can("rivecore.command."+key+".others") ? c.names() : List.of();
-            });
+            r.add("essentials",key,"command."+key,usage,this::target,this::targetOptions);
         }
         for (String key:BENCH.keySet()) r.add("essentials",key,"command."+key,"",c -> {
             var p=c.player();
@@ -72,7 +67,12 @@ final class Utilities implements Listener {
                 "lightning","fireball","tree","tps","mspt","ram","uptime","serverinfo","list","afk","gc","restart","shutdown",
                 "whitelist","sudo","kit","kits","createkit","deletekit")) {
             String usage=switch (key) {
-                case "kit","createkit","deletekit","skull","time","weather","difficulty","whitelist" -> "<value>";
+                case "kit","createkit","deletekit" -> "<kit>";
+                case "skull" -> "<player>";
+                case "time" -> "<ticks>";
+                case "weather" -> "<sun|rain|thunder>";
+                case "difficulty" -> "<peaceful|easy|normal|hard>";
+                case "whitelist" -> "<on|off|list>";
                 case "sudo" -> "<player> <command>";
                 case "item" -> "<material> [count]";
                 case "itemname","itemlore" -> "<text>";
@@ -83,18 +83,54 @@ final class Utilities implements Listener {
             };
             if (!Set.of("tps","mspt","uptime","ram","serverinfo","list","gc","restart","shutdown","whitelist",
                     "sudo","kit","kits","createkit","deletekit").contains(key)) eligible.add(key);
-            r.add("essentials",key,"command."+key,usage,this::other,c -> switch(key) {
-                case "item" -> materials();
-                case "weather" -> List.of("sun","rain","thunder");
-                case "difficulty" -> List.of("peaceful","easy","normal","hard");
-                case "whitelist" -> List.of("on","off","list");
-                default -> List.of();
-            });
+            r.add("essentials",key,"command."+key,usage,this::other,this::otherOptions);
         }
         rules=UtilityActions.rules(config,eligible,app.economy==null?null:app.economy.ledger,
                 app.economy==null?"":app.economy.base);
     }
 
+    private static final List<String> COUNTS=List.of("1","8","16","32","64");
+    private static final List<String> LEVELS=List.of("1","2","3","4","5");
+    private static final List<String> SECONDS=List.of("10","30","60","300");
+    private Collection<String> targetOptions(Routes.Call c) {
+        String key=c.label();
+        int i=Math.max(0,c.args.length-1);
+        int playerAt=key.endsWith("speed") || key.equals("gamemode")?1:0;
+        if (i==playerAt) return c.can("rivecore.command."+key+".others")?c.names():List.of();
+        if (key.equals("gamemode"))
+            return MODES.values().stream().map(v->v.name().toLowerCase(Locale.ROOT)).filter(v->c.can("rivecore.command.gamemode."+v)).toList();
+        if (key.endsWith("speed")) return List.of("0","1","2","3","4","5","6","7","8","9","10");
+        if (key.equals("give")) return i==1?materials():COUNTS;
+        if (key.equals("effect")) return i==1?effects():i==2?SECONDS:LEVELS;
+        return List.of();
+    }
+    private static List<String> effects() {
+        return Registry.MOB_EFFECT.stream().map(e->e.getKey().getKey()).toList();
+    }
+    private Collection<String> otherOptions(Routes.Call c) {
+        int i=Math.max(0,c.args.length-1);
+        return switch(c.label()) {
+            case "item" -> i==0?materials():COUNTS;
+            case "weather" -> List.of("sun","rain","thunder");
+            case "difficulty" -> List.of("peaceful","easy","normal","hard");
+            case "whitelist" -> List.of("on","off","list");
+            case "time" -> List.of("0","1000","6000","12000","13000","18000");
+            case "skull" -> c.names();
+            case "sudo" -> !c.actor().console()?List.of():i==0?c.names():config.getStringList("sudo");
+            case "enchant" -> i==0?RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)
+                    .stream().map(e->e.getKey().getKey()).toList():LEVELS;
+            case "potion" -> i==0?effects():i==1?SECONDS:LEVELS;
+            case "gamerule" -> {
+                if (i==0) yield Registry.GAME_RULE.stream().map(e->e.getKey().getKey()).toList();
+                var key=NamespacedKey.fromString(c.args[0]);
+                var rule=key==null?null:Registry.GAME_RULE.get(key);
+                yield rule==null?List.of():rule.getType()==Boolean.class?Suggestions.BOOL:List.of("0","1","3","10");
+            }
+            case "kit","deletekit" -> app.routes.suggestions.saved("kits").stream()
+                    .filter(k->!c.label().equals("kit") || c.can("rivecore.kit."+k)).toList();
+            default -> List.of();
+        };
+    }
     private void perform(Routes.Call c,Player target,boolean audit,Runnable action) {
         var rule=rules.get(c.label());
         if (rule==null || !(c.sender instanceof Player sender)) {
@@ -135,7 +171,7 @@ final class Utilities implements Listener {
         int i=key.equals("gamemode") || key.endsWith("speed") ? 1:0;
         Player p=c.args.length>i ? c.online(c.arg(i)) : c.player();
         if (p!=c.sender) c.require("rivecore.command."+key+".others");
-        if (key.equals("ping")) { c.line(p.getPing()); return; }
+        if (key.equals("ping")) { c.say("ping",app.identity.name(p),p.getPing());return; }
         perform(c,p,true,()->{
             if (p!=c.sender) c.require("rivecore.command."+key+".others");
             var inv=p.getInventory();
@@ -162,12 +198,12 @@ final class Utilities implements Listener {
                         throw new IllegalArgumentException("conflict");
                 }
                 case "repair" -> {
-                    if (!repair(inv.getItemInMainHand())) throw new IllegalArgumentException("invalid");
+                    if (!repair(inv.getItemInMainHand())) throw new IllegalArgumentException("not-damaged");
                 }
                 case "repairall" -> {
                     boolean repaired=false;
                     for (var item:inv.getContents()) repaired|=repair(item);
-                    if (!repaired) throw new IllegalArgumentException("invalid");
+                    if (!repaired) throw new IllegalArgumentException("not-damaged");
                 }
                 case "hat" -> {
                     var item=inv.getItemInMainHand().clone();
@@ -178,7 +214,21 @@ final class Utilities implements Listener {
                 case "effect" -> { if (!p.addPotionEffect(effect(c,1))) throw new IllegalArgumentException("conflict"); }
                 default -> throw new IllegalArgumentException("usage");
             }
-            c.done();
+            String action=switch(key) {
+                case "fly" -> p.getAllowFlight()?"fly-on":"fly-off";
+                case "god" -> god.contains(p.getUniqueId())?"god-on":"god-off";
+                case "gmc","gms","gma","gmsp" -> "gamemode";
+                case "speed" -> p.isFlying()?"flyspeed":"walkspeed";
+                default -> key;
+            };
+            String detail=switch(action) {
+                case "gamemode" -> p.getGameMode().name().toLowerCase(Locale.ROOT);
+                case "give" -> c.opt(2,"1")+" × "+c.arg(1);
+                case "effect" -> c.arg(1)+" "+c.opt(3,"1")+" • "+c.opt(2,"60")+"s";
+                case "walkspeed","flyspeed" -> c.arg(0);
+                default -> "";
+            };
+            c.say("ok-"+action,app.identity.name(p),detail);
         });
     }
     private static void toggle(Set<UUID> set,Player p) { if (!set.add(p.getUniqueId())) set.remove(p.getUniqueId()); }
@@ -200,7 +250,7 @@ final class Utilities implements Listener {
     private static void give(Player p,ItemStack... items) {
         var inv=p.getInventory();
         long free=Arrays.stream(inv.getStorageContents()).filter(item -> item==null || item.isEmpty()).count();
-        if (items.length>free) throw new IllegalArgumentException("limit");
+        if (items.length>free) throw new IllegalArgumentException("inventory-full");
         for(var stack:items) inv.setItem(inv.firstEmpty(),stack);
     }
     private static PotionEffect effect(Routes.Call c,int i) {
@@ -211,28 +261,35 @@ final class Utilities implements Listener {
         var runtime=Runtime.getRuntime();
         switch(c.label()) {
             case "tps" -> c.line(Arrays.toString(Bukkit.getTPS()));
-            case "mspt" -> c.line(Bukkit.getAverageTickTime());
+            case "mspt" -> c.line(String.format(Locale.ROOT,"%.2f ms/tick",Bukkit.getAverageTickTime()));
             case "uptime" -> c.line(java.time.Duration.ofMillis(java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime()));
             case "ram" -> c.line((runtime.totalMemory()-runtime.freeMemory())/1048576+" / "+runtime.maxMemory()/1048576+" MiB");
             case "serverinfo" -> c.line(Bukkit.getVersion());
-            case "list" -> c.line(c.names());
-            case "near" -> perform(c,c.player(),false,() -> c.line(c.player().getWorld().getNearbyPlayers(c.player().getLocation(),config.getInt("near-range"))
-                    .stream().filter(p->p!=c.sender && c.visible(p)).map(Player::getName).toList()));
+            case "list" -> c.line(app.identity.list(Bukkit.getOnlinePlayers().stream().filter(c::visible).toList()));
+            case "near" -> perform(c,c.player(),false,() -> c.line(app.identity.list(c.player().getWorld().getNearbyPlayers(c.player().getLocation(),config.getInt("near-range"))
+                    .stream().filter(p->p!=c.sender && c.visible(p)).toList())));
             case "kit","kits","createkit","deletekit" -> kit(c);
-            case "afk" -> perform(c,c.player(),false,() -> {toggle(afk,c.player()); c.line(afk.contains(c.player().getUniqueId()));});
+            case "afk" -> perform(c,c.player(),false,() -> {toggle(afk,c.player()); c.toggle(afk.contains(c.player().getUniqueId()));});
             case "gc","restart","shutdown","whitelist","sudo" -> c.intent(null,()->server(c));
             default -> perform(c,c.player(),true,()->utility(c,c.player()));
         }
     }
     private void server(Routes.Call c) {
         switch(c.label()) {
-            case "restart" -> Bukkit.getServer().restart();
-            case "shutdown" -> Bukkit.shutdown();
+            case "restart" -> {c.done();Bukkit.getServer().restart();}
+            case "shutdown" -> {c.done();Bukkit.shutdown();}
             case "gc" -> {System.gc(); c.done();}
             case "whitelist" -> {
                 switch(c.arg(0)) {
-                    case "on","off" -> Bukkit.setWhitelist(c.arg(0).equals("on"));
-                    case "list" -> c.line(Bukkit.getWhitelistedPlayers().stream().map(OfflinePlayer::getName).toList());
+                    case "on","off" -> {Bukkit.setWhitelist(c.arg(0).equals("on"));c.toggle(Bukkit.hasWhitelist());}
+                    case "list" -> {
+                        var players=Bukkit.getWhitelistedPlayers();
+                        c.await(app.identity.resolve(players.stream().map(OfflinePlayer::getUniqueId).toList()),names->
+                                c.line(Texts.list(players.stream().map(p->{
+                                    var name=names.get(p.getUniqueId());
+                                    return name==null?Component.text(Objects.toString(p.getName(),p.getUniqueId().toString())):name.display(app.identity);
+                                }).toList())));
+                    }
                     default -> throw new IllegalArgumentException("usage");
                 }
             }
@@ -242,8 +299,8 @@ final class Utilities implements Listener {
                 String cmd=c.arg(1);
                 if (!List.of("ping","playtime","profile").contains(cmd) || !config.getStringList("sudo").contains(cmd)
                         || c.args.length!=2 || !app.routes.allowed(p,"rivecore.command."+cmd)) throw new IllegalArgumentException("denied");
-                p.performCommand("rivecore:"+cmd);
-                c.done();
+                if (!p.performCommand("rivecore:"+cmd)) throw new IllegalArgumentException("invalid");
+                c.say("ok-sudo",app.identity.name(p),cmd);
             }
             default -> throw new IllegalArgumentException("usage");
         }
@@ -299,7 +356,12 @@ final class Utilities implements Listener {
             case "tree" -> { if (!w.generateTree(p.getLocation(),ThreadLocalRandom.current(),TreeType.TREE)) throw new IllegalArgumentException("unsafe"); }
             default -> throw new IllegalArgumentException("usage");
         }
-        c.done();
+        c.ok(switch (k) {
+            case "item" -> c.opt(1,"1")+" × "+c.arg(0);
+            case "skull" -> app.identity.name(c.online(c.arg(0)));
+            case "gamerule","enchant" -> c.arg(0)+" "+c.opt(1,"1");
+            default -> c.opt(0,"");
+        });
     }
     private void deliverKit(Routes.Call c,String key,Player p,ItemStack[] items,boolean apply) {
         if (!app.ready || !p.isOnline() || p.isDead() || Bukkit.getPlayer(p.getUniqueId())!=p)
@@ -337,7 +399,7 @@ final class Utilities implements Listener {
                 catch (RuntimeException ex) {throw new IllegalArgumentException("invalid",ex);}
                 deliverKit(c,key,p,items,false);
                 return ()->deliverKit(c,key,p,items,true);
-            }),unused->c.done());
+            }),unused->c.ok(key));
             return;
         }
         boolean create=c.label().equals("createkit");
@@ -349,6 +411,6 @@ final class Utilities implements Listener {
             if (create) tx.update("INSERT INTO kits VALUES (?,?,?)",key,data,cooldown);
             else dev.rive.storage.KitClaims.delete(tx,key);
             return new Delta<>(key,"",key);
-        }),c::line);
+        }),result->{app.routes.suggestions.refresh("kits");c.ok(result);});
     }
 }

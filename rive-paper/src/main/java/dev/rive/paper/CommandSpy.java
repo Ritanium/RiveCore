@@ -22,7 +22,7 @@ final class CommandSpy implements Listener {
             c.intent(player,()->{
                 var id=player.getUniqueId();
                 if (!watching.add(id)) watching.remove(id);
-                c.line(watching.contains(id));
+                c.toggle(watching.contains(id));
             });
         });
         Bukkit.getPluginManager().registerEvents(this,app);
@@ -47,7 +47,7 @@ final class CommandSpy implements Listener {
             var viewer=Bukkit.getPlayer(it.next());
             if (viewer==null || !app.routes.available(viewer,"commandspy")) {it.remove();continue;}
             if (viewer!=subject && app.routes.visible(viewer,subject))
-                viewer.sendMessage(app.cfg.text("command-spy",view.name()+" • /"+label));
+                viewer.sendMessage(app.cfg.text("command-spy",view.named().append(net.kyori.adventure.text.Component.text(" • /"+label))));
         }
     }
     @EventHandler public void quit(PlayerQuitEvent event) {watching.remove(event.getPlayer().getUniqueId());}

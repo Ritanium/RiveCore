@@ -36,6 +36,9 @@ Paper generates `plugins/RiveCore/` on first startup. Stop the server before cha
 | File | What it controls |
 |---|---|
 | `config.yml` | Server ID, locale, aliases, disabled commands and permission overrides |
+| `lang/en_US.yml` | Message prefix, colors, replies, hover text and button labels |
+| `help.yml` | Command descriptions, help sections and page size |
+| `staff-tools.yml` | Staff tool titles, subtitles, descriptions and left-click hints |
 | `modules.yml` | Optional systems such as display and networking |
 | `ranks.yml` | Initial ranks and permissions for a new database, plus promotion tracks |
 | `REFERENCE.md` | Generated list of commands and permissions for this server |
@@ -49,6 +52,16 @@ rivecore:permission user <uuid> unset rivecore.admin.status
 ```
 
 Use the [permission guide](https://github.com/Ritanium/RiveCore/blob/main/docs/Permissions.md) for staff roles. Keep root authority restricted. Restart after changing modules, security, storage, aliases or permissions in configuration. `rivecore reload messages` refreshes translations only.
+
+### Messages and help
+
+Keep your current language file on upgrade. Unchanged messages from the previous English defaults inherit the new wording in memory. Custom values stay in place. New keys fall back to the bundled English file. The prefix accepts legacy colors and MiniMessage and automatically adds one trailing space. Use `<value>` and `<detail>` for data. Text entered by players stays literal.
+
+Try `/rank`, `/permission help 2` and `/rivecore help`. Click a row to fill the chat input. Click the left or right gold divider at the bottom to change pages. Existing menu commands also accept `help`, for example `/tag help`. Help and staff tool layout changes take effect on restart.
+
+The displayed rank prefix comes from the rank in the database. To use the gold Owner example, run `rivecore:rank setprefix owner &6Owner &8|` in the console. This affects everyone displaying that rank. Use the current prefix if you prefer its styling.
+
+Teleport buttons only answer their original request. `/mail clear` prompts for confirmation for 30 seconds. New mail received after the prompt is preserved.
 
 ## 3. Optional Velocity network
 

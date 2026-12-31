@@ -20,6 +20,8 @@ The archive check compares the staged installation files, checksums and outer ZI
 
 For Paper, prepare the [private test cache](Menus.md#two-reviewer-decision-test), keep port 25584 free and run `node tests/paper-smoke.mjs`. This starts a fresh private server using the staged Paper JAR. It checks the generated files, console commands in [SETUP.md](../SETUP.md), the profile menu and a temporary test assignment and removal of status access.
 
+Run `node tests/messages.mjs` against the same cache with the Paper shadow JAR built. This opens a separate, whitelisted fixture on port 25584. Two test accounts check legacy English defaults and a custom override, the exact prefix and colors in chat packets, rank labels, help pages, context-aware completion, stale teleport and mail buttons, and staff lore. Run the Paper fixtures one at a time.
+
 ### Velocity companion
 
 With Java 25 and Node 26, place a local Velocity 4.4.1 launcher at `.work/velocity.jar` and run `node tests/velocity-smoke.mjs` after the full build. Leave port 25585 free. This creates a new loopback-only proxy directory with temporary secrets, verifies plugin loading and transfer channel registration, and shuts the proxy down. Test actual player transfers separately with two private backends.

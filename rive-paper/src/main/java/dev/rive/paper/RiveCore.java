@@ -25,6 +25,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
     Staff staff;
     Network network;
     Identity identity;
+    Chat chat;
     Integrations integrations;
     MigrationCommands transfers;
     private StaffLogin staffLogin;
@@ -73,7 +74,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
             if (cfg.enabled("network")) network=new Network(this);
             identity=new Identity(this);
             if (cfg.enabled("chat")) {
-                var chat=new Chat(this,reports);
+                chat=new Chat(this,reports);
                 Bukkit.getScheduler().runTaskTimer(this,()->Bukkit.getOnlinePlayers().forEach(chat::updateLocal),20,20);
             }
             if (cfg.enabled("display")) displays=new Displays(this);
@@ -105,6 +106,8 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 if (cfg.enabled("profiles") && retention.enabled())
                     Bukkit.getScheduler().runTaskTimer(this,this::cleanHistory,1200L,1200L);
                 ready = true;
+                if (cfg.enabled("essentials")) routes.suggestions.saved("kits");
+                if (travel!=null) routes.suggestions.saved("warp");
                 if (network!=null) network.start();
                 services.register(RiveAPI.class,profiles,this,ServicePriority.Normal);
                 integrations.notify("server.start","");
@@ -140,6 +143,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
         var p = event.getPlayer();
         if (!ready || transfers.busy() || !staffLogin.admit(p.getUniqueId())) { p.kick(cfg.text("unavailable","")); return; }
         var id = p.getUniqueId();
+        if (travel!=null) routes.suggestions.saved(id.toString());
         var session = UUID.randomUUID();
         long started=System.currentTimeMillis();
         var load = profiles.join(id, p.getName(), session, started).thenApply(profile -> session);
@@ -179,6 +183,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 }))));
     }
     private void leave(UUID id) {
+        routes.suggestions.leave(id);
         var open = sessions.remove(id);
         long now = System.currentTimeMillis();
         if (open==null) return;

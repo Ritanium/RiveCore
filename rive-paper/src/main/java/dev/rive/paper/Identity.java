@@ -2,6 +2,7 @@ package dev.rive.paper;
 
 import dev.rive.common.Policy.Rank;
 import dev.rive.storage.Database;
+import dev.rive.storage.Access;
 import java.util.*;
 import java.util.concurrent.*;
 import org.bukkit.Bukkit;
@@ -16,7 +17,57 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 
 final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api.TagService {
     record View(String name,Rank rank,Component prefix,Component suffix,Component display,Component tag,
-                TextColor chatColor,boolean bypass,String channel,String effect,DisplayLayout.Options options) {}
+                TextColor chatColor,boolean bypass,String channel,String effect,DisplayLayout.Options options) {
+        Component named() {
+            return Component.empty().append(prefix).append(display).hoverEvent(Component.text(rank.displayName()));
+        }
+    }
+
+    Component name(Player player) {return name(player.getUniqueId(),player.getName());}
+    Component name(UUID id,String fallback) {
+        var view=get(id);
+        return view==null?Component.text(fallback):view.named();
+    }
+    Component name(UUID id) {return name(id,id.toString());}
+    Component list(Collection<? extends Player> online) {
+        return online.isEmpty()?app.cfg.fragment("empty",""):Texts.list(online.stream().map(this::name).toList());
+    }
+    static Component formatted(Rank rank,String name) {
+        return rank==null?Component.text(name):Component.empty().append(Texts.prefix(rank.prefix())).append(Component.text(name));
+    }
+    record Named(UUID id,String username,Rank rank) {
+        Component display(Identity identity) {
+            View view=identity.get(id);
+            return view!=null?view.named():formatted(rank,username);
+        }
+    }
+    // Resolve already-authorized records in one bounded batch. No name substitution inside player text.
+    CompletableFuture<Map<UUID,Named>> resolve(Collection<UUID> ids) {
+        var keys=ids.stream().distinct().toList();
+        if (keys.isEmpty()) return CompletableFuture.completedFuture(Map.of());
+        var graph=app.permissions==null?null:app.permissions.snapshot();
+        return app.db.read(tx->{
+            Map<UUID,Named> result=new HashMap<>();
+            for (int start=0;start<keys.size();start+=Access.ACCOUNT_BATCH_SIZE) {
+                var part=keys.subList(start,Math.min(keys.size(),start+Access.ACCOUNT_BATCH_SIZE));
+                String placeholders=String.join(",",Collections.nCopies(part.size(),"?"));
+                var accounts=graph==null?Map.<UUID,dev.rive.common.Policy.Account>of():Access.loadBatch(tx,part,graph);
+                var ctx=Map.of("server",app.db.server());
+                long now=System.currentTimeMillis();
+                for (var row:tx.rows("SELECT id,username FROM players WHERE id IN ("+placeholders+")",
+                        r->Map.entry(UUID.fromString(r.getString(1)),r.getString(2)),part.toArray())) {
+                    var account=accounts.get(row.getKey());
+                    result.put(row.getKey(),new Named(row.getKey(),row.getValue(),account==null?null:account.at(ctx,now).presentation()));
+                }
+            }
+            return result;
+        });
+    }
+    CompletableFuture<Named> resolve(UUID id,String fallback) {
+        var view=get(id);
+        if (view!=null) return CompletableFuture.completedFuture(new Named(id,fallback,view.rank()));
+        return resolve(List.of(id)).thenApply(rows->rows.getOrDefault(id,new Named(id,fallback,null)));
+    }
     private final Map<UUID,View> views=new ConcurrentHashMap<>();
     private final Map<UUID,Map<String,String>> prefs=new HashMap<>();
     private final PreferenceQueue preferences=new PreferenceQueue();
@@ -35,6 +86,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         for (var tag:tags.all()) routes.secondary(tag.permission(),"Select or preview "+tag.id());
         for (var name:List.of("tag","tags")) routes.add("tags",name,"command."+name,"[tag|off|preview <tag>]",
                 this::tagCommand,c->{
+                    if (c.args.length>1 && (c.args.length!=2 || !c.args[0].equals("preview"))) return List.of();
                     var ids=new ArrayList<>(tags.available(c::can).stream().map(TagCatalog.Tag::id).toList());
                     if (c.args.length<=1) ids.addAll(List.of("off","preview"));
                     return ids;
@@ -88,7 +140,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
     }
     private Component preview(Player player,TagCatalog.Tag tag) {
         return MiniMessage.miniMessage().deserialize(app.menus.label("tag-preview"),
-                Placeholder.component("name",get(player.getUniqueId()).display()),Placeholder.component("tag",tag.display()));
+                Placeholder.component("name",name(player)),Placeholder.component("tag",tag.display()));
     }
     private void showTags(Routes.Call c,List<TagCatalog.Tag> choices) {
         Player p=c.player();
@@ -117,7 +169,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
             tx.update("INSERT INTO player_settings VALUES (?,?,?)",id,key,value);
             return Map.of(key,value);
         }).thenAccept(values->publish(p,id,values)));
-        c.await(write,ok->c.done());
+        c.await(write,ok->c.say("preference",key,prefs.getOrDefault(id,Map.of()).getOrDefault(key,"")));
     }
     // Schedule the cache update before releasing the next operation, even across a fast reconnect.
     private void publish(Player p,UUID id,Map<String,String> values) {
@@ -163,7 +215,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         if (color.equals("off")) color=rank.color();
         var component=Component.text(nick,color(color));
         String effect=values.getOrDefault("effect","off");
-        View view=new View(nick,rank,mm.deserialize(rank.prefix()),mm.deserialize(rank.suffix()),component,
+        View view=new View(nick,rank,Texts.prefix(rank.prefix()),mm.deserialize(Texts.markup(rank.suffix())),component,
                 tag==null?Component.empty():tag.display(),
                 app.routes.available(p,"chatcolor")?color(values.getOrDefault("chatcolor","off")):null,
                 app.routes.allowed(p,"rivecore.bypass.chatfilter"),channels.getOrDefault(id,"server"),

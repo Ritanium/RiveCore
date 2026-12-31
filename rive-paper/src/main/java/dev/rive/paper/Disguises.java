@@ -105,7 +105,7 @@ final class Disguises {
                         if (!aliases.finish(claim,skin==null)) throw new IllegalArgumentException("conflict");
                         if (skin!=null || cmd.equals("undisguise")) skins.apply(p,skin==null?"off":skin);
                         app.identity.refresh(p);
-                        if (alias==null) c.done(); else c.say("disguise-applied",name);
+                        if (alias==null) c.ok(c.opt(0,"")); else c.say("disguise-applied",app.identity.name(p));
                     });
                 } finally {aliases.finish(claim,false);}
             }));
@@ -124,7 +124,8 @@ final class Disguises {
             if (!target.isOnline() || !c.visible(target) || !id.equals(aliases.find(c.arg(0))))
                 throw new IllegalArgumentException("unknown");
             var view=app.identity.get(id);
-            c.line(name+" ["+view.rank().id()+"] "+id);
+            c.line(Identity.formatted(app.permissions==null?null:app.permissions.presentation(id),name)
+                    .append(net.kyori.adventure.text.Component.text(" ["+view.rank().id()+"] "+id)));
         });
     }
     Presentation presentation(Player p,Rank actual) {

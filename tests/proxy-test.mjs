@@ -32,10 +32,11 @@ assert.equal((member.match(/joined SecondTest/g)??[]).length,3,'Expected lobby, 
 assert.match(member,/lobby +staffchat +RiveTest +StaffCheck/)
 assert.match(staff,/survival +staffchat +SecondTest +MemberCheck/)
 assert.match(member,/lobby +BroadcastCheck/)
-assert.match(staff,/RiveTest @ lobby, SecondTest @ survival/)
-assert.match(member,/\[SecondTest @ survival\]/,'Vanished staff leaked in remote presence')
-assert.match(member.slice(member.lastIndexOf('joined SecondTest')),/SecondTest @ lobby/)
-const ticket=member.match(/Saved\. ([a-f0-9-]{36})/)?.[1]
+assert.match(staff,/RiveTest[^\n]* @ lobby[^\n]*SecondTest[^\n]* @ survival/)
+const hidden=member.split('\n').filter(line=>line.includes(' @ survival') && line.includes('SecondTest'))
+assert.ok(hidden.some(line=>!line.includes('RiveTest')),'Vanished staff leaked in remote presence')
+assert.match(member.slice(member.lastIndexOf('joined SecondTest')),/SecondTest[^\n]* @ lobby/)
+const ticket=member.match(/Submitted ticket [^\n]*?([a-f0-9-]{36})/)?.[1]
 assert.ok(ticket,'Use a fresh fixture without a pending help ticket or cooldown')
 assert.ok(staff.includes('New ticket survival') && staff.includes(ticket),'Remote notification must identify the ticket')
 console.log('Signed staff and player transfers, unique presence, vanish, Redis chat, broadcast and ticket ID passed')

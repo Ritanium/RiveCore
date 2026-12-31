@@ -55,25 +55,16 @@ final class AccessModule implements Listener {
                     c.args.length<=1?c.names():c.args.length==2?tracks.values().stream()
                             .filter(track->c.can(track.permission())).map(RankTrack::id).toList():List.of());
         r.add("permissions","rank","rank.manage","<action> [name] [value]",this::rank,
-                c -> c.args.length<=1 ? OPERATIONS : ranks());
+                this::rankOptions);
         r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree|editor|import|export|menu> [target] [operation] [node] [value] [duration] [key=value...]",
-                this::permission,c -> switch (c.args.length) {
-                    case 0,1 -> List.of("user","group","search","tree","verbose","menu");
-                    case 2 -> c.args[0].equals("menu") ? List.of("user","group") : c.args[0].equals("group") ? ranks() : c.names();
-                    case 3 -> c.args[0].equals("menu") ? (c.args[1].equals("group") ? ranks() : c.names())
-                            : List.of("info","check","set","settemp","unset");
-                    case 4 -> app.routes.nodes();
-                    case 5 -> List.of("true","false");
-                    case 6 -> List.of("30m","1d","7d","permanent");
-                    default -> List.of("world=","server=");
-                });
+                this::permission,this::ruleOptions);
         for (var label : List.of("ogrant","grant","grants","ungrant","grantinfo"))
             r.add("permissions",label,"grant.manage",switch (label) {
                 case "grants" -> "<player>";
                 case "grantinfo" -> "<id>";
                 case "ungrant" -> "<player> <id> [reason]";
                 default -> "<player> <rank> <duration> [scope=server] [delay=duration] <reason>";
-            },this::grant,c -> c.args.length==1 ? c.names() : c.args.length==2 ? ranks() : List.of("30m","1d","7d","permanent"));
+            },this::grant,this::grantOptions);
         Bukkit.getPluginManager().registerEvents(this,app);
         Bukkit.getServicesManager().register(PermissionService.class,store,app,ServicePriority.Normal);
         Bukkit.getScheduler().runTaskTimer(app,() -> {
@@ -89,6 +80,56 @@ final class AccessModule implements Listener {
             } else if (event.action().startsWith("rank.") || event.action().startsWith("permission.")) refreshAll();
         });
     }
+    private Collection<String> rankOptions(Routes.Call c) {
+        if (c.args.length<=1) return app.routes.guide.actions(c);
+        String op=c.args[0];
+        if (c.args.length==2) return !OPERATIONS.contains(op) || Set.of("create","editor","list").contains(op)?List.of():ranks();
+        if (c.args.length!=3) return List.of();
+        return switch(op) {
+            case "inherit" -> ranks().stream().filter(k->!k.equals(c.args[1])).toList();
+            case "uninherit" -> graph.parents().getOrDefault(c.args[1],Set.of());
+            case "setstaff","sethidden","setdonor" -> Suggestions.BOOL;
+            case "setcolor" -> net.kyori.adventure.text.format.NamedTextColor.NAMES.keys();
+            case "setmeta","unsetmeta" -> ranks().contains(c.args[1])?graph.get(c.args[1]).metadata().keySet():List.of();
+            default -> List.of();
+        };
+    }
+    private Collection<String> grantOptions(Routes.Call c) {
+        int n=c.args.length;
+        if (c.label().equals("grantinfo")) return List.of();
+        if (n<=1) return c.names();
+        if (!Set.of("grant","ogrant").contains(c.label())) return List.of();
+        if (n==2) return ranks().stream().filter(rank->c.can("rivecore.grant.assign."+rank)).toList();
+        if (n==3) return Suggestions.TIMES;
+        if (n==4) return List.of("scope="+app.db.server(),"delay=1h");
+        return n==5 && c.args[3].startsWith("scope=")?List.of("delay=1h"):List.of();
+    }
+    private Collection<String> ruleOptions(Routes.Call c) {
+        int n=c.args.length;
+        if (n<=1) return app.routes.guide.actions(c);
+        var args=c.args;
+        String op=args[0];
+        if (op.equals("search")) return n==2?app.routes.nodes():List.of();
+        if (op.equals("menu")) {
+            if (n==2) return List.of("user","group");
+            if (n!=3) return List.of();
+            return args[1].equals("group")?ranks():args[1].equals("user")?c.names():List.of();
+        }
+        if (!op.equals("group") && !op.equals("user")) return Suggestions.formats(c);
+        if (n==2) return op.equals("group")?ranks():c.names();
+        if (n==3) return op.equals("group")?List.of("info","set","settemp","unset"):List.of("info","check","set","settemp","unset");
+        String action=args[2];
+        if (!Set.of("check","set","settemp","unset").contains(action)) return List.of();
+        if (n==4) return app.routes.nodes();
+        if (n==5 && action.startsWith("set")) return Suggestions.BOOL;
+        if (n==6 && action.equals("settemp")) return Suggestions.TIMES;
+        var options=new ArrayList<String>();
+        if (Arrays.stream(args,0,n-1).noneMatch(a->a.startsWith("server="))) options.add("server="+app.db.server());
+        if (Arrays.stream(args,0,n-1).noneMatch(a->a.startsWith("world=")))
+            Bukkit.getWorlds().forEach(w->options.add("world="+w.getName()));
+        return options;
+    }
+    Graph snapshot() {return graph;}
     Set<String> ranks() { return graph==null ? Set.of() : graph.ranks().keySet(); }
     CompletableFuture<Void> init() { return store.seed(weights,defaults).thenAccept(g -> graph=g); }
     void refreshAll() {
@@ -141,7 +182,6 @@ final class AccessModule implements Listener {
         if (account==null) return;
         var policy = account.at(context(p),System.currentTimeMillis());
         boolean joined=active.put(id,policy)==null;
-        if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(p);
         var desired=policy.expandPermissions(()->Stream.concat(app.routes.nodes().stream(),
                 Bukkit.getPluginManager().getPermissions().stream().map(Permission::getName)));
         var attachment=attachments.get(id);
@@ -163,6 +203,8 @@ final class AccessModule implements Listener {
         }
         if (app.staff!=null) app.staff.refresh(p);
         if (app.identity!=null) app.identity.refresh(p);
+        if (joined && app.chat!=null) app.chat.joined(p);
+        if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(p);
     }
     @EventHandler(priority=EventPriority.LOWEST)
     public void onJoin(PlayerJoinEvent e) { refresh(e.getPlayer().getUniqueId()); }
@@ -187,7 +229,7 @@ final class AccessModule implements Listener {
                     () -> m.input(c,"input",v -> {
                         String rank=name(v);
                         m.confirm(c,m.label("create")+" "+rank,()->
-                                c.await(store.edit(c.actor(),"create",rank,""),g->c.done()));
+                                c.await(store.edit(c.actor(),"create",rank,""),g->c.say("rank-create",rank)));
                     })));
             for (String id : new TreeSet<>(ranks()))
                 choices.add(new Menus.Button(id,org.bukkit.Material.valueOf(m.label("rank")),
@@ -196,16 +238,25 @@ final class AccessModule implements Listener {
                         action -> m.input(c,"input",v -> {
                             String value=text(v);
                             m.confirm(c,action+" "+id+" "+value,()->
-                                    c.await(store.edit(c.actor(),action,id,value),g->c.done()));
+                                    c.await(store.edit(c.actor(),action,id,value),g->c.say("rank-"+action,id,value)));
                         }))));
             m.show(c,"ranks",choices);
             return;
         }
-        if (op.equals("list")) { c.line(new TreeSet<>(ranks())); return; }
+        if (!OPERATIONS.contains(op)) throw new IllegalArgumentException("usage");
+        if (op.equals("list")) { c.say("rank-list",String.join(", ",new TreeSet<>(ranks())));return; }
         String name = name(c.arg(1));
-        if (op.equals("info")) { c.line(graph.get(name)+" "+graph.parents().get(name)); return; }
+        if (op.equals("info")) {
+            var rank=graph.get(name);
+            c.say("rank-info",rank.displayName(),rank.id());
+            c.say("rank-weight",rank.weight(),rank.color());
+            c.say("rank-decorations",rank.prefix(),rank.suffix());
+            c.say("rank-parents",String.join(", ",graph.parents().getOrDefault(name,Set.of())));
+            if (!rank.metadata().isEmpty()) c.say("rank-meta",rank.metadata());
+            return;
+        }
         String input = List.of("create","delete").contains(op) ? "" : c.tail(2);
-        c.await(store.edit(c.actor(),op,name,input),g -> c.done());
+        c.await(store.edit(c.actor(),op,name,input),g -> c.say("rank-"+op,name,input));
     }
     private void permission(Routes.Call c) {
         switch (c.arg(0)) {
@@ -217,7 +268,7 @@ final class AccessModule implements Listener {
             case "verbose" -> {
                 var id = c.player().getUniqueId();
                 if (!verbose.add(id)) verbose.remove(id);
-                c.line(verbose.contains(id));
+                c.say("verbose",app.cfg.fragment(verbose.contains(id)?"enabled":"disabled",""));
             }
             case "user" -> c.await(app.profiles.resolve(c.arg(1)),id -> edit(c,"user",id.toString()));
             case "group" -> edit(c,"rank",name(c.arg(1)));
@@ -240,7 +291,8 @@ final class AccessModule implements Listener {
             var p = Bukkit.getPlayer(uid);
             var ctx = new HashMap<>(p==null ? Map.of("server",app.db.server()) : context(p));
             ctx.putAll(contexts(Arrays.copyOfRange(c.args,4,c.args.length)));
-            c.sensitive(uid,store.check(uid,key,ctx),c::line);
+            c.sensitive(uid,store.check(uid,key,ctx),result->c.say("permission-result",key,
+                    result.value()+(result.pattern().isEmpty()?"":" • "+result.pattern()+" • "+result.source())));
             return;
         }
         Boolean value = switch (op) {
@@ -251,7 +303,8 @@ final class AccessModule implements Listener {
         long expiry = op.equals("settemp") ? until(c.arg(5),System.currentTimeMillis()) : Long.MAX_VALUE;
         int start = value==null ? 4 : op.equals("settemp") ? 6 : 5;
         c.await(store.set(c.actor(),kind,id,key,value,contexts(Arrays.copyOfRange(c.args,start,c.args.length)),expiry),
-                result -> c.say("done",result));
+                result -> c.say("rule-"+op,result+(value==null?"":" = "+value),
+                        kind.equals("rank")?id:app.identity.name(UUID.fromString(id))));
     }
     private void move(Routes.Call c) {
         var track=tracks.get(name(c.arg(1)));
@@ -288,11 +341,21 @@ final class AccessModule implements Listener {
                     menu.confirm(c,id+" "+rank+" "+duration+" "+scope+" "+reason,()->{
                         requireGrant(c,rank);
                         long start=System.currentTimeMillis();
-                        c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,reason),c::line);
+                        c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,reason),grant->c.say("granted",rank+" • "+grant,app.identity.name(id)));
                     });
                 });
             });
         });
+    }
+    private void describeGrants(Routes.Call c,List<Grant> rows) {
+        if (rows.isEmpty()) {c.say("empty","");return;}
+        long now=System.currentTimeMillis();
+        for (var grant:rows) {
+            String expiry=grant.ends()==Long.MAX_VALUE?app.menus.label("permission-card.permanent"):
+                    java.time.Instant.ofEpochMilli(grant.ends()).toString();
+            c.say("grant-record",grant.rank()+" • "+grant.status(now)+" • "+grant.scope()+" • "+expiry,
+                    grant.id()+" • "+grant.player()+" • "+grant.issuer()+" • "+grant.reason());
+        }
     }
     private void grant(Routes.Call c) {
         if (c.label().equals("grant") && c.args.length==1) {
@@ -302,13 +365,13 @@ final class AccessModule implements Listener {
         }
         if (c.label().equals("grantinfo")) {
             var grantId=UUID.fromString(c.arg(0));
-            c.sensitive(grantId,store.grants(grantId,true),c::line);
+            c.sensitive(grantId,store.grants(grantId,true),rows->describeGrants(c,rows));
             return;
         }
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (c.label()) {
-                case "grants" -> c.sensitive(id,store.grants(id,false),rows -> rows.forEach(g -> c.line(g+" "+g.status(System.currentTimeMillis()))));
-                case "ungrant" -> c.await(store.revoke(c.actor(),id,UUID.fromString(c.arg(1)),c.args.length>2?c.tail(2):"ungrant"),c::line);
+                case "grants" -> c.sensitive(id,store.grants(id,false),rows->describeGrants(c,rows));
+                case "ungrant" -> c.await(store.revoke(c.actor(),id,UUID.fromString(c.arg(1)),c.args.length>2?c.tail(2):"ungrant"),v->c.say("revoked-grant",c.arg(1),app.identity.name(id)));
                 default -> {
                     String rank = name(c.arg(1));
                     String duration = c.arg(2);
@@ -317,7 +380,7 @@ final class AccessModule implements Listener {
                     int pos = 3;
                     if (c.arg(pos).startsWith("scope=")) scope = c.arg(pos++).substring(6);
                     if (c.arg(pos).startsWith("delay=")) start = until(c.arg(pos++).substring(6),start);
-                    c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,c.tail(pos)),c::line);
+                    c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,c.tail(pos)),grant->c.say("granted",rank+" • "+grant,app.identity.name(id)));
                 }
             }
         });

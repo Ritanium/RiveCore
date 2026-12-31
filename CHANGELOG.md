@@ -4,6 +4,8 @@
 
 This is a private development build. Check [PROGRESS.md](PROGRESS.md) for verified coverage and outstanding release work.
 
+- Added RiveMC message styling, descriptive command feedback, ranked player names, staff item lore, paged command help and argument-specific completion. Existing English overrides are preserved. Use `/rank help` and `/permission help` to browse actions.
+- Added clickable teleport decisions and a 30-second confirmation before clearing mail. Each click applies only to its own prompt.
 - Added the six-module Java 25 project, Paper plugin, optional Velocity companion, public services and standalone HTTPS panel.
 - Added contextual permission evaluation, inheritance, grants, scoped moderation and durable audit entries. Administrative actions require explicit permissions. Sensitive writes also check rank, immunity and protected accounts.
 - Added profile sessions, travel, kits, economy transactions, messages, staff duty, reports, chat formatting, tags, optional placeholders and network presence.
