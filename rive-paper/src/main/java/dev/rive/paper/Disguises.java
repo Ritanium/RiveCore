@@ -55,8 +55,8 @@ final class Disguises {
                     for (var row:rows) {
                         String detail=row.nickname().isEmpty()?"—":row.nickname();
                         if (row.rank()!=null) detail+=" ["+row.rank()+"]";
-                        if (row.skin()!=null) c.say("disguise-skin",row.time()+" "+row.skin());
-                        else c.say("disguise-name",row.time()+" "+detail);
+                        c.show(c.details("Disguise history").add("Time",Details.time(row.time().toEpochMilli()))
+                                .add(row.skin()!=null?"Skin":"Name",row.skin()!=null?row.skin():detail));
                     }
                 });
             });
@@ -124,8 +124,9 @@ final class Disguises {
             if (!target.isOnline() || !c.visible(target) || !id.equals(aliases.find(c.arg(0))))
                 throw new IllegalArgumentException("unknown");
             var view=app.identity.get(id);
-            c.line(Identity.formatted(app.permissions==null?null:app.permissions.presentation(id),name)
-                    .append(net.kyori.adventure.text.Component.text(" ["+view.rank().id()+"] "+id)));
+            c.show(c.details("Real identity").add("Player",Identity.formatted(
+                    app.permissions==null?null:app.permissions.presentation(id),name))
+                    .add("Displayed rank",view.rank().id()).add("UUID",id));
         });
     }
     Presentation presentation(Player p,Rank actual) {

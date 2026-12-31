@@ -10,6 +10,11 @@ import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import dev.rive.common.Envelope;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
+import dev.rive.common.ProxyPermissions;
+import com.velocitypowered.api.event.permission.PermissionsSetupEvent;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
+import com.velocitypowered.api.permission.Tristate;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Plugin(id="rivecore",name="RiveCore",version="0.1.0-dev")
 public final class RiveVelocity {
@@ -17,15 +22,62 @@ public final class RiveVelocity {
     private final ProxyServer proxy;
     private final Logger log;
     private Envelope frames;
+    private static final MinecraftChannelIdentifier POLICY=MinecraftChannelIdentifier.from(ProxyPermissions.CHANNEL);
+    private volatile Envelope policies;
+    private record Session(ServerConnection source,ProxyPermissions policy) {}
+    private final ConcurrentHashMap<Player,Session> sessions=new ConcurrentHashMap<>();
     @Inject public RiveVelocity(ProxyServer proxy,Logger log) { this.proxy=proxy;this.log=log; }
     @Subscribe public void init(ProxyInitializeEvent event) {
         proxy.getChannelRegistrar().register(CHANNEL);
+        proxy.getChannelRegistrar().register(POLICY);
+        String secret=System.getenv("RIVE_PROXY_PERMISSION_KEY");
+        if (secret!=null) {
+            policies=new Envelope(secret);
+            log.info("RiveCore proxy permissions ready");
+        }
         String key=System.getenv("RIVE_TRANSFER_KEY");
-        if (key==null || key.length()<32) {log.error("RIVE_TRANSFER_KEY unavailable. Transfers disabled.");return;}
+        if (key==null || key.length()<32) {log.info("Transfers disabled. RIVE_TRANSFER_KEY is unset or too short.");return;}
         frames=new Envelope(key);
         log.info("RiveCore transfer channel ready");
     }
+    @Subscribe(priority=-100) public void setup(PermissionsSetupEvent event) {
+        if (policies==null || !(event.getSubject() instanceof Player player)) return;
+        var previous=event.getProvider();
+        event.setProvider(subject->{
+            var fallback=previous.createFunction(subject);
+            return key->{
+                if (!ProxyPermissions.NODES.contains(key)) return fallback.getPermissionValue(key);
+                var session=sessions.get(player);
+                if (session==null || session.source()!=player.getCurrentServer().orElse(null)) return Tristate.FALSE;
+                return switch(session.policy().check(key,System.currentTimeMillis())) {
+                    case ALLOW -> Tristate.TRUE;
+                    case DENY -> Tristate.FALSE;
+                    case UNSET -> fallback.getPermissionValue(key);
+                };
+            };
+        });
+    }
+    @Subscribe public void disconnect(DisconnectEvent event) {sessions.remove(event.getPlayer());}
+
+    private void update(PluginMessageEvent event) {
+        if (policies==null || !(event.getSource() instanceof ServerConnection source) || event.getData().length>4200) return;
+        var player=source.getPlayer();
+        if (event.getTarget()!=player || player.getCurrentServer().orElse(null)!=source) return;
+        long now=System.currentTimeMillis();
+        policies.verify(new String(event.getData(),StandardCharsets.UTF_8),now)
+                .flatMap(message->ProxyPermissions.parse(message,source.getServerInfo().getName(),player.getUniqueId(),now))
+                .ifPresent(policy->sessions.compute(player,(p,old)->{
+                    if (!p.isActive() || p.getCurrentServer().orElse(null)!=source) return old;
+                    if (old!=null && old.source()==source && old.policy().sequence()>=policy.sequence()) return old;
+                    return new Session(source,policy);
+                }));
+    }
     @Subscribe public void message(PluginMessageEvent event) {
+        if (POLICY.equals(event.getIdentifier())) {
+            event.setResult(PluginMessageEvent.ForwardResult.handled());
+            update(event);
+            return;
+        }
         if (!CHANNEL.equals(event.getIdentifier())) return;
         event.setResult(PluginMessageEvent.ForwardResult.handled());
         if (frames==null || !(event.getSource() instanceof ServerConnection source) || event.getData().length>4200) return;

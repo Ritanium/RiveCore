@@ -94,7 +94,7 @@ Generated at Paper registration. Changes to this file are overwritten. The 185 e
 | `/ogrant <player> <rank> <duration> [scope=server] [delay=duration] <reason>` | `permissions` | — | Yes | `rivecore.grant.manage` |
 | `/pay <player> <amount> [currency]` | `economy` | — | Yes | `rivecore.command.pay` |
 | `/paytoggle` | `economy` | — | Yes | `rivecore.command.paytoggle` |
-| `/permission <user\|group\|search\|verbose\|tree\|editor\|import\|export\|menu> [target] [operation] [node] [value] [duration] [key=value...]` | `permissions` | `perm, perms` | Yes | `rivecore.permission.manage` |
+| `/permission <user\|group\|proxy\|search\|verbose\|tree\|editor\|import\|export\|menu> [target] [operation] [node] [value] [duration] [key=value...]` | `permissions` | `perm, perms` | Yes | `rivecore.permission.manage` |
 | `/ping [player]` | `essentials` | — | Yes | `rivecore.command.ping` |
 | `/playtime [player]` | `profiles` | — | Yes | `rivecore.command.playtime` |
 | `/potion <effect> [seconds] [level]` | `essentials` | — | Yes | `rivecore.command.potion` |
@@ -420,3 +420,11 @@ Includes additional checks and feature-dependent permissions. Replace angle-brac
 | `rivecore.tag.<tag>` | `Select and display a tag` |
 | `rivecore.tag.founder` | `Select or preview founder` |
 | `rivecore.tag.veteran` | `Select or preview veteran` |
+| `velocity.command.dump` | `Velocity bridge /velocity dump` |
+| `velocity.command.glist` | `Velocity bridge /glist` |
+| `velocity.command.heap` | `Velocity bridge /velocity heap` |
+| `velocity.command.info` | `Velocity bridge /velocity info` |
+| `velocity.command.plugins` | `Velocity bridge /velocity plugins` |
+| `velocity.command.reload` | `Velocity bridge /velocity reload` |
+| `velocity.command.send` | `Velocity bridge /send` |
+| `velocity.command.server` | `Velocity bridge /server` |

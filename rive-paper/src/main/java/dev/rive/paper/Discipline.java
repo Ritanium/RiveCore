@@ -64,7 +64,11 @@ final class Discipline implements Listener {
                 app.main(() -> refresh(UUID.fromString(event.subject())));
         });
     }
-    String detail(Case item) { return item.kind()+" • "+item.reason()+" • "+item.id(); }
+    private net.kyori.adventure.text.Component detail(Case item) {
+        return app.cfg.fragment("case-detail",Details.title(item.kind()),item.reason())
+                .appendNewline().append(app.cfg.fragment("details-field","Case ID",item.id()))
+                .appendNewline().append(app.cfg.fragment("details-field","Expires",Details.time(item.expires())));
+    }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void login(AsyncPlayerPreLoginEvent e) {
         if (!app.ready || e.getLoginResult()!=AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
@@ -197,7 +201,7 @@ final class Discipline implements Listener {
         c.require(rule.permission());
         if (silent) c.require("rivecore.punishment.silent");
         c.await(store.escalate(c.actor(),id,rule,silent,expected),item -> {
-            c.say("case-applied",app.identity.name(id),detail(item));
+            c.about("case-applied",id,c.arg(0),detail(item));
             announce(item);
         });
     }
@@ -215,7 +219,7 @@ final class Discipline implements Listener {
     private void issue(Routes.Call c,UUID id,String kind,long expiry,boolean silent,String reason) {
         var actor=c.actor();
         c.await(store.issue(actor,id,kind,expiry,actor.console()?"*":app.db.server(),silent,reason),item->{
-            c.say("case-applied",app.identity.name(id),detail(item));
+            c.about("case-applied",id,c.arg(0),detail(item));
             announce(item);
         });
     }
@@ -231,14 +235,17 @@ final class Discipline implements Listener {
             var history=app.profiles.resolve(c.arg(0)).thenCompose(id->
                     app.audit.read(actor,id,label,store.history(id,false)));
             app.menus.load(c,"history",history,rows->app.menus.show(c,"history",rows.stream()
-                    .map(item->new Menus.Button(detail(item),org.bukkit.Material.BOOK,
+                    .map(item->new Menus.Button(Details.title(item.kind())+" • "+item.reason()+" • "+item.id(),org.bukkit.Material.BOOK,
                             ()->p.performCommand("rivecore:punishmentinfo "+item.id()))).toList()));
             return;
         }
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (label) {
-                case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),c::line);
-                case "alts" -> c.sensitive(id,store.associations(id),c::line);
+                case "history","staffhistory","punishments" -> c.sensitive(id,store.history(id,label.equals("staffhistory")),rows->CaseCommands.describe(c,rows));
+                case "alts" -> c.sensitive(id,store.associations(id),rows->c.resolveNames(rows,name->{
+                    if (rows.isEmpty()) c.say("empty","");
+                    else for (var key:rows) c.show(c.details("Linked account").add("Player",name.apply(key)).add("UUID",key));
+                }));
                 case "unban","unmute","unblacklist","unrestrict" ->
                     c.await(store.revoke(c.actor(),id,label.substring(2),c.tail(1)),changed->c.about("case-removed",id,c.arg(0),label.substring(2)));
                 case "punish" -> punish(c,id);

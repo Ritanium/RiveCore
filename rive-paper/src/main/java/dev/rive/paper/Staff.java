@@ -67,16 +67,17 @@ final class Staff implements Listener, StaffService {
         for (var label:List.of("staffchat","adminchat","managementchat","builderchat")) {
             String node=label.equals("staffchat")?"staff.chat":"staff."+label;
             r.add("staff",label,node,"<message>",c->{
-                var sender=c.sender instanceof Player player?app.identity.name(player):Component.text(c.actor().name());
-                var body=Component.text(label+" • ").append(sender).append(Component.text(" • "+Inputs.text(c.tail(0))));
-                var msg=app.cfg.text("staffchat",body);
+                var sender=c.sender instanceof Player player?app.identity.name(player):Component.text("Console");
+                String text=Inputs.text(c.tail(0));
+                var body=app.cfg.fragment("chat-body",sender,text);
+                var msg=app.cfg.text("channel-"+label,body);
                 for (var p:Bukkit.getOnlinePlayers()) if (r.allowed(p,"rivecore."+node)) p.sendMessage(msg);
                 if (label.equals("staffchat")) app.integrations.staffChat(Texts.plain(sender),c.tail(0));
-                if (app.network!=null) app.network.chat(label,Texts.plain(body));
+                if (app.network!=null) app.network.chat(label,sender,text);
                 if (c.actor().console()) c.sender.sendMessage(msg);
             },c->List.of());
         }
-        r.add("staff","stafflist","",c->c.line(app.identity.list(Bukkit.getOnlinePlayers().stream().filter(p->onDuty(p.getUniqueId()) && c.visible(p))
+        r.add("staff","stafflist","",c->c.field("Staff on duty",app.identity.list(Bukkit.getOnlinePlayers().stream().filter(p->onDuty(p.getUniqueId()) && c.visible(p))
                 .toList())));
         r.add("staff","alerts","",c->c.toggle(alerts.toggle(c.player().getUniqueId())));
         r.add("staff","randomtp","",c->{
@@ -91,7 +92,10 @@ final class Staff implements Listener, StaffService {
         });
         r.add("staff","inspect","<player>",c->{
             var p=c.online(c.arg(0));
-            c.intent(p,()->c.say("inspect-player",app.identity.name(p),p.getUniqueId()+" • "+p.getHealth()+" HP • "+p.getGameMode()+" • "+p.getPing()+" ms • "+p.getWorld().getName()+" "+p.getLocation().toBlockLocation().toVector()));
+            c.intent(p,()->c.show(c.details("Player inspection").add("Player",app.identity.name(p)).add("UUID",p.getUniqueId())
+                    .add("Health",String.format(Locale.ROOT,"%.1f HP",p.getHealth())).add("Game mode",Details.title(p.getGameMode().name()))
+                    .add("Ping",p.getPing()+" ms").add("World",p.getWorld().getName())
+                    .add("Location",p.getLocation().toBlockLocation().toVector())));
         });
         for (var label:List.of("notes","staffnotes"))
             r.add("staff",label,"<player> [note]",c->c.await(app.profiles.resolve(c.arg(0)),id->notes(c,id)));
@@ -172,9 +176,9 @@ final class Staff implements Listener, StaffService {
     private void presence(Player player,String key,Component body) {
         announce(player,key,body);
         var id=player.getUniqueId();
-        if (app.network!=null && !vanished(id) && !alerts.silent(id)) app.network.chat(key,Texts.plain(body));
+        if (app.network!=null && !vanished(id) && !alerts.silent(id)) app.network.chat(key,body,"");
     }
-    void remote(String key,String body) {
+    void remote(String key,Component body) {
         for (var p:Bukkit.getOnlinePlayers())
             if (alerts.enabled(p.getUniqueId()) && app.routes.allowed(p,"rivecore.staff.chat"))
                 p.sendMessage(app.cfg.text(key,body));

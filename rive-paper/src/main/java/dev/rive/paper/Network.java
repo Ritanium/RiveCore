@@ -72,8 +72,8 @@ final class Network implements Listener,NetworkService {
                 c.await(servers(),rows->{
                     var matches=rows.stream().filter(s->selected==null || selected.contains(s.id())).toList();
                     if (matches.isEmpty()) c.say("server-unavailable","");
-                    else for (var host:matches) c.say("server-status",host.id()+" • "+host.online()+"/"+host.capacity()
-                            +" • "+String.format(Locale.ROOT,"%.1f TPS",host.tps()));
+                    else for (var host:matches) c.show(c.details("Server status").add("Server",host.id())
+                            .add("Online",host.online()+"/"+host.capacity()).add("TPS",String.format(Locale.ROOT,"%.1f",host.tps())));
                 });
             },c->destinations.choices(""));
         if (redis!=null) routes.add("network","globalbroadcast","<message>",c->{
@@ -94,7 +94,7 @@ final class Network implements Listener,NetworkService {
                             var name=entry==null?app.identity.name(row.id(),row.username()):entry.display(app.identity);
                             return name.append(net.kyori.adventure.text.Component.text(" @ "+row.server()));
                         }).toList();
-                if (online.isEmpty()) c.say("empty",""); else c.line(Texts.list(online));
+                if (online.isEmpty()) c.say("empty",""); else c.field(find?"Player location":"Network players",Texts.list(online));
             }));
         });
         for (String label:List.of("maintenance","networkwhitelist")) routes.add("network",label,"<on|off|add|remove> [uuid]",c->{
@@ -108,12 +108,20 @@ final class Network implements Listener,NetworkService {
                 tx.update("DELETE FROM network_flags WHERE flag_id=?",flag);
                 if (op.equals("on") || op.equals("add")) tx.update("INSERT INTO network_flags VALUES (?,'true')",flag);
                 return new Delta<>(true,"",op);
-            }),ok->c.ok(op+" "+c.opt(1,"")));
+            }),ok->{
+                if (op.equals("add") || op.equals("remove")) c.about("network-access-"+op,UUID.fromString(c.arg(1)),c.arg(1),"");
+                else c.say("network-"+label+"-"+op,"");
+            });
         });
     }
     private void transfer(Routes.Call c) {
         boolean send=c.label().equals("send");
-        if (!send && c.args.length==0) {c.line(destinations.choices(server));return;}
+        if (!send && c.args.length==0) {
+            var choices=destinations.choices(server);
+            if (choices.isEmpty()) c.say("server-unavailable","");
+            else c.say("servers-available",Texts.highlight(choices));
+            return;
+        }
         var player=send?c.online(c.arg(0)):c.player();
         String selector=c.arg(send?1:0);
         if (!send && selector.equals("--menu")) {
@@ -165,7 +173,16 @@ final class Network implements Listener,NetworkService {
     void start() {Bukkit.getScheduler().runTaskTimer(app,this::heartbeat,1L,interval*20L);}
     @Override public CompletableFuture<List<Server>> servers() {return presence.servers();}
     int count() {return total;}
-    void chat(String kind,String message) {if (redis!=null) redis.send(kind,message);}
+    void chat(String kind,net.kyori.adventure.text.Component sender,String text) {
+        if (redis==null) return;
+        String frame=Texts.chatFrame(sender,text);
+        if (frame.getBytes(StandardCharsets.UTF_8).length>2960) frame=Texts.plain(sender)+" › "+text;
+        if (frame.getBytes(StandardCharsets.UTF_8).length>2960) {
+            app.getLogger().warning("Message exceeds the signed chat payload limit");
+            return;
+        }
+        redis.send(kind,frame);
+    }
     private void receive(Envelope.Message msg) {
         if (!app.ready) return;
         switch(msg.type()) {
@@ -173,7 +190,7 @@ final class Network implements Listener,NetworkService {
             case "policy" -> {if(app.permissions!=null) app.permissions.refreshAll();}
             case "sanction" -> {if(app.discipline!=null) app.discipline.refresh(UUID.fromString(msg.body()));}
             case "staffjoin","staffquit","staffswitch" -> {
-                if (app.staff!=null) app.staff.remote(msg.type(),msg.source()+" • "+msg.body());
+                if (app.staff!=null) app.staff.remote(msg.type(),app.cfg.fragment("network-source",msg.source(),Texts.presence(msg.body())));
             }
             case "ticket" -> Reports.alert(app,msg.source()+" • "+msg.body());
             case "broadcast","staffchat","adminchat","managementchat","builderchat","global" -> {
@@ -182,9 +199,11 @@ final class Network implements Listener,NetworkService {
                     case "global","broadcast" -> "";
                     default -> "rivecore.staff."+msg.type();
                 };
-                String key=msg.type().endsWith("chat")?"staffchat":msg.type();
-                for(var p:Bukkit.getOnlinePlayers()) if(app.routes.allowed(p,node))
-                    p.sendMessage(app.cfg.text(key,msg.source()+" • "+msg.body()));
+                String key=msg.type().endsWith("chat")?"channel-"+msg.type():msg.type();
+                var body=msg.type().equals("broadcast")?Texts.component(msg.body()):Texts.chatBody(msg.body(),
+                        (sender,text)->app.cfg.fragment("chat-body",sender,text));
+                var message=app.cfg.text(key,app.cfg.fragment("network-source",msg.source(),body));
+                for(var p:Bukkit.getOnlinePlayers()) if(app.routes.allowed(p,node)) p.sendMessage(message);
             }
             default -> app.getLogger().warning("Unknown signed network event");
         }

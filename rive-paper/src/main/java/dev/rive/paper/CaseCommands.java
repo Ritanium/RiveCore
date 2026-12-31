@@ -36,8 +36,26 @@ final class CaseCommands {
     private void statistics(Routes.Call c, UUID issuer) {
         c.sensitive(issuer,store.statistics(issuer),rows -> {
             if (rows.isEmpty()) { c.say("empty",""); return; }
-            c.say("case-stats","");
-            for (var row : rows) c.line(row.kind()+" · "+row.total()+" · "+row.active()+" · "+row.revoked());
+            for (var row:rows) c.show(c.details(Details.title(row.kind())+" statistics")
+                    .add("Total",row.total()).add("Active",row.active()).add("Revoked",row.revoked()));
+        });
+    }
+
+    static void describe(Routes.Call c,List<Case> rows) {
+        if (rows.isEmpty()) {c.say("empty","");return;}
+        var ids=new HashSet<String>();
+        for (var row:rows) Collections.addAll(ids,row.player().toString(),row.issuer(),row.revokedBy());
+        c.resolveNames(ids,name->{
+            for (var item:rows) {
+                var block=c.details("Punishment details").add("Case ID",item.id()).add("Type",Details.title(item.kind()))
+                        .add("Player",name.apply(item.player().toString())).add("Issued by",name.apply(item.issuer()))
+                        .add("Reason",item.reason()).add("Scope",Details.scope(item.scope()))
+                        .add("Issued",Details.time(item.created())).add("Expires",Details.time(item.expires()))
+                        .add("Silent",item.silent()?"Yes":"No");
+                if (item.revokedAt()>0) block.add("Revoked",Details.time(item.revokedAt()))
+                        .add("Revoked by",name.apply(item.revokedBy())).add("Revocation reason",item.revocation());
+                c.show(block);
+            }
         });
     }
 
@@ -46,7 +64,7 @@ final class CaseCommands {
         var id = caseId(c);
         c.sensitiveMenu("case-info",id,store.details(id),result -> {
             Case item = result.orElseThrow();
-            c.line(item);
+            describe(c,List.of(item));
             if (!(c.sender instanceof Player player)) return;
             var buttons = new ArrayList<Menus.Button>();
             addAction(buttons,player,id,"evidence","case-evidence",Material.BOOK);
@@ -116,7 +134,7 @@ final class CaseCommands {
             return;
         }
         c.sensitiveMenu("case-evidence",id,store.reviewEvidence(id),review -> {
-            if (!(c.sender instanceof Player)) { c.line(review.links()); return; }
+            if (!(c.sender instanceof Player)) { c.entries("Evidence links",review.links()); return; }
             var buttons = new ArrayList<Menus.Button>();
             buttons.add(new Menus.Button(menus.label("evidence-add"),Material.WRITABLE_BOOK,() ->
                 menus.input(c,"evidence-input",url -> {
@@ -124,7 +142,7 @@ final class CaseCommands {
                     menus.confirm(c,id+" "+link,() ->
                             c.await(store.confirmEvidence(c.actor(),review,link),saved -> c.say("evidence-saved",id)));
                 })));
-            for (var link : review.links()) buttons.add(new Menus.Button(link,Material.PAPER,() -> c.line(link)));
+            for (var link : review.links()) buttons.add(new Menus.Button(link,Material.PAPER,() -> c.field("Evidence",link)));
             menus.show(c,"case-evidence",buttons);
         });
     }

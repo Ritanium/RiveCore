@@ -156,12 +156,30 @@ final class Routes {
         }
         void ok(Object value) {say("ok-"+label(),value);}
         void toggle(boolean enabled) {say("ok-"+label(),app.cfg.fragment(enabled?"enabled":"disabled",""));}
-        void line(Object value) {
-            if (value instanceof Collection<?> rows) {
-                if (rows.isEmpty()) {say("empty","");return;}
-                value=String.join(", ",rows.stream().map(String::valueOf).toList());
+        Details details(String heading) {return new Details(app.cfg,heading);}
+        void show(Details details) {sender.sendMessage(details.build());}
+        void field(String label,Object value) {say("details-field",label,value);}
+        // Only pass identifiers from records already authorized for this viewer.
+        void resolveNames(Collection<String> keys,Consumer<Function<String,Object>> show) {
+            var ids=new HashMap<String,UUID>();
+            for (String key:keys) {
+                if (key==null || key.length()!=36) continue;
+                try {ids.put(key,UUID.fromString(key));} catch (IllegalArgumentException ignored) {}
             }
-            say("line",value);
+            await(app.identity.resolve(ids.values()),names->show.accept(key->{
+                if (key==null || key.isBlank()) return null;
+                if (key.equals("console") || key.equals("00000000-0000-0000-0000-000000000000")) return "Console";
+                var id=ids.get(key);
+                var who=id==null?null:names.get(id);
+                return who==null?key:who.display(app.identity);
+            }));
+        }
+        void entries(String heading,Collection<String> entries) {
+            if (entries.isEmpty()) {say("empty","");return;}
+            var block=details(heading);
+            int index=0;
+            for (String entry:entries) block.add(Integer.toString(++index),entry);
+            show(block);
         }
         <T> void sensitive(UUID subject,CompletionStage<T> result,Consumer<T> show) {
             auditSubject=subject;

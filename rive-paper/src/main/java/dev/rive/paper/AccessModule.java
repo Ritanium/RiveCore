@@ -19,6 +19,8 @@ import static dev.rive.common.Inputs.*;
 final class AccessModule implements Listener {
     private final RiveCore app;
     private final Access store;
+    private final Envelope proxyKey;
+    private long sequence;
     private final Map<UUID,Account> cache = new HashMap<>();
     private final Map<UUID,Policy> active = new HashMap<>();
     private final Map<UUID,PermissionAttachment> attachments = new HashMap<>();
@@ -35,6 +37,17 @@ final class AccessModule implements Listener {
         this.app = app;
         requests=new PermissionRefreshes(app::main);
         store = app.access;
+        String secret=System.getenv("RIVE_PROXY_PERMISSION_KEY");
+        proxyKey=secret==null?null:new Envelope(secret);
+        if (proxyKey!=null) {
+            Bukkit.getMessenger().registerOutgoingPluginChannel(app,ProxyPermissions.CHANNEL);
+            Bukkit.getScheduler().runTaskTimer(app,()->{
+                if (app.ready) for (var player:Bukkit.getOnlinePlayers()) {
+                    var policy=active.get(player.getUniqueId());
+                    if (policy!=null) publish(player,policy);
+                }
+            },200,200);
+        }
         var ranks = app.cfg.load("ranks");
         var section = Objects.requireNonNull(ranks.getConfigurationSection("weights"));
         section.getKeys(false).forEach(k -> weights.put(k,section.getInt(k)));
@@ -56,7 +69,7 @@ final class AccessModule implements Listener {
                             .filter(track->c.can(track.permission())).map(RankTrack::id).toList():List.of());
         r.add("permissions","rank","rank.manage","<action> [name] [value]",this::rank,
                 this::rankOptions);
-        r.add("permissions","permission","permission.manage","<user|group|search|verbose|tree|editor|import|export|menu> [target] [operation] [node] [value] [duration] [key=value...]",
+        r.add("permissions","permission","permission.manage","<user|group|proxy|search|verbose|tree|editor|import|export|menu> [target] [operation] [node] [value] [duration] [key=value...]",
                 this::permission,this::ruleOptions);
         for (var label : List.of("ogrant","grant","grants","ungrant","grantinfo"))
             r.add("permissions",label,"grant.manage",switch (label) {
@@ -104,12 +117,18 @@ final class AccessModule implements Listener {
         if (n==4) return List.of("scope="+app.db.server(),"delay=1h");
         return n==5 && c.args[3].startsWith("scope=")?List.of("delay=1h"):List.of();
     }
+    private Collection<String> ruleNodes() {
+        var nodes=app.routes.nodes();
+        nodes.addAll(ProxyPermissions.NODES);
+        nodes.add("velocity.command.*");
+        return nodes;
+    }
     private Collection<String> ruleOptions(Routes.Call c) {
         int n=c.args.length;
         if (n<=1) return app.routes.guide.actions(c);
         var args=c.args;
         String op=args[0];
-        if (op.equals("search")) return n==2?app.routes.nodes():List.of();
+        if (op.equals("search")) return n==2?ruleNodes():List.of();
         if (op.equals("menu")) {
             if (n==2) return List.of("user","group");
             if (n!=3) return List.of();
@@ -120,7 +139,7 @@ final class AccessModule implements Listener {
         if (n==3) return op.equals("group")?List.of("info","set","settemp","unset"):List.of("info","check","set","settemp","unset");
         String action=args[2];
         if (!Set.of("check","set","settemp","unset").contains(action)) return List.of();
-        if (n==4) return app.routes.nodes();
+        if (n==4) return ruleNodes();
         if (n==5 && action.startsWith("set")) return Suggestions.BOOL;
         if (n==6 && action.equals("settemp")) return Suggestions.TIMES;
         var options=new ArrayList<String>();
@@ -129,6 +148,7 @@ final class AccessModule implements Listener {
             Bukkit.getWorlds().forEach(w->options.add("world="+w.getName()));
         return options;
     }
+    boolean proxyEnabled() {return proxyKey!=null;}
     Graph snapshot() {return graph;}
     Set<String> ranks() { return graph==null ? Set.of() : graph.ranks().keySet(); }
     CompletableFuture<Void> init() { return store.seed(weights,defaults).thenAccept(g -> graph=g); }
@@ -173,8 +193,12 @@ final class AccessModule implements Listener {
         if (policy==null) return false;
         if (policy.expires()<=System.currentTimeMillis()) policy=cache.get(id).at(context(p),System.currentTimeMillis());
         var result = policy.check(node);
-        if (verbose.contains(id)) p.sendMessage(app.cfg.text("line",node+" "+result));
+        if (verbose.contains(id)) p.sendMessage(app.cfg.text("details-field",node,Details.title(result.value().name())));
         return result.allowed();
+    }
+    private void publish(Player player,Policy policy) {
+        var message=ProxyPermissions.snapshot(app.db.server(),player.getUniqueId(),policy,++sequence,System.currentTimeMillis());
+        player.sendPluginMessage(app,ProxyPermissions.CHANNEL,proxyKey.sign(message).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
     private void apply(Player p) {
         var id = p.getUniqueId();
@@ -182,6 +206,7 @@ final class AccessModule implements Listener {
         if (account==null) return;
         var policy = account.at(context(p),System.currentTimeMillis());
         boolean joined=active.put(id,policy)==null;
+        if (proxyKey!=null) publish(p,policy);
         var desired=policy.expandPermissions(()->Stream.concat(app.routes.nodes().stream(),
                 Bukkit.getPluginManager().getPermissions().stream().map(Permission::getName)));
         var attachment=attachments.get(id);
@@ -238,33 +263,55 @@ final class AccessModule implements Listener {
                         action -> m.input(c,"input",v -> {
                             String value=text(v);
                             m.confirm(c,action+" "+id+" "+value,()->
-                                    c.await(store.edit(c.actor(),action,id,value),g->c.say("rank-"+action,id,value)));
+                                    c.await(store.edit(c.actor(),action,id,value),g->rankChanged(c,action,id,value)));
                         }))));
             m.show(c,"ranks",choices);
             return;
         }
         if (!OPERATIONS.contains(op)) throw new IllegalArgumentException("usage");
-        if (op.equals("list")) { c.say("rank-list",String.join(", ",new TreeSet<>(ranks())));return; }
+        if (op.equals("list")) { c.say("ranks-available",Texts.highlight(new TreeSet<>(ranks())));return; }
         String name = name(c.arg(1));
         if (op.equals("info")) {
             var rank=graph.get(name);
-            c.say("rank-info",rank.displayName(),rank.id());
-            c.say("rank-weight",rank.weight(),rank.color());
-            c.say("rank-decorations",rank.prefix(),rank.suffix());
-            c.say("rank-parents",String.join(", ",graph.parents().getOrDefault(name,Set.of())));
-            if (!rank.metadata().isEmpty()) c.say("rank-meta",rank.metadata());
+            var info=c.details("Rank details").add("Rank",rank.displayName()).add("ID",rank.id()).add("Weight",rank.weight())
+                    .add("Name color",rank.color()).add("Prefix",rank.prefix().isBlank()?"None":Texts.prefix(rank.prefix()))
+                    .add("Suffix",rank.suffix().isBlank()?"None":Texts.prefix(rank.suffix()));
+            var parents=new TreeSet<>(graph.parents().getOrDefault(name,Set.of()));
+            info.add("Inherits",parents.isEmpty()?"None":String.join(", ",parents));
+            new TreeMap<>(rank.metadata()).forEach((key,value)->info.add(Details.title(key),value));
+            c.show(info);
             return;
         }
         String input = List.of("create","delete").contains(op) ? "" : c.tail(2);
-        c.await(store.edit(c.actor(),op,name,input),g -> c.say("rank-"+op,name,input));
+        c.await(store.edit(c.actor(),op,name,input),g -> rankChanged(c,op,name,input));
+    }
+    private void rankChanged(Routes.Call c,String action,String id,String value) {
+        Object detail=switch(action) {
+            case "setprefix","setsuffix" -> net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
+                    .deserialize(Texts.markup(value));
+            case "sethidden","setstaff","setdonor" -> value.equals("true")?"yes":"no";
+            default -> value;
+        };
+        c.say("rank-"+action,id,detail);
     }
     private void permission(Routes.Call c) {
         switch (c.arg(0)) {
             case "menu" -> new PermissionMenus(app,c).open();
             case "editor" -> app.integrations.editor(c);
             case "import","export" -> app.transfers.run(c);
-            case "tree" -> c.line(graph.parents());
-            case "search" -> c.sensitive(null,store.search(node(c.arg(1))),c::line);
+            case "proxy" -> {
+                if (c.args.length!=1) throw new IllegalArgumentException("usage");
+                var info=c.details("Velocity permissions").add("This backend",proxyEnabled()?"Sending permissions":"Disabled")
+                        .add("All built-in player commands","velocity.command.*");
+                for (String node:ProxyPermissions.NODES) info.add(ProxyPermissions.command(node),node);
+                c.show(info);
+            }
+            case "tree" -> {
+                var tree=c.details("Rank inheritance");
+                graph.parents().forEach((rank,parents)->tree.add(rank,parents.isEmpty()?"No parents":String.join(", ",new TreeSet<>(parents))));
+                c.show(tree);
+            }
+            case "search" -> c.sensitive(null,store.search(node(c.arg(1))),rows->describeRules(c,rows));
             case "verbose" -> {
                 var id = c.player().getUniqueId();
                 if (!verbose.add(id)) verbose.remove(id);
@@ -278,10 +325,13 @@ final class AccessModule implements Listener {
     private void edit(Routes.Call c,String kind,String id) {
         String op = c.arg(2);
         if (op.equals("info")) {
-            if (kind.equals("rank")) c.line(graph.rules().stream().filter(r -> r.owner().equals(id)).toList());
+            if (kind.equals("rank")) describeRules(c,graph.rules().stream().filter(r -> r.owner().equals(id)).toList());
             else {
                 var uid=UUID.fromString(id);
-                c.sensitive(uid,store.account(uid),a->c.line(a.direct()+" "+a.grants()));
+                c.sensitive(uid,store.account(uid),a->{
+                    if (!a.direct().isEmpty() || a.grants().isEmpty()) describeRules(c,a.direct());
+                    if (!a.grants().isEmpty()) describeGrants(c,a.grants());
+                });
             }
             return;
         }
@@ -291,8 +341,9 @@ final class AccessModule implements Listener {
             var p = Bukkit.getPlayer(uid);
             var ctx = new HashMap<>(p==null ? Map.of("server",app.db.server()) : context(p));
             ctx.putAll(contexts(Arrays.copyOfRange(c.args,4,c.args.length)));
-            c.sensitive(uid,store.check(uid,key,ctx),result->c.say("permission-result",key,
-                    result.value()+(result.pattern().isEmpty()?"":" • "+result.pattern()+" • "+result.source())));
+            c.sensitive(uid,store.check(uid,key,ctx),result->c.show(c.details("Permission check").add("Permission",key)
+                    .add("Decision",Details.title(result.value().name())).add("Context",Details.pairs(ctx))
+                    .add("Matched rule",result.pattern()).add("Source",uid.toString().equals(result.source())?"Direct":result.source())));
             return;
         }
         Boolean value = switch (op) {
@@ -302,9 +353,14 @@ final class AccessModule implements Listener {
         };
         long expiry = op.equals("settemp") ? until(c.arg(5),System.currentTimeMillis()) : Long.MAX_VALUE;
         int start = value==null ? 4 : op.equals("settemp") ? 6 : 5;
-        c.await(store.set(c.actor(),kind,id,key,value,contexts(Arrays.copyOfRange(c.args,start,c.args.length)),expiry),
-                result -> c.say("rule-"+op,result+(value==null?"":" = "+value),
-                        kind.equals("rank")?id:app.identity.name(UUID.fromString(id))));
+        var context=contexts(Arrays.copyOfRange(c.args,start,c.args.length));
+        c.await(store.set(c.actor(),kind,id,key,value,context,expiry),result->{
+            String state=value==null?"remove":value?"allow":"deny";
+            String description=result+(context.isEmpty()?"":" ("+Details.pairs(context)+")")
+                    +(op.equals("settemp")?" until "+Details.time(expiry):"");
+            if (kind.equals("rank")) c.say("permission-"+state,id,description);
+            else c.about("permission-"+state,UUID.fromString(id),c.arg(1),description);
+        });
     }
     private void move(Routes.Call c) {
         var track=tracks.get(name(c.arg(1)));
@@ -341,21 +397,39 @@ final class AccessModule implements Listener {
                     menu.confirm(c,id+" "+rank+" "+duration+" "+scope+" "+reason,()->{
                         requireGrant(c,rank);
                         long start=System.currentTimeMillis();
-                        c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,reason),grant->c.say("granted",rank+" • "+grant,app.identity.name(id)));
+                        c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,reason),grant->c.about("rank-granted",id,c.arg(0),rank+" (grant ID: "+grant+")"));
                     });
                 });
             });
         });
     }
+    private void describeRules(Routes.Call c,List<Rule> rows) {
+        if (rows.isEmpty()) {c.say("empty","");return;}
+        c.resolveNames(rows.stream().map(Rule::owner).toList(),name->{
+            var order=Comparator.comparing(Rule::owner).thenComparing(Rule::pattern).thenComparing(r->encode(r.context()));
+            rows.stream().sorted(order).forEach(rule->c.show(c.details("Permission rule")
+                    .add("Holder",name.apply(rule.owner())).add("Permission",rule.pattern())
+                    .add("Decision",rule.allow()?"Allow":"Deny").add("Context",Details.pairs(rule.context()))
+                    .add("Expires",Details.time(rule.expiry()))));
+        });
+    }
     private void describeGrants(Routes.Call c,List<Grant> rows) {
         if (rows.isEmpty()) {c.say("empty","");return;}
-        long now=System.currentTimeMillis();
-        for (var grant:rows) {
-            String expiry=grant.ends()==Long.MAX_VALUE?app.menus.label("permission-card.permanent"):
-                    java.time.Instant.ofEpochMilli(grant.ends()).toString();
-            c.say("grant-record",grant.rank()+" • "+grant.status(now)+" • "+grant.scope()+" • "+expiry,
-                    grant.id()+" • "+grant.player()+" • "+grant.issuer()+" • "+grant.reason());
-        }
+        var ids=new HashSet<String>();
+        for (var row:rows) Collections.addAll(ids,row.player().toString(),row.issuer(),row.revokedBy());
+        c.resolveNames(ids,name->{
+            long now=System.currentTimeMillis();
+            for (var grant:rows) {
+                var info=c.details("Rank grant").add("Grant ID",grant.id()).add("Rank",grant.rank())
+                        .add("Player",name.apply(grant.player().toString())).add("Granted by",name.apply(grant.issuer()))
+                        .add("Reason",grant.reason()).add("Status",Details.title(grant.status(now)))
+                        .add("Scope",Details.scope(grant.scope())).add("Starts",Details.time(grant.starts()))
+                        .add("Expires",Details.time(grant.ends()));
+                if (grant.revokedAt()>0) info.add("Revoked by",name.apply(grant.revokedBy()))
+                        .add("Revoked",Details.time(grant.revokedAt()));
+                c.show(info);
+            }
+        });
     }
     private void grant(Routes.Call c) {
         if (c.label().equals("grant") && c.args.length==1) {
@@ -371,7 +445,7 @@ final class AccessModule implements Listener {
         c.await(app.profiles.resolve(c.arg(0)),id -> {
             switch (c.label()) {
                 case "grants" -> c.sensitive(id,store.grants(id,false),rows->describeGrants(c,rows));
-                case "ungrant" -> c.await(store.revoke(c.actor(),id,UUID.fromString(c.arg(1)),c.args.length>2?c.tail(2):"ungrant"),v->c.say("revoked-grant",c.arg(1),app.identity.name(id)));
+                case "ungrant" -> c.await(store.revoke(c.actor(),id,UUID.fromString(c.arg(1)),c.args.length>2?c.tail(2):"ungrant"),v->c.about("rank-revoked",id,c.arg(0),c.arg(1)));
                 default -> {
                     String rank = name(c.arg(1));
                     String duration = c.arg(2);
@@ -380,7 +454,7 @@ final class AccessModule implements Listener {
                     int pos = 3;
                     if (c.arg(pos).startsWith("scope=")) scope = c.arg(pos++).substring(6);
                     if (c.arg(pos).startsWith("delay=")) start = until(c.arg(pos++).substring(6),start);
-                    c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,c.tail(pos)),grant->c.say("granted",rank+" • "+grant,app.identity.name(id)));
+                    c.await(store.issue(c.actor(),id,rank,start,until(duration,start),scope,c.tail(pos)),grant->c.about("rank-granted",id,c.arg(0),rank+" (grant ID: "+grant+")"));
                 }
             }
         });

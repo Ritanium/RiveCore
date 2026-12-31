@@ -2,6 +2,13 @@
 
 **Verified through Phase 9 follow-up · verified installation bundle. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
+## Velocity permissions and command output
+
+- Added the opt-in [Velocity permission bridge](docs/Permissions.md#velocity-permissions), `/permission proxy`, node completion and the generated command reference. With a dedicated shared `RIVE_PROXY_PERMISSION_KEY`, Paper sends eight signed, short-lived decisions from its existing policy. Velocity verifies the current backend and player. No SQL credentials on the proxy. No OP grants, schema changes, live deployments or restarts.
+- Replaced generic row and collection output across Paper with ordered gold, yellow and green fields. Updated action feedback, status, diagnostics, module list, profiles, audit, reports, moderation, grants, economy, utility commands and staff channels. Player names follow the last prefix color unless the player has an authorized name-color override. The new message templates fall back to bundled English. See [operator notes](docs/Operations.md#command-messages-and-name-colors).
+- Java 25 Gradle build passed with 182 tests and zero skips. Package and checksum checks, Paper setup and revocation smoke, two-client message checks, staff duty statistics, playtime and the private Paper-to-Velocity permission test passed. The latter exercised a scoped wildcard, exact denial, removal and temporary expiry through `/velocity info`. Signed chat name and literal-message handling have unit coverage. Cross-server Redis chat and switching between two permission-enabled backends still need a live regression. Third-party proxy permissions remain with their existing provider.
+- Next, run the shared-SQL test below with the bridge enabled on both backends. Include a scoped `velocity.command.info` grant and verify a backend switch drops the previous decision immediately.
+
 ## Command messages and completion
 
 - Added the RiveMC prefix, red usage and error feedback, green action-specific results, paged permission-filtered help, rank-aware names, staff tool lore, and command-specific suggestions. Typed player content stays literal. Help links suggest commands and only navigation buttons switch pages. Teleport buttons carry the request ID. Mail deletion requires a 30-second confirmation and only removes messages through the original cutoff.

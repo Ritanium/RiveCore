@@ -130,8 +130,12 @@ final class RemoteActions {
         c.await(store.result(entry.request),result->{
             if (!permitted(c,action)) return;
             if (result.isEmpty()) c.say("remote-no-result",id);
-            else if (action==Action.CLEARCHAT) c.say("remote-cleared",peer+" • "+result.get());
-            else c.say("remote-result",peer+" • "+action.label()+" • "+result.get());
+            else if (action==Action.CLEARCHAT) c.say("remote-chat-cleared",peer,result.get());
+            else c.show(c.details("Remote server").add("Server",peer).add(switch(action) {
+                case TPS -> "TPS (1, 5, 15 minutes)";
+                case MSPT -> "Average tick time (ms)";
+                default -> "Server version";
+            },result.get()));
         });
     }
 }

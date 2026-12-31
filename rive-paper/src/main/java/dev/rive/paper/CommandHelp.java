@@ -46,8 +46,12 @@ final class CommandHelp {
         cfg=app.cfg.load("help");
         size=Math.clamp(cfg.getInt("page-size",7),1,12);
         bar=MiniMessage.miniMessage().deserialize(Texts.markup(cfg.getString("line"," &6&l&m----------&r")));
-        for (String key:Objects.requireNonNull(cfg.getConfigurationSection("groups")).getKeys(false))
-            groups.put(key,cfg.getStringList("groups."+key+".entries").stream().map(s->Row.parse(key,s)).toList());
+        for (String key:Objects.requireNonNull(cfg.getConfigurationSection("groups")).getKeys(false)) {
+            var rows=cfg.getStringList("groups."+key+".entries");
+            if (key.equals("permission") && rows.stream().noneMatch(row->row.startsWith("proxy ")))
+                rows.add(0,"proxy | List Velocity permissions");
+            groups.put(key,rows.stream().map(s->Row.parse(key,s)).toList());
+        }
     }
 
     private static String key(String label) {return label.equals("tags")?"tag":label;}

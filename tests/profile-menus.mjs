@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import path from 'node:path'
 import {setTimeout as pause} from 'node:timers/promises'
-import {promisify} from 'node:util'
+import {promisify,stripVTControlCharacters} from 'node:util'
 import {connect} from './client.mjs'
 import {paperFixture,profileClientLimit} from './paper-fixture.mjs'
 
@@ -40,7 +40,7 @@ async function add({name},index=clients.length) {
   let ready=false
   const entry={name}
   entry.client=connect(name,{joined:()=>{ready=true},message:text=>{
-    if (text.includes('schema=')) entry.allowed=true
+    if (text.includes('Schema:')) entry.allowed=true
     if (text.includes('Access denied')) entry.allowed=false
   }})
   clients[index]=entry
@@ -56,8 +56,8 @@ async function visit({name,client}) {
   return elapsed
 }
 function diagnostics() {
-  const log=readFileSync(dir+'/server.log','utf8')
-  return Array.from(log.matchAll(/QueueStats\[workers=\d+, active=\d+, queued=(\d+), capacity=\d+, completed=\d+, rejected=(\d+)\]/g),
+  const log=stripVTControlCharacters(readFileSync(dir+'/server.log','utf8'))
+  return Array.from(log.matchAll(/Queued: (\d+)[\s\S]{0,400}?Rejected: (\d+)/g),
     m=>({queued:Number(m[1]),rejected:Number(m[2])}))
 }
 async function measureRefresh() {
@@ -67,8 +67,8 @@ async function measureRefresh() {
   const update=(target,value)=>server.stdin.write('rivecore:permission '+target+' set '+permission+' '+value+'\n')
   const commits=db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action_name='permission.rank'")
   const stats=()=>{
-    const log=readFileSync(dir+'/server.log','utf8')
-    return Array.from(log.matchAll(/RefreshStats\[batches=(\d+), accounts=(\d+), pending=(\d+), discarded=(\d+)\]/g),
+    const log=stripVTControlCharacters(readFileSync(dir+'/server.log','utf8'))
+    return Array.from(log.matchAll(/Batches: (\d+)[\s\S]{0,180}?Accounts: (\d+)[\s\S]{0,180}?Pending: (\d+)[\s\S]{0,180}?Discarded: (\d+)/g),
       m=>({batches:Number(m[1]),accounts:Number(m[2]),pending:Number(m[3]),discarded:Number(m[4])}))
   }
   async function snapshot() {

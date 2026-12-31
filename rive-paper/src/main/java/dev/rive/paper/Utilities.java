@@ -260,13 +260,20 @@ final class Utilities implements Listener {
     private void other(Routes.Call c) {
         var runtime=Runtime.getRuntime();
         switch(c.label()) {
-            case "tps" -> c.line(Arrays.toString(Bukkit.getTPS()));
-            case "mspt" -> c.line(String.format(Locale.ROOT,"%.2f ms/tick",Bukkit.getAverageTickTime()));
-            case "uptime" -> c.line(java.time.Duration.ofMillis(java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime()));
-            case "ram" -> c.line((runtime.totalMemory()-runtime.freeMemory())/1048576+" / "+runtime.maxMemory()/1048576+" MiB");
-            case "serverinfo" -> c.line(Bukkit.getVersion());
-            case "list" -> c.line(app.identity.list(Bukkit.getOnlinePlayers().stream().filter(c::visible).toList()));
-            case "near" -> perform(c,c.player(),false,() -> c.line(app.identity.list(c.player().getWorld().getNearbyPlayers(c.player().getLocation(),config.getInt("near-range"))
+            case "tps" -> {
+                double[] tps=Bukkit.getTPS();
+                var block=c.details("Ticks per second");
+                int index=0;
+                for (String window:List.of("1 minute","5 minutes","15 minutes"))
+                    block.add(window,String.format(Locale.ROOT,"%.2f",tps[index++]));
+                c.show(block);
+            }
+            case "mspt" -> c.field("Average tick time",String.format(Locale.ROOT,"%.2f ms/tick",Bukkit.getAverageTickTime()));
+            case "uptime" -> c.field("Uptime",ProfileTimes.format(java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime()));
+            case "ram" -> c.field("Memory used / limit",(runtime.totalMemory()-runtime.freeMemory())/1048576+" / "+runtime.maxMemory()/1048576+" MiB");
+            case "serverinfo" -> c.field("Server version",Bukkit.getVersion());
+            case "list" -> c.field("Online players",app.identity.list(Bukkit.getOnlinePlayers().stream().filter(c::visible).toList()));
+            case "near" -> perform(c,c.player(),false,() -> c.field("Nearby players",app.identity.list(c.player().getWorld().getNearbyPlayers(c.player().getLocation(),config.getInt("near-range"))
                     .stream().filter(p->p!=c.sender && c.visible(p)).toList())));
             case "kit","kits","createkit","deletekit" -> kit(c);
             case "afk" -> perform(c,c.player(),false,() -> {toggle(afk,c.player()); c.toggle(afk.contains(c.player().getUniqueId()));});
@@ -285,7 +292,7 @@ final class Utilities implements Listener {
                     case "list" -> {
                         var players=Bukkit.getWhitelistedPlayers();
                         c.await(app.identity.resolve(players.stream().map(OfflinePlayer::getUniqueId).toList()),names->
-                                c.line(Texts.list(players.stream().map(p->{
+                                c.field("Whitelisted players",players.isEmpty()?"None":Texts.list(players.stream().map(p->{
                                     var name=names.get(p.getUniqueId());
                                     return name==null?Component.text(Objects.toString(p.getName(),p.getUniqueId().toString())):name.display(app.identity);
                                 }).toList())));

@@ -34,7 +34,9 @@ final class MigrationCommands implements AutoCloseable {
         try {
             var operation = preview ? store.preview(format,file) : store.apply(format,file,c.arg(3));
             c.await(operation.whenComplete((v,e) -> busy.set(false)),report -> {
-                c.say(preview?"migration-summary":"migration-committed",report.counts());
+                var summary=c.details(preview?"Migration preview":"Import completed");
+                new java.util.TreeMap<>(report.counts()).forEach((key,count)->summary.add(Details.title(key),count));
+                c.show(summary);
                 report.warnings().forEach(w -> c.say("migration-warning",w));
                 report.errors().forEach(e -> c.say("migration-error",e));
                 if (preview && report.valid()) c.say("migration-ready",report.digest());

@@ -73,6 +73,19 @@ Skip this section for standalone Paper. This companion was tested with Velocity 
 4. In each backend's `network.yml`, set `velocity: true` and list the actual destinations under `servers`. Put `RiveCore-Velocity.jar` in the proxy's `plugins` directory. Set the same random `RIVE_TRANSFER_KEY` of at least 32 characters on the proxy and backends. Use a separate value from the forwarding secret.
 5. Restart the proxy and backends. Check for `RiveCore transfer channel ready` on the proxy. Grant `rivecore.command.server` to a test account on the source backend and try `/rivecore:server --menu`. See [network and Redis setup](https://github.com/Ritanium/RiveCore/blob/main/docs/Operations.md#network-redis-and-velocity) for destinations, optional Redis settings and limitations.
 
+### Proxy command permissions
+
+Install the matching Paper and Velocity JARs. Enable the Paper permissions module. Set `RIVE_PROXY_PERMISSION_KEY` to the same independent random secret of at least 32 characters on Velocity and every trusted backend. Restart them. Keep the secret separate from the transfer, Redis and forwarding keys. The permission bridge works independently of the optional transfer feature.
+
+Check for `RiveCore proxy permissions ready` on Velocity. Run `rivecore:permission proxy` in the Paper console to see the supported nodes and whether that backend is sending updates. Test with one verified account, using its UUID in place of the placeholder.
+
+```text
+rivecore:permission user <uuid> set velocity.command.info true
+rivecore:permission user <uuid> check velocity.command.info
+```
+
+Try `/velocity info` in game. Remove the test with `rivecore:permission user <uuid> unset velocity.command.info`. Only trusted administrators should receive `velocity.command.*`, which includes moving other players, reloading the proxy and creating sensitive heap dumps. See [proxy permissions](https://github.com/Ritanium/RiveCore/blob/main/docs/Permissions.md#velocity-permissions).
+
 ## 4. Optional web panel
 
 Use the same remote SQL database as Paper. Keep the panel private. The default listener is `127.0.0.1:8443`.

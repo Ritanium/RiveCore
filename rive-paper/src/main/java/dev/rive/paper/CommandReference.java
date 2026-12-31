@@ -29,6 +29,8 @@ final class CommandReference {
         permissions.computeIfAbsent(key,k->new TreeSet<>()).add(purpose);
     }
     CommandReference() {
+        for (String node:dev.rive.common.ProxyPermissions.NODES)
+            permission(node,"Velocity bridge "+dev.rive.common.ProxyPermissions.command(node));
         permission("rivecore.admin.status","/rivecore status, diagnostics, debug");
         permission("rivecore.admin.reload","/rivecore reload");
         permission("rivecore.admin.editor","Open a configured web editor");

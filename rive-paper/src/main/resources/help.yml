@@ -249,6 +249,7 @@ groups:
   permission:
     title: 'Permissions'
     entries:
+      - 'proxy | List Velocity permissions'
       - 'menu [user|group] [target] | Open the browser'
       - 'user <player> info | List direct rules'
       - 'group <rank> info | Inspect rank rules'

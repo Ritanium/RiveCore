@@ -15,19 +15,29 @@ final class CoreCommands {
             switch (c.opt(0,"help")) {
                 case "migrate","import","export" -> app.transfers.run(c);
                 case "editor" -> app.integrations.editor(c);
-                case "version" -> c.line(app.getPluginMeta().getVersion());
-                case "modules" -> c.line(app.cfg.modules.getKeys(false).stream().filter(app.cfg::enabled).toList());
+                case "version" -> c.say("version-info",app.getPluginMeta().getVersion());
+                case "modules" -> c.say("modules-active",Texts.highlight(java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of("core"),app.cfg.modules.getKeys(false).stream().filter(app.cfg::enabled))
+                        .distinct().sorted().map(Details::title).toList()));
                 case "status", "diagnostics", "debug" -> {
                     c.require("rivecore.admin.status");
                     if (!"status".equals(c.arg(0))) {
-                        c.line(app.db.queueStats());
-                        if (app.permissions!=null) c.line(app.permissions.refreshStats());
+                        var q=app.db.queueStats();
+                        c.show(c.details("Database workers").add("Workers",q.workers()).add("Active",q.active())
+                                .add("Queued",q.queued()).add("Capacity",q.capacity())
+                                .add("Completed",q.completed()).add("Rejected",q.rejected()));
+                        if (app.permissions!=null) {
+                            var stats=app.permissions.refreshStats();
+                            c.show(c.details("Permission refresh").add("Batches",stats.batches())
+                                    .add("Accounts",stats.accounts()).add("Pending",stats.pending()).add("Discarded",stats.discarded()));
+                        }
                     }
                     c.await(app.db.read(tx -> tx.first("SELECT MAX(version_no) FROM schema_versions",r -> r.getInt(1))),
                             version -> {
                                 c.require("rivecore.admin.status");
-                                c.line(Map.of("server",app.db.server(),"schema",version.orElseThrow(),
-                                        "paper",Bukkit.getMinecraftVersion(),"driver",app.cfg.settings.driver()));
+                                c.show(c.details("RiveCore status").add("Server",app.db.server()).add("Schema",version.orElseThrow())
+                                        .add("Driver",app.cfg.settings.driver()).add("Paper",Bukkit.getMinecraftVersion())
+                                        .add("Proxy permissions",app.permissions!=null && app.permissions.proxyEnabled()?"Sending":"Disabled"));
                             });
                 }
                 case "reload" -> {
@@ -69,11 +79,14 @@ final class CoreCommands {
                         c.await(app.identity.resolve(record.id(),record.name()),who->{
                             if (online!=null && !c.visible(online)) throw new IllegalArgumentException("unknown");
                             if (self==null || !self.getUniqueId().equals(record.id())) c.require(c.entry.node()+".others");
-                            c.say("profile-"+name,who.display(app.identity),switch(name) {
-                                case "seen" -> java.time.Instant.ofEpochMilli(record.lastSeen());
-                                case "playtime" -> java.time.Duration.ofMillis(times.totalMillis());
-                                default -> record.id()+" • "+times.total();
-                            });
+                            var player=who.display(app.identity);
+                            switch(name) {
+                                case "seen" -> c.say("profile-seen",player,Details.time(record.lastSeen()));
+                                case "playtime" -> c.say("profile-playtime",player,Details.duration(times.totalMillis()));
+                                default -> c.show(c.details("Player profile").add("Player",player).add("UUID",record.id())
+                                        .add("First joined",Details.time(record.firstJoin())).add("Last seen",Details.time(record.lastSeen()))
+                                        .add("Playtime",times.total()).add("Current session",online==null?null:times.session()));
+                            }
                         });
                     });
                 });
@@ -141,8 +154,9 @@ final class CoreCommands {
                     var actor=actors.containsKey(row.actor())?names.get(actors.get(row.actor())):null;
                     // Keep the name recorded at the time of the event, even after a rename.
                     var author=Identity.formatted(actor==null?null:actor.rank(),row.actorName());
-                    c.say("audit-entry",author,java.time.Instant.ofEpochMilli(row.timestamp())+" • "+row.action()+" • "+
-                            row.target()+" • "+row.server()+" • "+row.outcome()+" • "+row.correlation());
+                    c.show(c.details("Audit entry").add("Time",Details.time(row.timestamp())).add("Staff",author)
+                            .add("Action",Details.title(row.action())).add("Target",row.target()).add("Server",row.server())
+                            .add("Outcome",Details.title(row.outcome())).add("Reference",row.correlation()));
                 }
             });
         });

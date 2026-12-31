@@ -1,6 +1,7 @@
 package dev.rive.common;
 
 import dev.rive.common.Policy.*;
+import dev.rive.api.PermissionService.Decision;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,6 +12,29 @@ class PolicyTest {
     Map<String,Rank> ranks=Map.of("default",rank("default",0),"mod",rank("mod",50),"staff",rank("staff",20));
     Map<String,String> ctx=Map.of("world","spawn","server","hub");
     Grant grant=new Grant(UUID.randomUUID(),user,"mod","console","test",1,10,100,"hub","",0);
+    @Test void signedProxyDecisionsAreScopedAndBounded() {
+        var graph=new Graph(ranks,Map.of("mod",Set.of("staff")),List.of(
+                new Rule("staff","velocity.command.*",true,Map.of("server","hub"),1000)));
+        var account=new Account(user,graph,List.of(new Rule("user","velocity.command.heap",false,Map.of(),50)),List.of(grant));
+        var frame=ProxyPermissions.snapshot("hub",user,account.at(ctx,10),1,10);
+        var signer=new Envelope("12345678".repeat(4));
+        var signed=signer.sign(frame);
+        var verified=signer.verify(signed,11).orElseThrow();
+        assertTrue(signer.verify(signed,11).isEmpty());
+        assertTrue(ProxyPermissions.parse(verified,"other",user,11).isEmpty());
+        assertTrue(ProxyPermissions.parse(verified,"hub",UUID.randomUUID(),11).isEmpty());
+        var policy=ProxyPermissions.parse(verified,"hub",user,11).orElseThrow();
+        assertEquals(50,policy.expires());
+        assertEquals(Decision.ALLOW,policy.check("velocity.command.send",49));
+        assertEquals(Decision.DENY,policy.check("velocity.command.heap",49));
+        assertEquals(Decision.UNSET,policy.check("other.command.send",49));
+        assertEquals(Decision.DENY,policy.check("velocity.command.send",50));
+        assertTrue(ProxyPermissions.parse(verified,"hub",user,50).isEmpty());
+        var empty=ProxyPermissions.snapshot("hub",user,account.at(ctx,2000),2,2000);
+        var lease=ProxyPermissions.parse(empty,"hub",user,2000).orElseThrow();
+        assertEquals(Decision.UNSET,lease.check("velocity.command.send",2000));
+        assertEquals(2000+ProxyPermissions.LIFETIME,lease.expires());
+    }
     @Test void precedence() {
         var graph=new Graph(ranks,Map.of("mod",Set.of("staff")),List.of(
                 new Rule("staff","tool.*",true,Map.of(),1000),

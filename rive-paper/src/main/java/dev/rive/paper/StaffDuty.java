@@ -38,7 +38,8 @@ final class StaffDuty {
             // Visibility and duty ownership can change while waiting for the read audit to commit.
             boolean live=session!=null && session.equals(visibleSession(call,id));
             long millis=live?stats.dutyMillis(System.currentTimeMillis()):stats.completedMillis();
-            call.line(Map.of("duty_ms",millis,"reports",stats.reports(),"punishments",stats.punishments()));
+            call.show(call.details("Staff statistics").add("Time on duty",Details.duration(millis))
+                    .add("Reports",stats.reports()).add("Punishments",stats.punishments()));
         });
     }
 

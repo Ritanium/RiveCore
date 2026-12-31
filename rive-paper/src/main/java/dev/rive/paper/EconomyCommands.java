@@ -50,7 +50,18 @@ final class EconomyCommands {
                 });
             });
         },c->units.keySet());
-        r.add("economy","transactions","[player]",c -> target(c,0,id -> c.account(id,ledger.history(id,0),rows->rows.forEach(c::line))));
+        r.add("economy","transactions","[player]",c -> target(c,0,id -> c.account(id,ledger.history(id,0),rows->{
+            if (rows.isEmpty()) {c.say("empty","");return;}
+            var ids=new HashSet<String>();
+            for (var row:rows) Collections.addAll(ids,row.from().toString(),row.to().toString());
+            c.resolveNames(ids,name->{
+                if (!(c.sender instanceof Player viewer) || !viewer.getUniqueId().equals(id)) c.require(c.entry.node()+".others");
+                for (var row:rows) c.show(c.details("Transaction").add("Action",Details.title(row.action()))
+                        .add("Amount",Ledger.format(row.amount())+" "+row.currency())
+                        .add("From",name.apply(row.from().toString())).add("To",name.apply(row.to().toString()))
+                        .add("Date",Details.time(row.time())).add("Transaction ID",row.id()));
+            });
+        })));
         r.add("economy","eco","economy.admin","<give|take|set|reset> <player> [amount] [currency]",c -> {
             boolean reset=c.arg(0).equals("reset");
             c.await(app.profiles.resolve(c.arg(1)),id->c.await(ledger.adjust(c.actor(),id,c.arg(0),

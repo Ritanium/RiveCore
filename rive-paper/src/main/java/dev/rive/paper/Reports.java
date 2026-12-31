@@ -40,9 +40,11 @@ final class Reports {
         routes.add("reports","tickets","",c->c.await(tickets.history(c.actor()),rows->{
             if (rows.isEmpty()) c.say("empty","");
             for (var t:rows) {
-                var title=t.id()+" • "+t.category()+" • "+t.reason();
-                if (t.resolved()>0) c.say("ticket-closed",title+" • "+t.resolution());
-                else c.say(t.assignee().isEmpty()?"ticket-open":"ticket-claimed",title);
+                var ticket=c.details("Your ticket").add("Ticket ID",t.id()).add("Status",status(t))
+                        .add("Category",Details.title(t.category())).add("Reason",t.reason())
+                        .add("Submitted",Details.time(t.created()));
+                if (t.resolved()>0) ticket.add("Resolution",t.resolution());
+                c.show(ticket);
             }
         }));
         routes.add("reports","reports","command.reports","[closed] [page]",this::queue,c->c.args.length<=1?List.of("closed","1"):c.args[0].equals("closed")?List.of("1"):List.of());
@@ -50,7 +52,7 @@ final class Reports {
             var id=id(c);
             c.sensitive(id,tickets.report(id),t->{
                 var report=t.orElseThrow();
-                c.line(report);
+                describe(c,List.of(report));
                 if (archive!=null && app.routes.enabled("chatlog") && report.evidence().startsWith("chat:") && c.can(chatPermission()))
                     c.await(archive.evidence(report),text->{
                         c.require(chatPermission());
@@ -84,12 +86,31 @@ final class Reports {
         String key=closed?"reports-closed":"reports";
         c.sensitiveMenu(key,null,closed?tickets.closed(offset):tickets.open(offset),rows->{
             if (rows.isEmpty()) {c.say("empty","");return;}
-            if (!(c.sender instanceof Player p)) {rows.forEach(c::line);return;}
+            if (!(c.sender instanceof Player p)) {describe(c,rows);return;}
             var buttons=rows.stream().map(t->new Menus.Button(
                     "P"+t.priority()+" • "+t.server()+" • "+t.category()+" • "+t.reason(),
                     closed?Material.WRITTEN_BOOK:t.assignee().isEmpty()?Material.PAPER:Material.WRITABLE_BOOK,
                     ()->actions(c,p,t))).toList();
             app.menus.show(c,key,buttons);
+        });
+    }
+    private static String status(Report report) {
+        return report.resolved()>0?"Resolved":report.assignee().isEmpty()?"Open":"Assigned";
+    }
+    private void describe(Routes.Call c,List<Report> rows) {
+        var ids=new HashSet<String>();
+        for (var t:rows) Collections.addAll(ids,t.creator(),t.assignee(),t.target());
+        c.resolveNames(ids,name->{
+            for (var t:rows) {
+                var block=c.details("Report details").add("Report ID",t.id()).add("Status",status(t))
+                        .add("Priority",t.priority()).add("Category",Details.title(t.category()))
+                        .add("Reported by",name.apply(t.creator())).add("Reported player",name.apply(t.target()))
+                        .add("Server",t.server()).add("Submitted",Details.time(t.created())).add("Reason",t.reason())
+                        .add("Assigned to",t.assignee().isEmpty()?"Unassigned":name.apply(t.assignee()));
+                if (t.evidence().startsWith("https://")) block.add("Evidence",t.evidence());
+                if (t.resolved()>0) block.add("Resolved",Details.time(t.resolved())).add("Resolution",t.resolution());
+                c.show(block);
+            }
         });
     }
     private static boolean involved(Report ticket,String id) {

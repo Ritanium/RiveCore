@@ -33,7 +33,7 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         return online.isEmpty()?app.cfg.fragment("empty",""):Texts.list(online.stream().map(this::name).toList());
     }
     static Component formatted(Rank rank,String name) {
-        return rank==null?Component.text(name):Component.empty().append(Texts.prefix(rank.prefix())).append(Component.text(name));
+        return rank==null?Component.text(name):Component.empty().append(Texts.prefix(rank.prefix())).append(Component.text(name,Texts.nameColor(rank.prefix(),rank.color())));
     }
     record Named(UUID id,String username,Rank rank) {
         Component display(Identity identity) {
@@ -169,7 +169,17 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
             tx.update("INSERT INTO player_settings VALUES (?,?,?)",id,key,value);
             return Map.of(key,value);
         }).thenAccept(values->publish(p,id,values)));
-        c.await(write,ok->c.say("preference",key,prefs.getOrDefault(id,Map.of()).getOrDefault(key,"")));
+        c.await(write,ok->c.say("preference",switch(key) {
+            case "namecolor" -> "name color";
+            case "chatcolor" -> "chat color";
+            case "below-name" -> "below-name display";
+            case "tablist" -> "player list";
+            default -> key;
+        },preferenceText(key,prefs.getOrDefault(id,Map.of()).getOrDefault(key,""))));
+    }
+    private String preferenceText(String key,String value) {
+        if (DisplayLayout.Options.KEYS.contains(key)) return Boolean.parseBoolean(value)?"on":"off";
+        return value;
     }
     // Schedule the cache update before releasing the next operation, even across a fast reconnect.
     private void publish(Player p,UUID id,Map<String,String> values) {
@@ -196,9 +206,6 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         return visible(id).map(v->net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(v.tag())).filter(value->!value.isBlank());
     }
-    private TextColor color(String key) {
-        return key.startsWith("#")?TextColor.fromHexString(key):NamedTextColor.NAMES.value(key);
-    }
     void refresh(Player p) {
         var id=p.getUniqueId();
         var values=prefs.getOrDefault(id,Map.of());
@@ -212,12 +219,11 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
         var tag=tags.get(values.getOrDefault("tag","off"),permission->app.routes.allowed(p,permission));
         var mm=MiniMessage.miniMessage();
         String color=app.routes.available(p,"namecolor")?values.getOrDefault("namecolor","off"):"off";
-        if (color.equals("off")) color=rank.color();
-        var component=Component.text(nick,color(color));
+        var component=Component.text(nick,color.equals("off")?Texts.nameColor(rank.prefix(),rank.color()):Texts.color(color));
         String effect=values.getOrDefault("effect","off");
         View view=new View(nick,rank,Texts.prefix(rank.prefix()),mm.deserialize(Texts.markup(rank.suffix())),component,
                 tag==null?Component.empty():tag.display(),
-                app.routes.available(p,"chatcolor")?color(values.getOrDefault("chatcolor","off")):null,
+                app.routes.available(p,"chatcolor")?Texts.color(values.getOrDefault("chatcolor","off")):null,
                 app.routes.allowed(p,"rivecore.bypass.chatfilter"),channels.getOrDefault(id,"server"),
                 cosmetics!=null && cosmetics.allowed(p,effect)?effect:"off",
                 DisplayLayout.Options.read(values));

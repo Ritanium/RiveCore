@@ -4,6 +4,8 @@ import java.util.*;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -35,6 +37,50 @@ final class Texts {
         var parsed=MiniMessage.miniMessage().deserialize(markup(text.stripTrailing()));
         String plain=plain(parsed);
         return plain.isEmpty() || plain.endsWith(" ")?parsed:parsed.appendSpace();
+    }
+
+    // A trailing &e may have no glyph of its own. A probe captures its effective colour
+    // without carrying decorations, click events or hover text over to the player name.
+    static TextColor nameColor(String prefix,String rankColor) {
+        var fallback=color(rankColor);
+        if (prefix.isBlank()) return fallback;
+        String format=markup(prefix.stripTrailing());
+        if (format.endsWith("<reset>")) return fallback;
+        var parsed=MiniMessage.miniMessage().deserialize(format+"\uE000");
+        var last=lastColor(parsed,null);
+        return last==null?fallback:last;
+    }
+    private static TextColor lastColor(Component part,TextColor inherited) {
+        var current=part.color()==null?inherited:part.color();
+        TextColor last=part instanceof TextComponent text && !text.content().isBlank()?current:null;
+        for (var child:part.children()) {
+            var next=lastColor(child,current);
+            if (next!=null) last=next;
+        }
+        return last;
+    }
+    static TextColor color(String key) {
+        return key.startsWith("#")?TextColor.fromHexString(key):NamedTextColor.NAMES.value(key);
+    }
+    static Component highlight(Collection<String> entries) {
+        return Component.join(net.kyori.adventure.text.JoinConfiguration.separator(Component.text(", ",NamedTextColor.GREEN)),
+                entries.stream().map(item->Component.text(item,NamedTextColor.GOLD)).toList());
+    }
+
+    // Only the server-built sender uses the legacy colour codec. The message is always literal.
+    private static final net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer CHAT_NAMES=
+            net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.builder().hexColors().build();
+    static String chatFrame(Component sender,String text) {
+        return CHAT_NAMES.serialize(sender)+"\0"+text;
+    }
+    static Component presence(String frame) {
+        if (!frame.endsWith("\0")) return Component.text(frame);
+        return CHAT_NAMES.deserialize(frame.substring(0,frame.length()-1));
+    }
+    static Component chatBody(String frame,java.util.function.BiFunction<Component,String,Component> format) {
+        int split=frame.indexOf('\0');
+        if (split<0) return Component.text(frame);
+        return format.apply(CHAT_NAMES.deserialize(frame.substring(0,split)),frame.substring(split+1));
     }
 
     static Component render(YamlConfiguration lang,boolean withPrefix,String key,Object value,Object detail) {

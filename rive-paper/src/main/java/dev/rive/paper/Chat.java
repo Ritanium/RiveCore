@@ -74,14 +74,14 @@ final class Chat implements Listener {
             c.ok(c.arg(0));
         }));
         r.add("chat","clearchat","",c->c.intent(null,()->{clear();c.done();}));
-        r.add("chat","chatfilter","",c->c.line(rules.filters()));
+        r.add("chat","chatfilter","",c->c.entries("Active chat filters",rules.filters().stream().map(java.util.regex.Pattern::pattern).toList()));
         archive=retention>0?new ChatArchive(app.db,retention,java.time.Clock.systemUTC()):null;
         this.reports=archive!=null && reports!=null && reports.archive(archive)?reports:null;
         if (this.reports!=null)
             r.add("chat","chatreport","command.chatreport","[latest <reason>]",this::report,c->List.of("latest"));
         if (archive!=null) {
             r.add("chat","chatlog","<player>",c->c.await(app.profiles.resolve(c.arg(0)),id->
-                    c.sensitive(id,archive.history(id),c::line)));
+                    c.sensitive(id,archive.history(id),rows->c.entries("Recent chat",rows))));
             Bukkit.getScheduler().runTaskTimer(app,()->{
                 if (app.ready) archive.purge().exceptionally(failure->{
                     app.getLogger().warning("Chat retention cleanup failed");return 0;
@@ -160,7 +160,7 @@ final class Chat implements Listener {
                 delivered.forEach(inbox->inbox.receive(entry));
             });
         }
-        if (app.network!=null && view.channel().equals("global")) app.network.chat("global",Texts.plain(view.named())+" • "+text);
+        if (app.network!=null && view.channel().equals("global")) app.network.chat("global",view.named(),text);
         var mentions=mentionSounds?ChatRules.mentions(text):Set.<String>of();
         if (!mentions.isEmpty()) app.main(()->{
             for(UUID recipient:recipients) {

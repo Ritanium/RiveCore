@@ -130,6 +130,7 @@ final class Config {
         return Texts.render(messages,true,key,value,detail);
     }
     Component fragment(String key,Object value) {return Texts.render(messages,false,key,value,"");}
+    Component fragment(String key,Object value,Object detail) {return Texts.render(messages,false,key,value,detail);}
     Component action(String key,String command) {
         return fragment("button-"+key,"").hoverEvent(fragment("hint-"+key,""))
                 .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/rivecore:"+command));

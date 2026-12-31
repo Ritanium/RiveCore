@@ -5,43 +5,7 @@ import {readFileSync} from 'node:fs'
 import {connect} from './client.mjs'
 import {paperFixture} from './paper-fixture.mjs'
 
-// Read the component tag types used in these system messages, including their click and hover actions.
-function message(bytes) {
-  let pos=0
-  function string() {
-    const length=bytes.readUInt16BE(pos)
-    pos+=2
-    const text=bytes.toString('utf8',pos,pos+length)
-    pos+=length
-    return text
-  }
-  function value(tag) {
-    switch (tag) {
-      case 1: return bytes[pos++]
-      case 3: pos+=4;return bytes.readInt32BE(pos-4)
-      case 8: return string()
-      case 9: {
-        const type=bytes[pos++],size=value(3)
-        return Array.from({length:size},()=>value(type))
-      }
-      case 10: {
-        const fields=Object.create(null)
-        for (let t=bytes[pos++];t!==0;t=bytes[pos++]) fields[string()]=value(t)
-        return fields
-      }
-      default: throw Error('Unexpected component tag '+tag)
-    }
-  }
-  return value(bytes[pos++])
-}
-function parts(node,style={}) {
-  if (typeof node==='string') return [{...style,text:node}]
-  if (Array.isArray(node)) return node.flatMap(n=>parts(n,style))
-  if (Object.hasOwn(node,'')) return parts(node[''],style)
-  const {extra,text,...props}=node
-  const current={...style,...props}
-  return [...(text?[{...current,text}]:[]),...parts(extra??[],current)]
-}
+import {message,parts} from './components.mjs'
 const accounts=[{name:'RiveTest',uuid:'bb5f4590-d8e9-3b38-a12f-0947cf4bc540'},
                 {name:'SecondTest',uuid:'dc9b6354-99fb-32f8-9d1c-f70bbea9ccfb'}]
 const {dir,server,ready,stop}=paperFixture('decision',accounts,{legacyMessages:true})
@@ -112,20 +76,21 @@ try {
   await until(ready,'startup',120000)
   const consoleCommand=cmd=>server.stdin.write('rivecore:'+cmd+'\n')
   const owner=accounts[0].uuid
-  consoleCommand('rank setprefix owner &6Owner &8|')
+  consoleCommand('rank setprefix owner &6Owner &8| &b')
   consoleCommand('ogrant '+owner+' owner permanent scope=local test')
   consoleCommand('permission user '+owner+' set rivecore.* true')
   consoleCommand('permission user '+owner+' set rivecore.policy.root true')
   for (const node of ['command.tpaccept','command.tpdeny','command.msg','command.mail'])
     consoleCommand('permission user '+accounts[1].uuid+' set rivecore.'+node+' true')
-  await until(()=>log().includes('Set rivecore.command.msg = true'),'console bootstrap')
+  await until(()=>log().includes('to use rivecore.command.msg.'),'console bootstrap')
   const b=await join(accounts[1])
   const a=await join(accounts[0])
   await b.expect('Owner | RiveTest')
   a.command('give')
   bodyColor(await a.expect('Usage: /give <player> <material> [count]'),'red')
   a.command('fly')
-  await a.expect('Enabled flight for Owner | RiveTest.')
+  const flight=await a.expect('Enabled flight for Owner | RiveTest.')
+  assert.equal(flight.chunks.find(p=>p.text.includes('RiveTest')).color,'aqua')
   a.command('fly')
   await a.expect('Disabled flight for Owner | RiveTest.')
   a.command('rank create artist')
@@ -149,9 +114,43 @@ try {
   bodyColor(await b.expect('Access denied.'),'red')
   a.command('rivecore version')
   await a.expect('Local 0.1.0')
+  await pause(2400)
+  a.command('rivecore modules')
+  const modules=await a.expect('Active modules are ')
+  assert.ok(modules.chunks.some(p=>p.color==='gold' && p.text.includes('Permissions')))
+  assert.ok(!modules.text.includes('Network'))
+  a.command('rivecore status')
+  const status=await a.expect('Server: local')
+  assert.match(status.text,/RiveCore status\n■ Server: local\n■ Schema: 23\n■ Driver: /)
+  for(const [label,color] of [['■','gold'],['Server','yellow'],['local','green']])
+    assert.ok(status.chunks.some(p=>p.text.includes(label) && p.color===color),label)
+  await pause(1500)
+  a.command('adminchat Test <red>&c')
+  const admin=await a.expect('[Admin Chat] Owner | RiveTest › Test <red>&c')
+  assert.equal(admin.chunks.find(p=>p.text.includes('RiveTest')).color,'aqua')
+  assert.equal(admin.chunks.find(p=>p.text.includes('Test <red>')).color,'white')
+  assert.ok(!b.messages.some(m=>m.text.includes('[Admin Chat]')))
+  a.command('report SecondTest <green>&eLiteral')
+  const ticket=await a.expect('Submitted ticket ')
+  const id=ticket.text.match(/[a-f0-9-]{36}/)?.[0]
+  assert.ok(id)
+  a.command('reportinfo '+id)
+  const report=await a.expect('Report ID: '+id)
+  assert.ok(report.text.includes('Reported by: Owner | RiveTest'))
+  assert.ok(report.text.includes('Reported player: SecondTest'))
+  assert.ok(report.text.includes('Assigned to: Unassigned'))
+  assert.ok(report.text.includes('Reason: <green>&eLiteral'))
+  assert.ok(!report.text.includes('Report['))
+  await pause(1600)
+  a.command('permission proxy')
+  await a.expect('/velocity info: velocity.command.info')
+  a.command('permission user RiveTest info')
+  await a.expect('Permission: rivecore.*')
+  await a.expect('Rank: owner')
   await pause(1800)
   await a.tab('rank ',['create','list'],['SecondTest'])
   await a.tab('permission user ',['SecondTest'])
+  await a.tab('permission user SecondTest set vel',['velocity.command.*','velocity.command.info'])
   await a.tab('permission group ',['owner'],['SecondTest'])
   await a.tab('give SecondTest dia',['DIAMOND'],['SecondTest'])
   await a.tab('give SecondTest stone ',['64'],['SecondTest'])
@@ -176,6 +175,7 @@ try {
   await b.expect('no longer active')
   b.command(action(second,'[Deny]'))
   await a.expect('SecondTest declined your teleport request.')
+  await pause(2600)
   a.command('mail clear')
   const prompt=await a.expect('Delete all current mail?')
   a.command(action(prompt,'[Cancel]'))
@@ -193,6 +193,7 @@ try {
   await a.expect('Deleted 1 mail message(s).')
   a.command('mail read')
   await a.expect('Mail from SecondTest • newer')
+  await pause(3200)
   a.command('baltop')
   await a.expect('Balance for Owner | RiveTest')
   a.command('sethome testing')
@@ -205,7 +206,7 @@ try {
   a.command('staff')
   await until(()=>a.menu.matches('Staff tools',['Teleport','Movement','Visit a player','Left-click','Choose a player']),'staff lore')
   assert.ok(!log().includes('failed: '),'Unexpected command failure')
-  console.log('Paper passed legacy messages, exact prefix, colors, ranked names, help, 15 tab completions, mail, stale buttons and staff lore')
+  console.log('Paper passed legacy messages, exact prefix, colors, ranked names, help, status, reports, admin chat, 16 tab completions, mail, stale buttons and staff lore')
 } finally {
   clients.forEach(c=>c.close())
   await stop()

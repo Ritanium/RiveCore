@@ -7,6 +7,7 @@ import {paperFixture} from './paper-fixture.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as pause} from 'node:timers/promises'
 import {connect} from './client.mjs'
+import {message as component,parts} from './components.mjs'
 
 const accounts=[
   {name:'RiveTest',uuid:'bb5f4590-d8e9-3b38-a12f-0947cf4bc540'},
@@ -68,7 +69,10 @@ async function permission(id,node,value=true) {
 async function join(name) {
   let ready=false
   const inbox=[]
-  const client=connect(name,{joined:()=>{ready=true},message:text=>inbox.push(text)})
+  const decoded=scenario==='--duty-time'||scenario==='--playtime'
+  const client=connect(name,{joined:()=>{ready=true},message:text=>{if (!decoded) inbox.push(text)},packet:(id,body)=>{
+    if (decoded && id===125) inbox.push(parts(component(body)).map(p=>p.text).join(''))
+  }})
   clients.push(client)
   await until(()=>ready,name+' login',25000)
   const {menu}=client
@@ -89,6 +93,12 @@ async function join(name) {
   }
   return {command,click,message,menu,leave:client.close,received:text=>inbox.some(line=>line.includes(text)),
     count:text=>inbox.filter(line=>line.includes(text)).length}
+}
+function durationMillis(line) {
+  const match=line.match(/(\d+)d (\d+)h (\d+)m (\d+)\.(\d{3})s/)
+  assert.ok(match,'expected a formatted duration in '+line)
+  const [,days,hours,minutes,seconds,millis]=match.map(Number)
+  return (((days*24+hours)*60+minutes)*60+seconds)*1000+millis
 }
 async function run() {
   await until(ready,'Paper startup',120000)
@@ -728,12 +738,12 @@ async function checkDutyTime() {
   async function stats(command,live) {
     const current=session(),before=Date.now()
     viewer.command(command+' SecondTest')
-    const line=await viewer.message('duty_ms=')
+    const line=await viewer.message('Time on duty')
     const after=Date.now()
-    const elapsed=Number(line.match(/duty_ms=(\d+)/)?.[1])
+    const elapsed=durationMillis(line)
     assert.ok(Number.isSafeInteger(elapsed))
-    assert.match(line,/reports=0/)
-    assert.match(line,/punishments=0/)
+    assert.match(line,/Reports: 0\n/)
+    assert.match(line,/Punishments: 0$/)
     if (current) assert.ok(!line.includes(current.id))
     if (live) {
       assert.equal(current.ended,0)
@@ -846,12 +856,9 @@ async function checkPlaytime() {
   async function measure(client,command) {
     const played=credited(),current=active(),before=Date.now()
     client.command(command)
-    const line=await client.message('PT')
+    const line=await client.message('Playtime for')
     const after=Date.now()
-    const match=line.match(/PT(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,3}))?S)?/)
-    assert.ok(match,'expected an ISO duration')
-    const [,hours='0',minutes='0',seconds='0',fraction='']=match
-    const total=Number(hours)*3600000+Number(minutes)*60000+Number(seconds)*1000+Number(fraction.padEnd(3,'0'))
+    const total=durationMillis(line)
     if (current) {
       const sample=current.started+total-played
       assert.ok(sample>=before-50 && sample<=after+50,

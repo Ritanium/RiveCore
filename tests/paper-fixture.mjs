@@ -7,7 +7,7 @@ import path from 'node:path'
 
 export const profileClientLimit=24
 
-export function paperFixture(prefix,accounts,{retention=false,disableProfiles=false,customSpy=false,legacyMessages=false,serviceCheck}={}) {
+export function paperFixture(prefix,accounts,{proxyKey,retention=false,disableProfiles=false,customSpy=false,legacyMessages=false,serviceCheck}={}) {
   assert.ok(['decision','profile','setup'].includes(prefix))
   assert.ok([undefined,'placeholder-overrides','attachments','permission-load'].includes(serviceCheck))
   assert.ok(accounts.length>=1 && accounts.length<=(prefix==='profile'?profileClientLimit:3))
@@ -22,13 +22,13 @@ export function paperFixture(prefix,accounts,{retention=false,disableProfiles=fa
     fs.copyFileSync(cache+'/'+file,dir+'/'+file)
   }
   fs.mkdirSync(dir+'/plugins')
-  const plugin=prefix==='setup'?'build/installation/paper/RiveCore.jar':'rive-paper/build/libs/RiveCore.jar'
+  const plugin=prefix==='setup' && !proxyKey?'build/installation/paper/RiveCore.jar':'rive-paper/build/libs/RiveCore.jar'
   fs.copyFileSync(plugin,dir+'/plugins/RiveCore.jar')
   if (serviceCheck) fs.copyFileSync('rive-paper/build/fixtures/RiveServiceCheck.jar',dir+'/plugins/RiveServiceCheck.jar')
   if (legacyMessages) {
     fs.mkdirSync(dir+'/plugins/RiveCore/lang',{recursive:true})
     const original=fs.readFileSync('rive-paper/src/main/resources/lang/previous.yml','utf8')
-    fs.writeFileSync(dir+'/plugins/RiveCore/lang/en_US.yml',original+"\nline: '<gray>Local <value>'\n")
+    fs.writeFileSync(dir+'/plugins/RiveCore/lang/en_US.yml',original+"\nversion-info: '<green>Local <gold><value>'\n")
   }
   const withPlaceholders=serviceCheck==='placeholder-overrides' || serviceCheck==='attachments'
   if (withPlaceholders) fs.copyFileSync('.work/PlaceholderAPI-2.12.3.jar',dir+'/plugins/PlaceholderAPI.jar')
@@ -84,6 +84,7 @@ spawn-protection=0
 max-players=${accounts.length}
 `)
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('RIVE_')))
+  if (proxyKey) env.RIVE_PROXY_PERMISSION_KEY=proxyKey
   if (serviceCheck) env.RIVE_TEST_SCENARIO=serviceCheck
   const log=fs.createWriteStream(dir+'/server.log')
   const server=spawn('java',['-Xmx1600m','-XX:ActiveProcessorCount=4','-jar',path.resolve('.work/paper.jar'),'--nogui'],{cwd:dir,env,windowsHide:true})

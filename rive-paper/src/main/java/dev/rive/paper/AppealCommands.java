@@ -44,7 +44,8 @@ final class AppealCommands {
                         row.item().kind()+" · "+row.item().id(),Material.BOOK,
                         () -> player.performCommand("rivecore:reviewappeal "+row.item().id()))).toList();
                 app.menus.show(c,"appeals",buttons);
-            } else rows.forEach(row -> c.line(row.item().id()+" · "+row.item().kind()+" · "+row.item().player()));
+            } else rows.forEach(row -> c.show(c.details("Pending appeal").add("Case ID",row.item().id())
+                    .add("Type",Details.title(row.item().kind())).add("Player UUID",row.item().player())));
         });
     }
 
@@ -52,7 +53,7 @@ final class AppealCommands {
         UUID id = UUID.fromString(Inputs.accountId(c.arg(0)));
         if (c.args.length==1) {
             c.sensitiveMenu("appeal-review",id,appeals.find(c.actor(),id),row -> {
-                c.line(row.item());
+                CaseCommands.describe(c,List.of(row.item()));
                 c.say("appeal-message",row.message());
                 if (c.sender instanceof Player) {
                     var menus = app.menus;
