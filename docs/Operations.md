@@ -50,6 +50,10 @@ Set the last prefix color with a trailing code. For example, `/rank setprefix ow
 
 The English defaults in `lang/en_US.yml` supply `details-title`, `details-field`, `modules-active`, `chat-body`, the four `channel-` templates and `network-source`. Add overrides to the local language file and run `/rivecore reload messages`. A missing key inherits the bundled default. Upgrade connected servers together to preserve rank colors in signed chat. Stored IDs, names, reasons and messages are inserted literally.
 
+### Redis subscription keepalive
+
+RiveCore sends a Pub/Sub PING every 60 seconds over the subscribed connection. Publishing messages on other sockets does not keep the subscriber active. After 120 seconds without a reply the listener reconnects. Successful subscriptions reset the retry delay. Leave TLS enabled. [Aiven documents a default 300-second idle timeout](https://aiven.io/docs/products/valkey/troubleshooting/troubleshoot-connection-issues). The default works with this keepalive. Check credentials, service events and connectivity if warnings continue after restart. SQL polling remains the recovery path for missed policy changes.
+
 ### Rank cache
 
 Root `config.yml` v3 sets the per-backend offline limits. Restart after editing.

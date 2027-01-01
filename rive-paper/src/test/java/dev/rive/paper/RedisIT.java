@@ -19,11 +19,15 @@ class RedisIT {
         var second=new LinkedBlockingQueue<Envelope.Message>();
         var logger=Logger.getAnonymousLogger();
         try (var sender=new RedisBus("hub",channel,logger,first::add);
-             var receiver=new RedisBus("game",channel,logger,second::add);
+             var receiver=new RedisBus("game",channel,logger,second::add,1000);
              var client=new Jedis(redis,3000)) {
             long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
             while (client.pubsubNumSub(channel).getOrDefault(channel,0L)<2) {
                 if (System.nanoTime()>=deadline) fail("Subscription timeout");
+                Thread.sleep(100);
+            }
+            while (receiver.heartbeatReplies()==0) {
+                if (System.nanoTime()>=deadline) fail("No subscription PONG");
                 Thread.sleep(100);
             }
             sender.send("broadcast","network test");

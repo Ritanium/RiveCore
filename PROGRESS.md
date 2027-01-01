@@ -2,6 +2,11 @@
 
 **Verified through Phase 9 follow-up · verified installation bundle. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
 
+## Redis subscription reliability
+
+- Added subscriber PING every 60 seconds, a missing-reply watchdog and retry reset on subscribe. Redis integration coverage now requires a PONG on the listening connection. The Gradle build, 198 tests, package checks and a disposable Paper update-folder startup passed. A signed message and heartbeat reached the remote TLS service on an isolated channel.
+- The running backends use an earlier build. Staged a Redis-only update for Paper1, Paper2 and auth under each plugins/update folder and backed up the originals. No server restart or credential change. After a normal restart, verify quiet subscriptions across an idle period of at least six minutes and test a cross-server message.
+
 ## Shared rank cache and RiveAuth API
 
 - Paper now registers one read-only `RankService` backed by immutable account snapshots and one graph generation. `primary` and `ranks` preserve trusted behavior. `presentation`, `cachedPrimary`, `cachedPresentation`, `presentations` and `RiveAPI.serverContext()` are documented in the [compiled RiveAuth example](docs/DeveloperAPI.md#riveauth-integration). Internal `Access` remains the transactional permission and grant implementation. Keep authorization independent of presentation.
