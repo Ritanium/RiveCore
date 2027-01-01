@@ -21,7 +21,15 @@ final class AccessModule implements Listener {
     private final Access store;
     private final Envelope proxyKey;
     private long sequence;
-    private final Map<UUID,Account> cache = new HashMap<>();
+    // Main-thread attachment state only. Never used by the developer API.
+    private final Map<UUID,Account> applied = new HashMap<>();
+    private final int minutes,maximum;
+    private volatile RankCache accounts;
+    private AutoCloseable subscription;
+    private boolean closed;
+    private volatile boolean suspended;
+    private volatile boolean graphFailure;
+    private long warnedFailures;
     private final Map<UUID,Policy> active = new HashMap<>();
     private final Map<UUID,PermissionAttachment> attachments = new HashMap<>();
     private final PermissionRefreshes requests;
@@ -37,6 +45,8 @@ final class AccessModule implements Listener {
         this.app = app;
         requests=new PermissionRefreshes(app::main);
         store = app.access;
+        minutes=app.cfg.root.getInt("rank-cache.offline-expiration-minutes",RankCache.DEFAULT_MINUTES);
+        maximum=app.cfg.root.getInt("rank-cache.maximum-offline-accounts",RankCache.DEFAULT_OFFLINE);
         String secret=System.getenv("RIVE_PROXY_PERMISSION_KEY");
         proxyKey=secret==null?null:new Envelope(secret);
         if (proxyKey!=null) {
@@ -87,11 +97,17 @@ final class AccessModule implements Listener {
                 if (policy!=null && policy.expires()<=now) apply(p);
             }
         },10,10);
-        app.db.subscribe(event -> {
-            if (event.action().startsWith("grant.") || event.action().equals("permission.user")) {
-                app.main(() -> refresh(UUID.fromString(event.subject())));
-            } else if (event.action().startsWith("rank.") || event.action().startsWith("permission.")) refreshAll();
-        });
+        Bukkit.getScheduler().runTaskTimer(app,()->{
+            if (!app.ready) return;
+            accounts.cleanUp();
+            var stats=accounts.stats();
+            long errors=stats.failures()+stats.rejected();
+            if (errors!=warnedFailures) {
+                app.getLogger().warning("Rank cache read failures: "+stats.failures()+", capacity rejections: "
+                        +stats.rejected()+". Check /rivecore diagnostics.");
+                warnedFailures=errors;
+            }
+        },200,1200);
     }
     private Collection<String> rankOptions(Routes.Call c) {
         if (c.args.length<=1) return app.routes.guide.actions(c);
@@ -149,32 +165,65 @@ final class AccessModule implements Listener {
         return options;
     }
     boolean proxyEnabled() {return proxyKey!=null;}
-    Graph snapshot() {return graph;}
+    RankService rankService() {return accounts.service();}
+    RankCache.Stats cacheStats() {return accounts.stats();}
     Set<String> ranks() { return graph==null ? Set.of() : graph.ranks().keySet(); }
-    CompletableFuture<Void> init() { return store.seed(weights,defaults).thenAccept(g -> graph=g); }
-    void refreshAll() {
+    CompletableFuture<Void> init() {return store.seed(weights,defaults).thenAccept(this::initialize);}
+    private synchronized void initialize(Graph initial) {
+        if (closed) return;
+        graph=initial;
+        accounts=new RankCache(app.db,initial,minutes,maximum);
+        subscription=LiveChanges.watchPolicy(app.db,this::refreshAccounts,this::refreshAll);
+    }
+    boolean suspended() {return suspended || graphFailure;}
+    synchronized void suspend() {
+        graphLoads.incrementAndGet();
+        suspended=true;
+        accounts.suspend();
+    }
+    synchronized void refreshAll() {
+        if (closed || suspended) return;
         long request=graphLoads.incrementAndGet();
-        app.db.read(Access::graph).whenComplete((g,ex) -> app.main(() -> {
+        accounts.invalidateGraph();
+        accounts.graph().whenComplete((g,ex) -> app.main(() -> {
             if (request!=graphLoads.get()) return;
-            if (ex!=null) { app.failed(ex); close(); return; }
+            if (ex!=null) {
+                if (!graphFailure) app.getLogger().severe("Rank graph unavailable. Locking logins until a fresh snapshot loads.");
+                graphFailure=true;
+                suspend();
+                for (var player:List.copyOf(Bukkit.getOnlinePlayers())) player.kick(app.cfg.text("unavailable",""));
+                long retry=graphLoads.get();
+                Bukkit.getScheduler().runTaskLater(app,()->{
+                    if (app.ready && graphLoads.get()==retry) recover();
+                },100);
+                return;
+            }
+            if (graphFailure) app.getLogger().info("Rank graph refresh recovered.");
+            graphFailure=false;
             graph = g;
             refreshPlayers(List.copyOf(Bukkit.getOnlinePlayers()));
         }));
     }
-    void refresh(UUID id) {
-        var p = Bukkit.getPlayer(id);
-        if (p!=null) refreshPlayers(List.of(p));
+    synchronized void recover() {
+        graphFailure=true;
+        suspended=false;
+        accounts.resume();
+        refreshAll();
     }
     void refreshAccounts(Set<UUID> ids) {
-        refreshPlayers(ids.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList());
+        if (ids.isEmpty()) return;
+        accounts.invalidate(ids);
+        app.main(()->refreshPlayers(ids.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList()));
     }
     private void refreshPlayers(List<? extends Player> players) {
-        Graph snapshot=graph;
-        requests.load(players,Player::getUniqueId,ids->app.db.read(tx->Access.loadBatch(tx,ids,snapshot)),(player,account)->{
-            if (!player.isOnline()) return;
+        if (!app.ready) return;
+        long request=graphLoads.get();
+        requests.load(players,Player::getUniqueId,accounts::onlineAccounts,(player,account)->{
+            if (request!=graphLoads.get() || !player.isOnline()) return;
             var id=player.getUniqueId();
             if (account==null) {remove(id);player.kick(app.cfg.text("unavailable",""));return;}
-            cache.put(id,account);
+            if (!accounts.current(account)) return;
+            applied.put(id,account);
             apply(player);
         });
     }
@@ -185,13 +234,16 @@ final class AccessModule implements Listener {
     Map<String,Rank> visualRanks() {return graph.ranks();}
     Rank presentation(UUID player) {
         var policy = active.get(player);
-        return policy == null ? graph.get("default") : policy.presentation();
+        if (policy==null) return graph.get("default");
+        long now=System.currentTimeMillis();
+        return policy.expires()>now ? policy.presentation()
+                : applied.get(player).ranksAt(app.profiles.serverContext(),now).presentation();
     }
     boolean allowed(Player p,String node) {
         var id = p.getUniqueId();
         var policy = active.get(id);
-        if (policy==null) return false;
-        if (policy.expires()<=System.currentTimeMillis()) policy=cache.get(id).at(context(p),System.currentTimeMillis());
+        if (policy==null || suspended()) return false;
+        if (policy.expires()<=System.currentTimeMillis()) policy=applied.get(id).at(context(p),System.currentTimeMillis());
         var result = policy.check(node);
         if (verbose.contains(id)) p.sendMessage(app.cfg.text("details-field",node,Details.title(result.value().name())));
         return result.allowed();
@@ -202,7 +254,7 @@ final class AccessModule implements Listener {
     }
     private void apply(Player p) {
         var id = p.getUniqueId();
-        var account = cache.get(id);
+        var account = applied.get(id);
         if (account==null) return;
         var policy = account.at(context(p),System.currentTimeMillis());
         boolean joined=active.put(id,policy)==null;
@@ -232,13 +284,26 @@ final class AccessModule implements Listener {
         if (joined && policy.check("rivecore.staff.mode").allowed()) app.integrations.staffJoin(p);
     }
     @EventHandler(priority=EventPriority.LOWEST)
-    public void onJoin(PlayerJoinEvent e) { refresh(e.getPlayer().getUniqueId()); }
+    public void onJoin(PlayerJoinEvent e) {
+        if (!app.ready || suspended()) return;
+        accounts.pin(e.getPlayer().getUniqueId());
+        refreshPlayers(List.of(e.getPlayer()));
+    }
     @EventHandler public void onWorld(PlayerChangedWorldEvent e) { apply(e.getPlayer()); }
     @EventHandler public void onQuit(PlayerQuitEvent e) { remove(e.getPlayer().getUniqueId()); }
-    void close() { List.copyOf(cache.keySet()).forEach(this::remove); requests.clear(); }
+    synchronized void close() {
+        closed=true;
+        graphLoads.incrementAndGet();
+        if (subscription!=null) try {subscription.close();}
+        catch (Exception ex) {app.getLogger().warning("Cannot unsubscribe rank cache");}
+        List.copyOf(applied.keySet()).forEach(this::remove);
+        requests.clear();
+        if (accounts!=null) accounts.close();
+    }
     private void remove(UUID id) {
         requests.cancel(id);
-        cache.remove(id);
+        applied.remove(id);
+        if (accounts!=null) accounts.unpin(id);
         app.integrations.staffLeave(id);
         active.remove(id);
         verbose.remove(id);

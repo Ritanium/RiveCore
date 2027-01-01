@@ -39,7 +39,7 @@ class CheckPackages {
     static Path one(String directory,String glob) throws IOException {
         try (var files=Files.newDirectoryStream(Path.of(directory),glob)) {
             var list=new ArrayList<Path>();
-            files.forEach(list::add);
+            for (var file:files) if (!file.getFileName().toString().endsWith("-sources.jar")) list.add(file);
             check(list.size()==1,"Expected one "+glob+" after clean build");
             return list.getFirst();
         }
@@ -87,6 +87,31 @@ class CheckPackages {
              var velocity=new ZipFile("rive-velocity/build/libs/RiveCore-Velocity.jar");
              var web=new ZipFile(one("rive-web/build/distributions","rive-web-*.zip").toFile());
              var panel=new ZipFile(one("rive-web/build/libs","rive-web-*.jar").toFile())) {
+            try (var api=new ZipFile(one("rive-api/build/libs","rive-api-*.jar").toFile())) {
+                require(api,"dev/rive/api/RiveAPI.class","dev/rive/api/RankService.class","dev/rive/api/RankService$Definition.class");
+                for (var entry:Collections.list(api.entries())) {
+                    String name=entry.getName();
+                    if (!name.endsWith(".class")) continue;
+                    check(name.startsWith("dev/rive/api/"),"Unexpected thin API dependency "+name);
+                    require(paper,name);
+                    check(sha256(api.getInputStream(entry)).equals(sha256(paper.getInputStream(paper.getEntry(name)))),
+                            "Mismatched thin API and Paper class "+name);
+                }
+                try (var loader=new java.net.URLClassLoader(new java.net.URL[]{Path.of(api.getName()).toUri().toURL()},
+                        ClassLoader.getPlatformClassLoader())) {
+                    var rank=loader.loadClass("dev.rive.api.RankService");
+                    var stage=java.util.concurrent.CompletionStage.class;
+                    check(rank.getMethod("ranks").getReturnType()==stage,"RankService.ranks");
+                    for (String method:List.of("primary","presentation","cachedPrimary","cachedPresentation"))
+                        check(rank.getMethod(method,UUID.class,Map.class).getReturnType()==
+                                (method.startsWith("cached")?Optional.class:stage),"RankService."+method);
+                    check(rank.getMethod("presentations",Collection.class,Map.class).getReturnType()==stage,
+                            "RankService.presentations");
+                    check(loader.loadClass("dev.rive.api.RiveAPI").getMethod("serverContext").getReturnType()==Map.class,
+                            "RiveAPI.serverContext");
+                }
+            }
+            require(paper,"dev/rive/storage/RankCache.class");
             inspect(paper,"com/google/gson/","org/bukkit/","org/slf4j/","com/zaxxer/hikari/","me/clip/placeholderapi/","net/milkbowl/vault/");
             require(paper,"plugin.yml","dev/rive/paper/RiveCore.class","dev/rive/internal/hikari/HikariDataSource.class",
                     "redis/clients/jedis/Jedis.class","dev/rive/api/RiveAPI.class","lang/en_US.yml","help.yml","lang/previous.yml",
@@ -113,7 +138,7 @@ class CheckPackages {
                 check(Arrays.equals(packaged.readAllBytes(),original.readAllBytes()),"Panel JAR differs from distribution");
             }
             installation(Path.of(paper.getName()),Path.of(velocity.getName()),Path.of(web.getName()));
-            System.out.println("Paper, Velocity, web, installation ZIP and checksum checks passed");
+            System.out.println("Thin API, Paper, Velocity, web, installation ZIP and checksum checks passed");
         }
     }
 }

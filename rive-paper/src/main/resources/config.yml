@@ -1,10 +1,14 @@
 # Stable lower-case server identifier. Each server sharing a database needs its own ID.
-version: 2
+version: 3
 # Generate REFERENCE.md at Paper command registration.
 generate-reference: true
 server: local
 locale: en_US
 # Root command changes and feature flags require a restart.
+# Per backend. Online accounts stay pinned until disconnect.
+rank-cache:
+  offline-expiration-minutes: 30
+  maximum-offline-accounts: 10000
 # Profile history buttons show up to 100 records each. These switches affect display only.
 profile-history:
   names: true

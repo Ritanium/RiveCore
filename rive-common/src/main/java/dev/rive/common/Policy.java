@@ -81,9 +81,30 @@ public final class Policy {
             return rank;
         }
     }
+    /** Same direct grant selection for presentation and permissions, before inheritance expansion. */
+    public record Ranks(Rank primary,Rank presentation,long next) {}
+    private static final Comparator<Rank> RANK_ORDER=Comparator.comparingInt(Rank::weight).thenComparing(Rank::id);
     public record Account(UUID id, Graph graph, List<Rule> direct, List<Grant> grants) {
         public Account { direct = List.copyOf(direct); grants = List.copyOf(grants); }
         public Policy at(Map<String,String> context, long now) { return new Policy(this,context,now); }
+        /** Rank reads do not need to traverse parents or construct permission candidates. */
+        public Ranks ranksAt(Map<String,String> context,long now) {return select(context,now,null);}
+        private Ranks select(Map<String,String> context,long now,Map<String,Integer> depth) {
+            Rank primary=graph.get("default"),presentation=primary;
+            if (depth!=null) depth.put(primary.id(),0);
+            long next=Long.MAX_VALUE;
+            for (var g:grants) {
+                if (g.revokedAt!=0 || !g.scope.equals("*") && !g.scope.equals(context.get("server"))) continue;
+                if (g.starts>now) next=Math.min(next,g.starts);
+                if (g.ends>now) next=Math.min(next,g.ends);
+                if (!g.status(now).equals("active")) continue;
+                var rank=graph.get(g.rank);
+                if (depth!=null) depth.put(g.rank,0);
+                if (RANK_ORDER.compare(rank,primary)>0) primary=rank;
+                if (!rank.hidden() && RANK_ORDER.compare(rank,presentation)>0) presentation=rank;
+            }
+            return new Ranks(primary,presentation,next);
+        }
     }
     private record Candidate(Rule rule, int depth, int weight) {}
     private static final Comparator<Candidate> ORDER = Comparator
@@ -106,17 +127,10 @@ public final class Policy {
         this.now = now;
         var graph = account.graph;
         var depth = new HashMap<String,Integer>();
-        depth.put("default",0);
-        for (var g : account.grants) {
-            if (g.revokedAt!=0 || !g.scope.equals("*") && !g.scope.equals(context.get("server"))) continue;
-            if (g.starts>now) next = Math.min(next,g.starts);
-            if (g.ends>now) next = Math.min(next,g.ends);
-            if (g.status(now).equals("active")) depth.put(g.rank,0);
-        }
-        var order = Comparator.comparingInt(Rank::weight).thenComparing(Rank::id);
-        primary = depth.keySet().stream().map(graph::get).max(order).orElseThrow();
-        presentation = !primary.hidden()?primary:depth.keySet().stream().map(graph::get)
-                .filter(rank->!rank.hidden()).max(order).orElseThrow();
+        var ranks=account.select(this.context,now,depth);
+        primary=ranks.primary();
+        presentation=ranks.presentation();
+        next=ranks.next();
         var queue = new ArrayDeque<>(depth.keySet());
         while (!queue.isEmpty()) {
             String child = queue.remove();

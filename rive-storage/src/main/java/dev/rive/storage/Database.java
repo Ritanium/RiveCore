@@ -43,7 +43,7 @@ public final class Database implements AutoCloseable {
     private record Pending(Runnable task,CompletableFuture<?> result) implements Runnable {
         @Override public void run() {task.run();}
     }
-    private <T> CompletableFuture<T> enqueue(Supplier<T> supplier) {
+    <T> CompletableFuture<T> enqueue(Supplier<T> supplier) {
         var result=new CompletableFuture<T>();
         try {
             return result.completeAsync(supplier,task->pool.execute(new Pending(task,result)));

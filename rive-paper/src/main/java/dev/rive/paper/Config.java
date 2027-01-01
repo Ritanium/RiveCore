@@ -59,7 +59,7 @@ final class Config {
         messages=loadMessages();
         try {
             ConfigUpgrade.finish(file,source,root).ifPresent(backup->
-                    plugin.getLogger().info("Upgraded config.yml to v2. Previous file saved as "+backup.getFileName()));
+                    plugin.getLogger().info("Upgraded config.yml to v3. Previous file saved as "+backup.getFileName()));
         } catch (Exception error) { throw new IllegalStateException("Cannot upgrade config.yml",error); }
     }
     YamlConfiguration load(String name) {

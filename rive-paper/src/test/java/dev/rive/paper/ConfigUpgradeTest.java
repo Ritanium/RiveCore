@@ -49,7 +49,9 @@ class ConfigUpgradeTest {
         assertArrayEquals(source,Files.readAllBytes(backup));
         var upgraded=Files.readAllBytes(file);
         var next=ConfigUpgrade.parse(upgraded);
-        assertEquals(2,next.getInt("version"));
+        assertEquals(3,next.getInt("version"));
+        assertEquals(30,next.getInt("rank-cache.offline-expiration-minutes"));
+        assertEquals(10000,next.getInt("rank-cache.maximum-offline-accounts"));
         assertEquals("√",next.getString("custom"));
         assertEquals("de_DE",next.getString("locale"));
         assertEquals("hub",next.getString("server"));
@@ -60,6 +62,23 @@ class ConfigUpgradeTest {
         assertTrue(ConfigUpgrade.finish(file,upgraded,next).isEmpty());
         assertArrayEquals(upgraded,Files.readAllBytes(file));
         try(var files=Files.list(folder)) {assertEquals(2,files.count());}
+    }
+    @Test void v2CacheMigrationRetainsTuningAndValidatesBounds() throws Exception {
+        String header="version: 2\nserver: hub\ngenerate-reference: false\nrank-cache: ";
+        byte[] source=bytes(header+"{maximum-offline-accounts: 12}");
+        var file=Files.write(folder.resolve("config.yml"),source);
+        var backup=ConfigUpgrade.finish(file,source,ConfigUpgrade.parse(source)).orElseThrow();
+        assertTrue(backup.getFileName().toString().startsWith("config-v2-"));
+        assertArrayEquals(source,Files.readAllBytes(backup));
+        var config=ConfigUpgrade.parse(Files.readAllBytes(file));
+        assertEquals(3,config.getInt("version"));
+        assertEquals(12,config.getInt("rank-cache.maximum-offline-accounts"));
+        assertEquals(30,config.getInt("rank-cache.offline-expiration-minutes"));
+        assertFalse(config.getBoolean("generate-reference"));
+        for (String value:List.of("false","{maximum-offline-accounts: 0}","{offline-expiration-minutes: -1}",
+                "{maximum-offline-accounts: 100001}","{offline-expiration-minutes: 10081}",
+                "{maximum-offline-accounts: '5'}","{expiry: 2}"))
+            assertThrows(IllegalArgumentException.class,()->ConfigUpgrade.parse(bytes(header+value)));
     }
     @Test void refusesToOverwriteConcurrentEdits() throws Exception {
         byte[] source=bytes("version: 1\nserver: hub\n");

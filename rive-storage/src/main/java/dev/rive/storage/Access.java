@@ -1,6 +1,7 @@
 package dev.rive.storage;
 
 import dev.rive.api.*;
+import dev.rive.api.RankService.Definition;
 import dev.rive.common.*;
 import dev.rive.common.Policy.*;
 import dev.rive.storage.Database.Delta;
@@ -9,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import static dev.rive.common.Inputs.*;
 
-public final class Access implements PermissionService, RankService, GrantService {
+public final class Access implements PermissionService, GrantService {
     private final Database db;
     private final Database.Journal journal;
     private final Set<String> protectedIds;
@@ -88,17 +89,15 @@ public final class Access implements PermissionService, RankService, GrantServic
         var copy = Map.copyOf(context);
         return account(id).thenApply(a -> a.at(copy,System.currentTimeMillis()).check(key));
     }
-    private static Definition definition(Graph graph,Rank rank) {
+    static Definition definition(Graph graph,Rank rank) {
         return new Definition(rank.id(),rank.weight(),rank.prefix(),rank.suffix(),rank.color(),graph.parents().get(rank.id()),rank.metadata());
     }
-    @Override public CompletableFuture<List<Definition>> ranks() {
-        return db.read(tx->{
-            var graph=graph(tx);
-            return graph.ranks().values().stream().sorted(Comparator.comparingInt(Rank::weight).reversed().thenComparing(Rank::id))
-                    .map(rank->definition(graph,rank)).toList();
-        });
+    static List<Definition> definitions(Graph graph) {
+        return graph.ranks().values().stream().sorted(Comparator.comparingInt(Rank::weight).reversed().thenComparing(Rank::id))
+                .map(rank->definition(graph,rank)).toList();
     }
-    @Override public CompletableFuture<Definition> primary(UUID player,Map<String,String> context) {
+    public CompletableFuture<List<Definition>> ranks() {return db.read(tx->definitions(graph(tx)));}
+    public CompletableFuture<Definition> primary(UUID player,Map<String,String> context) {
         var copy=Map.copyOf(context);
         return account(player).thenApply(a->definition(a.graph(),a.at(copy,System.currentTimeMillis()).primary()));
     }

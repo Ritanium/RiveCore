@@ -61,6 +61,38 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
         return (player.hasPermission("rivecheck.case.visible")?"1":"0")+
                 (player.hasPermission("rivecheck.case.blocked")?"1":"0");
     }
+    private void verifyRanks(UUID player,boolean online) {
+        var api=require(RiveAPI.class);
+        var ranks=require(RankService.class);
+        var context=api.serverContext();
+        check(context.equals(Map.of("server","local")));
+        var offline=UUID.fromString("fa445202-7ae6-3f25-bde7-f95b62a28cb8");
+        check(Bukkit.getPlayer(offline)==null);
+        check(ranks.cachedPrimary(player,context).orElseThrow().id().equals("moderator"));
+        check(ranks.cachedPresentation(player,context).orElseThrow().id().equals("vip"));
+        var logger=getLogger();
+        Bukkit.getScheduler().runTaskAsynchronously(this,()->{
+            check(!Bukkit.isPrimaryThread());
+            var inputs=List.of(player,offline,player);
+            CompletableFuture.allOf(
+                ranks.primary(player,context).thenAccept(rank->check(rank.hidden())).toCompletableFuture(),
+                ranks.presentation(player,context).thenAccept(rank->check(rank.id().equals("vip"))).toCompletableFuture(),
+                ranks.presentation(offline,context).thenAccept(rank->check(rank.id().equals("vip"))).toCompletableFuture(),
+                ranks.presentations(inputs,context).thenAccept(rows->{
+                    check(rows.size()==2);
+                    for (var id:inputs) {
+                        var rank=rows.get(id);
+                        check(!rank.hidden() && rank.displayName().equals("Founding Member"));
+                        check(ranks.cachedPresentation(id,context).orElseThrow().equals(rank));
+                        check(ranks.cachedPrimary(id,Map.of("server","other")).orElseThrow().prefix().isEmpty());
+                    }
+                }).toCompletableFuture()
+            ).whenComplete((done,error)->{
+                if (error==null) logger.info(online?"Rank API online and offline passed":"Rank API after disconnect passed");
+                else logger.log(Level.SEVERE,"Rank API verification failed",error);
+            });
+        });
+    }
     @EventHandler public void joined(PlayerJoinEvent event) {
         if (!event.getPlayer().getName().equals("RiveTest")) return;
         var id=event.getPlayer().getUniqueId();
@@ -74,6 +106,7 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
                     if (!seen.equals(List.of("00","10","11","10","00")))
                         getLogger().severe("Unexpected permission transitions "+seen);
                     else getLogger().info("Attachment transitions passed");
+                    verifyRanks(id,false);
                     return;
                 }
                 var peer=Bukkit.getPlayerExact("SecondTest");
@@ -90,6 +123,7 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
             },2L,4L);
             if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
                 Bukkit.getScheduler().runTaskLater(this,()->{
+                    verifyRanks(id,true);
                     PlaceholderCheck.hiddenRank();
                     getLogger().info("Hidden rank presentation passed");
                 },280L);
@@ -106,7 +140,7 @@ public final class ServiceCheck extends JavaPlugin implements Listener {
             check(require(ChatService.class).appearance(id).orElseThrow().displayName().equals("RiveTest"));
             check(require(TagService.class).tag(id).isEmpty());
             check(!require(StaffService.class).vanished(id));
-            var context=Map.of("server","local");
+            var context=require(RiveAPI.class).serverContext();
             var query=new AuditService.Query(AuditService.Field.SUBJECT,id.toString(),0,Long.MAX_VALUE,20);
             var logger=getLogger();
             CompletableFuture.allOf(

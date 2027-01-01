@@ -47,7 +47,7 @@ final class Network implements Listener,NetworkService {
         app.db.subscribe(event->{
             if (redis==null) return;
             var action=event.action();
-            if (action.startsWith("rank.") || action.startsWith("permission.") || action.startsWith("grant.")) redis.send("policy",event.subject());
+            redis.sendPolicy(action,event.subject());
             if (action.startsWith("punish.") && !action.equals("punish.evidence")) redis.send("sanction",event.subject());
             if (action.equals("report.create")) redis.send("ticket",event.subject());
         });
@@ -187,7 +187,10 @@ final class Network implements Listener,NetworkService {
         if (!app.ready) return;
         switch(msg.type()) {
             case "operation","operation-result" -> {if (remote!=null) remote.receive(msg);}
-            case "policy" -> {if(app.permissions!=null) app.permissions.refreshAll();}
+            case "policy" -> {
+                if (app.permissions!=null)
+                    RedisBus.receivePolicy(msg.body(),app.permissions::refreshAccounts,app.permissions::refreshAll);
+            }
             case "sanction" -> {if(app.discipline!=null) app.discipline.refresh(UUID.fromString(msg.body()));}
             case "staffjoin","staffquit","staffswitch" -> {
                 if (app.staff!=null) app.staff.remote(msg.type(),app.cfg.fragment("network-source",msg.source(),Texts.presence(msg.body())));

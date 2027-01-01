@@ -26,6 +26,7 @@ public final class Profiles implements ProfileService, RiveAPI {
         observations=new Observations(db,clock);
     }
     public Observations observations() { return observations; }
+    @Override public Map<String,String> serverContext() {return Map.of("server",db.server());}
     @Override public ProfileService profiles() { return this; }
     @Override public AutoCloseable subscribe(Consumer<Change> consumer) { return observations.subscribe(consumer); }
 

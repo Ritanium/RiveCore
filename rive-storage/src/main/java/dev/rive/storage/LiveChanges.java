@@ -3,14 +3,33 @@ package dev.rive.storage;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /** Durable cache invalidations. Keep only the most recent revision per subject and category. */
 public record LiveChanges(long revision, boolean graph, boolean allSanctions, Set<UUID> accounts, Set<UUID> sanctions) {
     private record Item(String category,String subject,long revision) {}
+    public static boolean accountAction(String action) {
+        return action.startsWith("grant.") || action.equals("permission.user");
+    }
+    public static boolean graphAction(String action) {
+        return action.startsWith("rank.") || action.startsWith("permission.") && !accountAction(action);
+    }
+    /** Local commits are delivered before the mutation stage completes. */
+    public static AutoCloseable watchPolicy(Database db,Consumer<Set<UUID>> refresh,Runnable reload) {
+        return db.subscribe(event->{
+            if (accountAction(event.action())) refresh.accept(Set.of(UUID.fromString(event.subject())));
+            else if (graphAction(event.action())) reload.run();
+        });
+    }
+    /** A graph change subsumes every account change in this revision range. */
+    public void refreshPolicy(Consumer<Set<UUID>> refresh,Runnable reload) {
+        if (graph) reload.run();
+        else if (!accounts.isEmpty()) refresh.accept(accounts);
+    }
     static void record(Sql tx,String action,String subject) throws SQLException {
         String category;
-        if (action.startsWith("grant.") || action.equals("permission.user")) category="account";
-        else if (action.startsWith("rank.") || action.startsWith("permission.")) {
+        if (accountAction(action)) category="account";
+        else if (graphAction(action)) {
             category="graph";
             subject="*";
         } else if (action.startsWith("punish.") && !action.equals("punish.evidence")) category="sanction";

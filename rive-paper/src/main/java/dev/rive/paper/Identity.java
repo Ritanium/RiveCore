@@ -45,22 +45,29 @@ final class Identity implements Listener, dev.rive.api.ChatService, dev.rive.api
     CompletableFuture<Map<UUID,Named>> resolve(Collection<UUID> ids) {
         var keys=ids.stream().distinct().toList();
         if (keys.isEmpty()) return CompletableFuture.completedFuture(Map.of());
-        var graph=app.permissions==null?null:app.permissions.snapshot();
         return app.db.read(tx->{
-            Map<UUID,Named> result=new HashMap<>();
+            Map<UUID,String> names=new HashMap<>();
             for (int start=0;start<keys.size();start+=Access.ACCOUNT_BATCH_SIZE) {
                 var part=keys.subList(start,Math.min(keys.size(),start+Access.ACCOUNT_BATCH_SIZE));
                 String placeholders=String.join(",",Collections.nCopies(part.size(),"?"));
-                var accounts=graph==null?Map.<UUID,dev.rive.common.Policy.Account>of():Access.loadBatch(tx,part,graph);
-                var ctx=Map.of("server",app.db.server());
-                long now=System.currentTimeMillis();
                 for (var row:tx.rows("SELECT id,username FROM players WHERE id IN ("+placeholders+")",
-                        r->Map.entry(UUID.fromString(r.getString(1)),r.getString(2)),part.toArray())) {
-                    var account=accounts.get(row.getKey());
-                    result.put(row.getKey(),new Named(row.getKey(),row.getValue(),account==null?null:account.at(ctx,now).presentation()));
-                }
+                        r->Map.entry(UUID.fromString(r.getString(1)),r.getString(2)),part.toArray()))
+                    names.put(row.getKey(),row.getValue());
             }
-            return result;
+            return names;
+        }).thenCompose(names->{
+            CompletionStage<Map<UUID,dev.rive.api.RankService.Definition>> ranks=app.permissions==null
+                    ?CompletableFuture.completedFuture(Map.of())
+                    :app.permissions.rankService().presentations(names.keySet(),app.profiles.serverContext());
+            return ranks.thenApply(rows->{
+                Map<UUID,Named> result=new HashMap<>();
+                names.forEach((id,name)->{
+                    var rank=rows.get(id);
+                    result.put(id,new Named(id,name,rank==null?null:new Rank(rank.id(),rank.weight(),
+                            rank.prefix(),rank.suffix(),rank.color(),rank.metadata())));
+                });
+                return result;
+            });
         });
     }
     CompletableFuture<Named> resolve(UUID id,String fallback) {

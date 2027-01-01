@@ -27,6 +27,12 @@ final class CoreCommands {
                                 .add("Queued",q.queued()).add("Capacity",q.capacity())
                                 .add("Completed",q.completed()).add("Rejected",q.rejected()));
                         if (app.permissions!=null) {
+                            var cache=app.permissions.cacheStats();
+                            c.show(c.details("Rank cache").add("Online",cache.online()).add("Offline",cache.offline())
+                                    .add("Loading",cache.loading()).add("Hits",cache.hits()).add("Misses",cache.misses())
+                                    .add("Account loads",cache.loads()).add("Graph loads",cache.graphLoads())
+                                    .add("Evictions",cache.evictions()).add("Invalidations",cache.invalidations())
+                                    .add("Failures",cache.failures()).add("Rejected",cache.rejected()));
                             var stats=app.permissions.refreshStats();
                             c.show(c.details("Permission refresh").add("Batches",stats.batches())
                                     .add("Accounts",stats.accounts()).add("Pending",stats.pending()).add("Discarded",stats.discarded()));

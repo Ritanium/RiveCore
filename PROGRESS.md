@@ -1,6 +1,14 @@
-# RiveCore handoff · 2026-12-31
+# RiveCore handoff · 2027-01-01
 
 **Verified through Phase 9 follow-up · verified installation bundle. Development build only.** Start with `git status --short` and `git log -1 --stat`. Follow [AGENTS.md](AGENTS.md) and push and verify each commit on GitHub. [SPEC.md](SPEC.md) is the original acceptance checklist. Treat unlisted requirements as open. Continue from the working implementation and checkpoint each verified milestone.
+
+## Shared rank cache and RiveAuth API
+
+- Paper now registers one read-only `RankService` backed by immutable account snapshots and one graph generation. `primary` and `ranks` preserve trusted behavior. `presentation`, `cachedPrimary`, `cachedPresentation`, `presentations` and `RiveAPI.serverContext()` are documented in the [compiled RiveAuth example](docs/DeveloperAPI.md#riveauth-integration). Internal `Access` remains the transactional permission and grant implementation. Keep authorization independent of presentation.
+- Session pins force fresh login reads. A bounded access-order map lets pinning, disconnect, invalidation and eviction happen under one short lock without a new runtime dependency. The SQL worker queue handles cold batches, sharing in-flight reads and guarding publication by generation. Root config v3 defaults to 30 idle minutes and 10,000 offline entries. See [diagnostics](docs/Operations.md#rank-cache). No database migration or live deployment.
+- Journal actions, durable polling and signed Redis hints invalidate offline and online state. Remote consistency is eventual. Clock-based selection handles delayed starts and expiry. Storage failures and superseded reads fail explicitly. The API accepts up to 10,000 inputs per batch. Update both JARs together and recompile custom interface providers.
+- Clean Java 25 build and all 198 tests passed with zero skips. Package checks compare the thin API to the bundled classes. The private Paper attachment fixture verified hidden and visible ranks, never-connected UUIDs, disconnect retention and world permission transitions. The 24-client permission workload exercised 16 writes, 456 probes and two reconnects with zero rejections and no sampled server-thread waits in RiveCore. CI also exercises the external SQL providers and authenticated Redis.
+- Next live integration check, alongside the existing two-backend test below, is to cache a disconnected UUID on backend B, edit its grant and prefix on A and verify B with Redis connected, then with Redis disconnected after a SQL poll. Repeat with an editor change and a backend switch. Use an isolated staging network.
 
 ## Velocity permissions and command output
 

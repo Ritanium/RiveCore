@@ -613,6 +613,7 @@ async function checkAttachments() {
   await grantServiceRank('vip')
   await grantServiceRank('moderator')
   await grantServiceRank('moderator',issuer)
+  await grantServiceRank('vip','fa445202-7ae6-3f25-bde7-f95b62a28cb8')
   const blocked='rivecheck.case.blocked'
   const worldRule=db.prepare('SELECT allowed,expires FROM permission_rules WHERE owner_id=? AND node=? AND context_key=?')
   worldRule.setReadBigInts(true)
@@ -658,7 +659,9 @@ async function checkAttachments() {
   await state('00')
   await peerState('01')
   await until(()=>logged('Hidden rank presentation passed'),'public placeholders show only the visible VIP rank',22000)
+  await until(()=>logged('Rank API online and offline passed'),'ServicesManager online and offline rank lookup')
   player.leave()
+  await until(()=>logged('Rank API after disconnect passed'),'cached rank after player disconnect')
   await until(()=>logged('Attachment transitions passed'),'all permission transitions through disconnect')
   console.log('Registered wildcard, independent account overrides, reconnect, expiry, removal and hidden rank presentation passed')
 }

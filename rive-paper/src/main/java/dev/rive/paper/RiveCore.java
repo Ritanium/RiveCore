@@ -83,7 +83,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 if (!hook.register()) throw new IllegalStateException("PlaceholderAPI");
                 unregisterHooks=hook::unregister;
             }
-            if (integrations.enabled() || cfg.enabled("network"))
+            if (integrations.enabled() || cfg.enabled("network") || !cfg.settings.local())
                 Bukkit.getScheduler().runTaskTimer(this,new LiveRefresh(this),100,100);
             routes.register();
             db.open().thenCompose(v -> network==null ? CompletableFuture.completedFuture(null) : network.initialize())
@@ -94,7 +94,7 @@ public final class RiveCore extends JavaPlugin implements Listener {
                 services.register(ProfileService.class,profiles,this,ServicePriority.Normal);
                 services.register(AuditService.class,audit,this,ServicePriority.Normal);
                 if (permissions!=null) {
-                    services.register(RankService.class,access,this,ServicePriority.Normal);
+                    services.register(RankService.class,permissions.rankService(),this,ServicePriority.Normal);
                     services.register(GrantService.class,access,this,ServicePriority.Normal);
                 }
                 if (cfg.enabled("chat")) services.register(ChatService.class,identity,this,ServicePriority.Normal);
@@ -134,14 +134,17 @@ public final class RiveCore extends JavaPlugin implements Listener {
     void main(Runnable task) {
         if (!stopping) Bukkit.getScheduler().runTask(this, task);
     }
+    private boolean loginLocked() {
+        return !ready || transfers.busy() || permissions!=null && permissions.suspended();
+    }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void login(AsyncPlayerPreLoginEvent event) {
-        if (!ready || transfers.busy()) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+        if (loginLocked()) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                 cfg == null ? net.kyori.adventure.text.Component.text("RiveCore") : cfg.text("unavailable", ""));
     }
     @EventHandler public void join(PlayerJoinEvent event) {
         var p = event.getPlayer();
-        if (!ready || transfers.busy() || !staffLogin.admit(p.getUniqueId())) { p.kick(cfg.text("unavailable","")); return; }
+        if (loginLocked() || !staffLogin.admit(p.getUniqueId())) { p.kick(cfg.text("unavailable","")); return; }
         var id = p.getUniqueId();
         if (travel!=null) routes.suggestions.saved(id.toString());
         var session = UUID.randomUUID();

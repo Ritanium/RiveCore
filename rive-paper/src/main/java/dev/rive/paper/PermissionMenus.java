@@ -51,7 +51,7 @@ final class PermissionMenus {
                 p->prompt(p.getUniqueId(),this::chooseCheck),this::home);
     }
     private void groups() {
-        call.sensitiveMenu("permission-groups",null,app.access.ranks(),rows->
+        call.sensitiveMenu("permission-groups",null,app.permissions.rankService().ranks(),rows->
                 menus.cards(call,"permission-groups",rows,Definition::id,()->call.require(call.entry.node()),
                         rank->new Menus.Card("permission-card.group","group",TagResolver.resolver(
                                 Placeholder.unparsed("group",rank.id()),

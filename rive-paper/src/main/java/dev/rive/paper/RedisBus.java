@@ -1,6 +1,8 @@
 package dev.rive.paper;
 
 import dev.rive.common.Envelope;
+import dev.rive.common.Inputs;
+import dev.rive.storage.LiveChanges;
 import java.net.URI;
 import java.util.*;
 import java.util.concurrent.*;
@@ -47,6 +49,18 @@ final class RedisBus implements AutoCloseable {
                 delay=Math.min(delay*2,30);
             }
         });
+    }
+    void sendPolicy(String action,String subject) {
+        if (LiveChanges.accountAction(action)) send("policy","account "+subject);
+        else if (LiveChanges.graphAction(action)) send("policy","graph");
+    }
+    static void receivePolicy(String body,Consumer<Set<UUID>> refresh,Runnable reload) {
+        if (body.startsWith("account ")) {
+            UUID id;
+            try {id=UUID.fromString(Inputs.accountId(body.substring(8)));}
+            catch (IllegalArgumentException malformed) {reload.run();return;}
+            refresh.accept(Set.of(id));
+        } else reload.run(); // Legacy policy frames carry an untyped subject.
     }
     void send(String type,String body) {
         if (stopped) return;

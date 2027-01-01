@@ -15,6 +15,16 @@ public interface RankService {
         public boolean staff() { return "true".equals(metadata.get("staff")); }
         public boolean donor() { return "true".equals(metadata.get("donor")); }
     }
+    /** All definitions, including hidden ranks, ordered by descending weight then ID. */
     CompletionStage<List<Definition>> ranks();
+    /** True primary, including hidden ranks. Never use this to format public names. */
     CompletionStage<Definition> primary(UUID player,Map<String,String> context);
+    /** Highest visible contextual rank. Missing data loads asynchronously, including for offline UUIDs. */
+    CompletionStage<Definition> presentation(UUID player,Map<String,String> context);
+    /** Memory only. Empty means that no usable snapshot exists. May include hidden ranks. */
+    Optional<Definition> cachedPrimary(UUID player,Map<String,String> context);
+    /** Memory only. A visible rank with an empty prefix is a hit. */
+    Optional<Definition> cachedPresentation(UUID player,Map<String,String> context);
+    /** Immutable, deduplicated visible ranks. Up to 10,000 inputs. A failed lookup fails the batch. */
+    CompletionStage<Map<UUID,Definition>> presentations(Collection<UUID> players,Map<String,String> context);
 }

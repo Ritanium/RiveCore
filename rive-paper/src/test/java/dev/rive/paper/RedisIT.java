@@ -32,6 +32,20 @@ class RedisIT {
             assertEquals("hub",delivered.source());
             assertEquals("network test",delivered.body());
             assertTrue(first.isEmpty());
+            var target=UUID.randomUUID();
+            sender.sendPolicy("grant.revoke",target.toString());
+            var account=Objects.requireNonNull(second.poll(5,TimeUnit.SECONDS));
+            assertEquals("policy",account.type());
+            var changes=new ArrayList<Set<UUID>>();
+            RedisBus.receivePolicy(account.body(),changes::add,()->fail("Expected one account"));
+            assertEquals(List.of(Set.of(target)),changes);
+            sender.sendPolicy("permission.panel","editor");
+            var graph=Objects.requireNonNull(second.poll(5,TimeUnit.SECONDS));
+            assertEquals("policy",graph.type());
+            var reloads=new ArrayList<String>();
+            for (String body:List.of(graph.body(),target.toString(),"account invalid"))
+                RedisBus.receivePolicy(body,ids->fail("Expected full refresh"),()->reloads.add(body));
+            assertEquals(3,reloads.size());
             var envelope=new Envelope(System.getenv("RIVE_REDIS_KEY"));
             var frame=envelope.sign(new Envelope.Message(UUID.randomUUID(),System.currentTimeMillis(),"third","policy","change"));
             client.publish(channel,"invalid");

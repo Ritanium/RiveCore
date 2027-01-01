@@ -2,7 +2,7 @@
 
 ## Configuration upgrades
 
-The first startup writes the bundled YAML files under `plugins/RiveCore`. Each file has its own version. The root config.yml v1 to v2 upgrade keeps existing settings and adds `generate-reference: true` if absent. Set it to false to leave the existing REFERENCE.md untouched during registration. A successful migration leaves a byte-for-byte `config-v1-*.bak` in the same directory. YAML formatting can change. Protect the backup like the original file.
+The first startup writes the bundled YAML files under `plugins/RiveCore`. Each file has its own version. The upgrade from root config.yml v1 or v2 to v3 preserves existing settings and adds missing rank cache limits and `generate-reference: true`. Set it to false to leave the existing REFERENCE.md untouched during registration. A successful migration leaves a byte-for-byte `config-v1-*.bak` or `config-v2-*.bak` in the same directory. YAML formatting can change. Protect the backup like the original file.
 
 The upgrader validates the YAML, compares the serialized values, checks for external edits and requests an atomic file replacement. Stop any configuration manager during startup. An unsupported version, invalid data, a linked legacy file or a filesystem without atomic replacement requires manual review before startup. To roll back, stop the server and restore the previous config and matching application and database backups.
 
@@ -49,6 +49,22 @@ Run `./gradlew :rive-storage:test --tests dev.rive.storage.RestoreTest --rerun-t
 Set the last prefix color with a trailing code. For example, `/rank setprefix owner &6Owner &8| &e` makes the name yellow after the dark gray separator. A saved and authorized `/namecolor` takes precedence. Use `/namecolor off` to follow the prefix. A final `&r` or an uncolored prefix uses the rank color.
 
 The English defaults in `lang/en_US.yml` supply `details-title`, `details-field`, `modules-active`, `chat-body`, the four `channel-` templates and `network-source`. Add overrides to the local language file and run `/rivecore reload messages`. A missing key inherits the bundled default. Upgrade connected servers together to preserve rank colors in signed chat. Stored IDs, names, reasons and messages are inserted literally.
+
+### Rank cache
+
+Root `config.yml` v3 sets the per-backend offline limits. Restart after editing.
+
+```yaml
+rank-cache:
+  offline-expiration-minutes: 30
+  maximum-offline-accounts: 10000
+```
+
+Use whole minutes from 1 to 10,080 and a maximum from 1 to 100,000 accounts. Online players stay pinned separately. On disconnect, idle time starts again. A hit renews idle time. Capacity evicts the least recently used offline entry. Expired entries miss immediately and background cleanup reclaims idle entries in bounded batches. On restart the graph is seeded once and accounts load on demand. No new database schema or Redis keys are required.
+
+`/rivecore diagnostics` shows online and offline counts, distinct in-flight account reads, hits, misses, account loads, graph reloads, evictions, invalidations, failures and overload rejections. Requests for the same cold UUID share a load, so misses may exceed loads. Graph reloads exclude the initial seed. A single graph invalidation can discard many accounts. Inspect database worker metrics and the once-per-minute failure summary if requests fail. Increase the offline capacity only if the hot set regularly exceeds it and memory permits.
+
+The shared SQL journal carries account and graph changes. Signed Redis messages can accelerate these updates. An unsuccessful or stalled poll suspends cache access and locks logins during recovery. A failed graph refresh also locks logins and retries after 100 ticks. Storage-backed permission checks and administrative writes still validate authority directly. Keep server clocks synchronized. See [developer guarantees](DeveloperAPI.md#consistency-and-limits).
 
 ### SQL worker diagnostics
 

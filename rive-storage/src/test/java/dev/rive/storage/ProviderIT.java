@@ -181,8 +181,20 @@ class ProviderIT {
             new DisguiseHistory(primary).request(new Actor(alice.toString(),"Player"),"disguise","River","default",null).join();
             assertEquals("default",new DisguiseHistory(other).recent(alice).join().getFirst().rank());
             var version=LiveChanges.after(other,0).join().revision();
-            access.issue(Actor.CONSOLE,alice,"mod",0,Long.MAX_VALUE,"hub","Unicode ✓").join();
-            assertEquals(Set.of(alice),LiveChanges.after(other,version).join().accounts());
+            try (var cache=new RankCache(other,other.read(Access::graph).join(),30,10000)) {
+                var context=new Profiles(primary).serverContext();
+                var service=cache.service();
+                assertEquals("default",service.primary(alice,context).toCompletableFuture().join().id());
+                access.issue(Actor.CONSOLE,alice,"mod",0,Long.MAX_VALUE,"hub","Unicode \u2713").join();
+                var remote=LiveChanges.after(other,version).join();
+                assertEquals(Set.of(alice),remote.accounts());
+                remote.refreshPolicy(cache::invalidate,cache::invalidateGraph);
+                assertTrue(service.cachedPrimary(alice,context).isEmpty());
+                var batch=service.presentations(List.of(alice,bob),context).toCompletableFuture().join();
+                assertEquals("mod",batch.get(alice).id());
+                assertEquals("default",batch.get(bob).id());
+                assertEquals("default",service.cachedPrimary(alice,viewer.serverContext()).orElseThrow().id());
+            }
             assertEquals(1,new Access(other,List.of()).grants(alice,false).join().size());
             other.read(tx->{
                 var graph=Access.graph(tx);
